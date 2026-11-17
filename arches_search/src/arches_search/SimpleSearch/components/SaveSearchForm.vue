@@ -10,18 +10,19 @@ import Textarea from "openvue/textarea";
 import { useToast } from "openvue/usetoast";
 import {
     createSavedSearch,
-    getSavedResourceSets,
+    getResourceSetLimits,
     saveResultsAsResourceSet,
 } from "@/arches_search/SimpleSearch/api.ts";
 
 import type {
-    SavedResourceSetsResponse,
+    ResourceSetLimits,
     SearchDefinition,
     SearchResultsToSave,
 } from "@/arches_search/SimpleSearch/types.ts";
 
 const SAVE_AS_QUERY = "query" as const;
 const SAVE_AS_RESULTS = "results" as const;
+const NAME_MAX_LENGTH = 255;
 
 const {
     definitionToSave = null,
@@ -43,10 +44,7 @@ const saveAs = ref<typeof SAVE_AS_QUERY | typeof SAVE_AS_RESULTS>(
 const saveSearchName = ref("");
 const saveSearchDescription = ref("");
 const isSaving = ref(false);
-const resourceSetLimits = ref<Omit<
-    SavedResourceSetsResponse,
-    "resource_sets"
-> | null>(null);
+const resourceSetLimits = ref<ResourceSetLimits | null>(null);
 
 const isSavingResults = computed<boolean>(
     () => saveAs.value === SAVE_AS_RESULTS,
@@ -81,9 +79,7 @@ watch(saveAs, async (value) => {
         return;
     }
     try {
-        const { immediate_threshold, member_limit } =
-            await getSavedResourceSets();
-        resourceSetLimits.value = { immediate_threshold, member_limit };
+        resourceSetLimits.value = await getResourceSetLimits();
     } catch {
         // e.g. not signed in; the save itself still checks the limits.
     }
@@ -197,6 +193,39 @@ async function onSaveResults(): Promise<void> {
                       )
             }}
         </p>
+        <div class="save-form-field">
+            <label
+                for="save-search-name"
+                class="save-form-label"
+            >
+                {{ $gettext("Search name") }}
+            </label>
+            <InputText
+                id="save-search-name"
+                v-model="saveSearchName"
+                class="save-form-input"
+                :fluid="true"
+                :maxlength="NAME_MAX_LENGTH"
+                @keydown.enter="
+                    isSavingResults ? onSaveResults() : onSaveSearch()
+                "
+            />
+        </div>
+        <div class="save-form-field">
+            <label
+                for="save-search-description"
+                class="save-form-label"
+            >
+                {{ $gettext("Description") }}
+            </label>
+            <Textarea
+                id="save-search-description"
+                v-model="saveSearchDescription"
+                class="save-form-input"
+                rows="3"
+                :fluid="true"
+            />
+        </div>
         <template v-if="isSavingResults">
             <div
                 v-if="resultCount === 0"
@@ -241,38 +270,6 @@ async function onSaveResults(): Promise<void> {
                 </span>
             </div>
         </template>
-        <div class="save-form-field">
-            <label
-                for="save-search-name"
-                class="save-form-label"
-            >
-                {{ $gettext("Search name") }}
-            </label>
-            <InputText
-                id="save-search-name"
-                v-model="saveSearchName"
-                class="save-form-input"
-                :fluid="true"
-                @keydown.enter="
-                    isSavingResults ? onSaveResults() : onSaveSearch()
-                "
-            />
-        </div>
-        <div class="save-form-field">
-            <label
-                for="save-search-description"
-                class="save-form-label"
-            >
-                {{ $gettext("Description") }}
-            </label>
-            <Textarea
-                id="save-search-description"
-                v-model="saveSearchDescription"
-                class="save-form-input"
-                rows="3"
-                :fluid="true"
-            />
-        </div>
         <div class="save-form-actions">
             <Button
                 icon="pi pi-check"
