@@ -15,6 +15,7 @@ from django.test import TestCase
 
 from arches.app.models.models import (
     Concept,
+    EditLog,
     GraphModel,
     Node,
     NodeGroup,
@@ -23,10 +24,19 @@ from arches.app.models.models import (
     Value,
 )
 
+from arches_search.functions.search_indexing import SearchIndexingFunction
 from arches_search.indexing.index_from_tile import index_from_tile
 from arches_search.indexing.indexers.file_list import FileListIndexing
+from arches_search.indexing.indexers.geojson_feature_collection import (
+    GeoJSONFeatureCollectionIndexing,
+)
 from arches_search.indexing.indexers.string import StringIndexing
-from arches_search.models.models import FileListSearch, TermSearch
+from arches_search.models.models import (
+    FileListSearch,
+    GeometrySearch,
+    NumericSearch,
+    TermSearch,
+)
 
 
 class IndexingTestCase(TestCase):
@@ -350,6 +360,56 @@ class FileListIndexingTests(IndexingTestCase):
         )
 
 
+class GeoJSONFeatureCollectionIndexingTests(IndexingTestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.geometry_node = Node.objects.create(
+            nodeid=uuid.uuid4(),
+            name="test_geometry_node",
+            alias="test_geometry_node",
+            datatype="geojson-feature-collection",
+            graph=cls.graph,
+            nodegroup=cls.nodegroup,
+            istopnode=False,
+        )
+
+    def test_geometry_with_z_coordinates_is_saved_as_2d(self):
+        """KML imports produce [lon, lat, alt] coordinates; the 2D column must accept them."""
+        tile = self._make_tile(
+            self.geometry_node,
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {},
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [
+                                [
+                                    [-120.0, 38.0, 0.0],
+                                    [-120.0, 39.0, 0.0],
+                                    [-119.0, 39.0, 0.0],
+                                    [-120.0, 38.0, 0.0],
+                                ]
+                            ],
+                        },
+                    }
+                ],
+            },
+        )
+
+        result = GeoJSONFeatureCollectionIndexing().index(tile, self.geometry_node)
+
+        self.assertEqual(len(result), 1)
+        result[0].save()
+        saved = GeometrySearch.objects.get(pk=result[0].pk)
+        self.assertFalse(saved.geom.hasz)
+        self.assertEqual(saved.geom.srid, 4326)
+        self.assertEqual(saved.geom.coords[0][1], (-120.0, 39.0))
+
+
 class AllDatatypesNullIndexingTest(IndexingTestCase):
     """
     A single tile whose every node value is null should produce no indexable
@@ -419,3 +479,54 @@ class AllDatatypesNullIndexingTest(IndexingTestCase):
                 f"{len(result)} record(s): {result}"
             ),
         )
+
+
+class PostImportIndexingTests(IndexingTestCase):
+    """
+    Bulk loads write tiles without calling Tile.save, so SearchIndexingFunction
+    reindexes every resource touched by the load's transaction in post_import.
+    """
+
+    def test_post_import_indexes_resources_in_transaction(self):
+        tile = self._make_tile(self.number_node, 42)
+        transaction_id = uuid.uuid4()
+        EditLog.objects.create(
+            resourceinstanceid=str(self.resource_instance.pk),
+            transactionid=transaction_id,
+            edittype="create",
+        )
+
+        SearchIndexingFunction().post_import(transaction_id)
+
+        rows = NumericSearch.objects.filter(tileid=tile.pk)
+        self.assertEqual([row.value for row in rows], [42])
+
+    def test_post_import_replaces_stale_rows(self):
+        tile = self._make_tile(self.number_node, 1)
+        for record in index_from_tile(tile):
+            record.save()
+        tile.data = {str(self.number_node.nodeid): 2}
+        tile.save()
+        transaction_id = uuid.uuid4()
+        EditLog.objects.create(
+            resourceinstanceid=str(self.resource_instance.pk),
+            transactionid=transaction_id,
+            edittype="tile edit",
+        )
+
+        SearchIndexingFunction().post_import(transaction_id)
+
+        rows = NumericSearch.objects.filter(tileid=tile.pk)
+        self.assertEqual([row.value for row in rows], [2])
+
+    def test_post_import_ignores_other_transactions(self):
+        tile = self._make_tile(self.number_node, 7)
+        EditLog.objects.create(
+            resourceinstanceid=str(self.resource_instance.pk),
+            transactionid=uuid.uuid4(),
+            edittype="create",
+        )
+
+        SearchIndexingFunction().post_import(uuid.uuid4())
+
+        self.assertFalse(NumericSearch.objects.filter(tileid=tile.pk).exists())
