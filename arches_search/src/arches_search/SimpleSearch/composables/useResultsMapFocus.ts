@@ -1,11 +1,9 @@
 import { computed, onWatcherCleanup, watch } from "vue";
 
 import { fetchResourceDescriptor } from "@/arches_vue_components/components/MapComponent/api.ts";
-import { FIT_TO_FEATURES_PADDING } from "@/arches_vue_components/components/MapComponent/constants.ts";
 import { useResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
 import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
 import { SEARCH_RESULTS_SOURCE } from "@/arches_search/SimpleSearch/types.ts";
-import { boundsOfGeometries } from "@/arches_search/SimpleSearch/utils/geometry-bounds.ts";
 
 import type { Ref, ShallowRef } from "vue";
 import type { Feature } from "geojson";
@@ -14,7 +12,6 @@ import type MapComponent from "@/arches_vue_components/components/MapComponent/M
 import type { ResultsMapFocusRequest } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
 
 const MAP_SIZE_SETTLE_DELAY_MS = 150;
-const SHOW_ON_MAP_MAX_ZOOM = 14;
 
 export function useResultsMapFocus(
     mapComponentRef: Readonly<
@@ -114,25 +111,17 @@ export function useResultsMapFocus(
                 return;
             }
 
-            const geometries = descriptor.geometries.flatMap(
-                (descriptorGeometry) =>
-                    descriptorGeometry.geom.features.map(
-                        (feature) => feature.geometry,
-                    ),
+            const features = descriptor.geometries.flatMap(
+                (descriptorGeometry) => descriptorGeometry.geom.features,
             );
-            const bounds = boundsOfGeometries(geometries);
 
             if (popupSearchResultId.value !== focusRequest.resourceId) {
                 context.closeFeaturePopup();
             }
-            if (bounds !== null) {
-                map.fitBounds(bounds, {
-                    padding: FIT_TO_FEATURES_PADDING,
-                    maxZoom: SHOW_ON_MAP_MAX_ZOOM,
-                    animate: !didMapResize,
-                });
-            }
-            context.showFeatureHighlight(geometries);
+            context.fitToFeatures(features, { animate: !didMapResize });
+            context.showFeatureHighlight(
+                features.map((feature) => feature.geometry),
+            );
         } catch (error) {
             if (!abortSignal.aborted) {
                 console.error("Failed to show the resource on the map:", error);

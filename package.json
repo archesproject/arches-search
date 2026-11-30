@@ -19,7 +19,7 @@
         "vitest": "vitest --run --coverage"
     },
     "dependencies": {
-        "arches": "archesproject/arches#semver:^v8.2.0-alpha.25",
+        "arches": "archesproject/arches#semver:^v8.2.0-alpha.27",
         "arches-modular-reports": "archesproject/arches-modular-reports#semver:^v2.1.0-alpha.4",
         "cytoscape": "3.34.4",
         "cytoscape-cola": "2.5.1",
