@@ -5,7 +5,6 @@ from arches.app.datatypes.datatypes import DataTypeFactory
 from arches_search.models.models import GeometrySearch
 from arches_search.indexing.base import BaseIndexing
 
-
 TWO_DIMENSIONS = 2
 
 
