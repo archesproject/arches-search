@@ -3,7 +3,8 @@ import uuid
 from django.contrib.gis.db.models import GeometryField
 from django.db import models
 from django.db.models import F
-from django.contrib.postgres.indexes import GinIndex, GistIndex
+from django.db.models.functions import Upper
+from django.contrib.postgres.indexes import GinIndex, GistIndex, OpClass
 from django.contrib.postgres.search import SearchVectorField
 from django.contrib.contenttypes.models import ContentType
 from django.utils.translation import gettext_lazy as _
@@ -269,30 +270,32 @@ class TermSearch(models.Model):
                 fields=["graph_slug", "node_alias", "resourceinstanceid", "tileid"]
             ),
             GinIndex(
+                F("graph_slug"),
+                F("node_alias"),
+                OpClass(Upper("value"), name="gin_trgm_ops"),
                 name="gslug_na_val",
-                fields=["graph_slug", "node_alias", "value"],
-                opclasses=["text_ops", "text_ops", "gin_trgm_ops"],
             ),
             GinIndex(
+                F("graph_slug"),
+                F("node_alias"),
+                F("language"),
+                OpClass(Upper("value"), name="gin_trgm_ops"),
                 name="gslug_na_lang_val",
-                fields=["graph_slug", "node_alias", "language", "value"],
-                opclasses=["text_ops", "text_ops", "text_ops", "gin_trgm_ops"],
             ),
             GinIndex(
+                F("graph_slug"),
+                F("node_alias"),
+                F("tileid"),
+                OpClass(Upper("value"), name="gin_trgm_ops"),
                 name="gslug_na_tile_val",
-                fields=["graph_slug", "node_alias", "tileid", "value"],
-                opclasses=["text_ops", "text_ops", "uuid_ops", "gin_trgm_ops"],
             ),
             GinIndex(
+                F("graph_slug"),
+                F("node_alias"),
+                F("tileid"),
+                F("language"),
+                OpClass(Upper("value"), name="gin_trgm_ops"),
                 name="gslug_na_tile_lang_val",
-                fields=["graph_slug", "node_alias", "tileid", "language", "value"],
-                opclasses=[
-                    "text_ops",
-                    "text_ops",
-                    "uuid_ops",
-                    "text_ops",
-                    "gin_trgm_ops",
-                ],
             ),
             GinIndex(fields=["search_vector"]),
             GinIndex(
