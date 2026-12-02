@@ -8,13 +8,16 @@ from django.test import TestCase
 from django.urls import reverse
 
 from arches.app.models.models import (
+    Concept,
     DValueType,
     GraphModel,
     Language,
     Node,
     NodeGroup,
+    Relation,
     ResourceInstance,
     TileModel,
+    Value,
 )
 
 from arches.extensions.controlled_lists.models import List, ListItem, ListItemValue
@@ -172,7 +175,7 @@ class TermSuggestionViewTests(TestCase):
         self.assertEqual(
             match["resourceinstanceid"], str(self.string_resource.resourceinstanceid)
         )
-        self.assertEqual(match["addtional_info"], {})
+        self.assertEqual(match["additional_info"], {})
         self.assertEqual(match["graph_icon"], "fa fa-flask")
         self.assertEqual(match["graph_name"], "Term Suggestion Test Graph")
 
@@ -190,7 +193,7 @@ class TermSuggestionViewTests(TestCase):
         match = matches[0]
         self.assertEqual(match["datatype"], "reference")
         self.assertEqual(
-            match["addtional_info"]["path"],
+            match["additional_info"]["path"],
             ["Rock Types", "Quartzite Formation"],
         )
 
@@ -216,8 +219,46 @@ class TermSuggestionViewTests(TestCase):
         match = response.json()["results"][0]
         self.assertEqual(match["item_id"], str(unused_item.id))
         self.assertEqual(
-            match["addtional_info"]["path"],
+            match["additional_info"]["path"],
             ["Rock Types", "Quartzite Formation", "Quartzite Dyke"],
+        )
+
+    def test_an_unused_concept_is_suggested_with_its_path_from_the_scheme(self):
+        concepts_by_label = {}
+        for label, nodetype in (
+            ("Building Types", "ConceptScheme"),
+            ("Religious institution", "Concept"),
+        ):
+            concepts_by_label[label] = Concept.objects.create(
+                conceptid=uuid.uuid4(),
+                nodetype_id=nodetype,
+                legacyoid=str(uuid.uuid4()),
+            )
+            Value.objects.create(
+                valueid=uuid.uuid4(),
+                concept=concepts_by_label[label],
+                valuetype_id="prefLabel",
+                language_id="en",
+                value=label,
+            )
+        Relation.objects.create(
+            relationid=uuid.uuid4(),
+            conceptfrom=concepts_by_label["Building Types"],
+            conceptto=concepts_by_label["Religious institution"],
+            relationtype_id="hasTopConcept",
+        )
+
+        response = self.client.get(
+            reverse("term_suggestion_search"), {"q": "Religious"}
+        )
+
+        match = response.json()["results"][0]
+        self.assertEqual(
+            match["item_id"], str(concepts_by_label["Religious institution"].pk)
+        )
+        self.assertEqual(
+            match["additional_info"]["path"],
+            ["Building Types", "Religious institution"],
         )
 
     def test_reference_match_is_not_crowded_out_by_common_substring(self):
@@ -335,6 +376,14 @@ class TermSuggestionViewTests(TestCase):
             self._matches({"text": "Metamorphic", "datatype": "reference"}),
             {self.reference_resource.pk},
         )
+
+    def test_a_branch_too_large_to_inline_still_matches_records_under_it(self):
+        with mock.patch(
+            "arches_search.utils.vocabulary_hierarchy.MAX_INLINE_HIERARCHY_IDS", 1
+        ):
+            matches = self._matches({"text": "Metamorphic", "datatype": "reference"})
+
+        self.assertEqual(matches, {self.reference_resource.pk})
 
     def test_an_inverted_controlled_term_excludes_those_records(self):
         matches = self._matches(

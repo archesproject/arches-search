@@ -58,7 +58,7 @@ export interface TermSuggestion {
     text: string;
     item_id?: string;
     controlled_term?: boolean;
-    addtional_info?: Record<string, unknown>;
+    additional_info?: Record<string, unknown>;
     resourceinstanceid?: string;
     graph_icon?: string;
     graph_name?: string;

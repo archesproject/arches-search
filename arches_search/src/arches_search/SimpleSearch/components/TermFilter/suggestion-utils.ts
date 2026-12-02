@@ -54,7 +54,7 @@ export function getHighlightSegments(
 }
 
 export function getSuggestionPath(suggestion: TermSuggestion): string | null {
-    const additionalInfo = suggestion.addtional_info as
+    const additionalInfo = suggestion.additional_info as
         | TermSuggestionAdditionalInfo
         | undefined;
     const suggestionPath = additionalInfo?.path;

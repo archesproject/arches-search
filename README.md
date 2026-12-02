@@ -41,6 +41,18 @@ pre-commit install
 pip install arches-search
 ```
 
+### Upgrading from 0.1.0a25 or earlier
+
+Reference and concept values are now indexed by vocabulary item id. After
+migrating, rebuild the index:
+
+```
+python manage.py arches_search reindex_database
+```
+
+Until then, reference and concept filters and controlled-term searches match
+nothing.
+
 ## Project Configuration
 
 1. If you don't already have an Arches project, you'll need to create one by following the instructions in the Arches [documentation](http://archesproject.org/documentation/).
@@ -1407,6 +1419,6 @@ returning the indexed terms a query prefix matches.
 Queries shorter than three characters return nothing. Values of datatypes with
 a [vocabulary hierarchy](#vocabulary-hierarchy) come back flagged
 `controlled_term`, and those naming an item come back once per vocabulary item,
-with its `item_id` and, for list
-items, the path from the list down to the item. Items of lists marked
-searchable are suggested even when no record uses them yet.
+with its `item_id` and its path: from the list down to a list item, or from the
+scheme down to a concept. Every concept, and every item of a list marked
+searchable, is suggested even when no record uses it yet.

@@ -64,10 +64,17 @@ def _find_distinct_matches(term_filter, user, readable_nodes):
         )
 
 
-def _vocabulary_items(query, vocabulary_rows, vocabulary_datatypes, readable_nodes):
+def _vocabulary_items(
+    query, vocabulary_rows, vocabulary_datatypes, user, readable_nodes
+):
     labels = {vocabulary_row["value"] for vocabulary_row in vocabulary_rows}
-    labelled_tile_ids = readable_nodes.exclude_unreadable_rows(
-        TermSearch.objects.filter(value__in=labels, datatype__in=vocabulary_datatypes)
+    labelled_tile_ids = permission_backend.filter_resource_queryset(
+        user,
+        readable_nodes.exclude_unreadable_rows(
+            TermSearch.objects.filter(
+                value__in=labels, datatype__in=vocabulary_datatypes
+            )
+        ),
     ).values("tileid")
 
     used_items = []
@@ -124,7 +131,7 @@ def build_term_suggestions(query, request):
     )
 
     vocabulary_items = _vocabulary_items(
-        query, vocabulary_rows, vocabulary_datatypes, readable_nodes
+        query, vocabulary_rows, vocabulary_datatypes, request.user, readable_nodes
     )
     paths = _item_paths(vocabulary_items, request.LANGUAGE_CODE)
     suggestions = [
@@ -134,7 +141,7 @@ def build_term_suggestions(query, request):
             "controlled_term": True,
             "datatype": datatype,
             "text": label,
-            "addtional_info": {"path": paths[item_id]} if item_id in paths else {},
+            "additional_info": {"path": paths[item_id]} if item_id in paths else {},
             "resourceinstanceid": None,
             "graph_icon": "",
             "graph_name": "",
@@ -170,7 +177,7 @@ def build_term_suggestions(query, request):
                 "controlled_term": record_row["datatype"] in vocabulary_datatypes,
                 "datatype": record_row["datatype"],
                 "text": record_row["value"],
-                "addtional_info": {},
+                "additional_info": {},
                 "resourceinstanceid": record_row["resourceinstanceid"],
                 "graph_icon": graph_info.get("icon") or "",
                 "graph_name": graph_info.get("name") or "",
