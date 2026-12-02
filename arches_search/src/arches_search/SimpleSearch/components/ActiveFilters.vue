@@ -83,20 +83,22 @@ function clearAllFilters(): void {
     >
         <span class="filter-tag-label">{{ $gettext("Filters:") }}</span>
 
-        <Button
+        <div
             v-for="activeFilter in activeFilters"
             :key="activeFilter.id"
             class="filter-chip"
-            :text="true"
             :class="[
                 'filter-chip-' + activeFilter.kind,
                 { 'filter-chip-editable': activeFilter.onEdit != null },
                 { 'filter-chip-inactive': activeFilter.inactiveNote },
             ]"
-            :title="editTitle(activeFilter)"
-            @click="onChipClick(activeFilter)"
         >
-            <span class="fc-body">
+            <Button
+                class="fc-body"
+                :text="true"
+                :title="editTitle(activeFilter)"
+                @click="onChipClick(activeFilter)"
+            >
                 <i :class="[activeFilter.icon, 'fc-icon']" />
                 <span class="fc-category">{{ activeFilter.category }}</span>
                 <span class="fc-sep">·</span>
@@ -113,24 +115,26 @@ function clearAllFilters(): void {
                 >
                     {{ $gettext("not applied") }}
                 </span>
-            </span>
-            <span
+            </Button>
+            <Button
                 v-if="activeFilter.toggleInverted"
                 class="fc-toggle-exclusion"
+                :text="true"
                 :title="toggleExclusionLabel(activeFilter)"
                 :aria-label="toggleExclusionLabel(activeFilter)"
-                @click.stop="activeFilter.toggleInverted()"
+                @click="activeFilter.toggleInverted()"
             >
                 <i :class="toggleExclusionIcon(activeFilter)" />
-            </span>
-            <span
+            </Button>
+            <Button
                 class="fc-dismiss"
+                :text="true"
                 :aria-label="removeLabel(activeFilter)"
-                @click.stop="clearFilter(activeFilter)"
+                @click="clearFilter(activeFilter)"
             >
                 <i class="pi pi-times" />
-            </span>
-        </Button>
+            </Button>
+        </div>
 
         <Button
             class="clear-all-button"
@@ -148,9 +152,10 @@ function clearAllFilters(): void {
     align-items: center;
     flex-wrap: wrap;
     gap: 0.6rem;
-    padding: 0.8rem 2.4rem;
+    padding-block: 0.8rem;
+    padding-inline: 2.4rem;
     border-block-start: 0.1rem solid var(--p-content-border-color);
-    min-height: 4.4rem;
+    min-block-size: 4.4rem;
 }
 
 .filter-tag-label {
@@ -169,35 +174,42 @@ function clearAllFilters(): void {
     font-size: 1.2rem;
     font-weight: 500;
     border: 0.15rem solid transparent;
-    cursor: default;
     user-select: none;
     background: transparent;
-    padding: 0;
     overflow: hidden;
     transition: box-shadow 0.12s;
-}
-
-.filter-chip-editable {
-    cursor: pointer;
 }
 
 .filter-chip-editable:hover {
     box-shadow: var(--arches-search-chip-hover-shadow);
 }
 
-.filter-chip:focus-visible {
+.fc-body,
+.fc-toggle-exclusion,
+.fc-dismiss {
+    border-radius: 0;
+    color: inherit;
+}
+
+.fc-body:focus-visible,
+.fc-toggle-exclusion:focus-visible,
+.fc-dismiss:focus-visible {
     outline: 0.2rem solid var(--p-primary-color);
-    outline-offset: 0.2rem;
+    outline-offset: -0.2rem;
 }
 
 .fc-body {
-    display: inline-flex;
-    align-items: center;
     gap: 0.5rem;
-    padding: 0.4rem 0.8rem 0.4rem 1rem;
+    padding-block: 0.4rem;
+    padding-inline: 1rem 0.8rem;
     font-size: 1.2rem;
     font-weight: 500;
     line-height: 1;
+    cursor: default;
+}
+
+.filter-chip-editable .fc-body {
+    cursor: pointer;
 }
 
 .fc-icon {
@@ -215,7 +227,7 @@ function clearAllFilters(): void {
 
 .fc-sep {
     opacity: 0.4;
-    margin: 0 0.1rem;
+    margin-inline: 0.1rem;
 }
 
 .fc-value {
@@ -229,17 +241,10 @@ function clearAllFilters(): void {
 
 .fc-toggle-exclusion,
 .fc-dismiss {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     padding-block: 0.4rem;
     padding-inline: 0.4rem 0.8rem;
     font-size: 1rem;
     opacity: 0.6;
-    background: transparent;
-    border: none;
-    cursor: pointer;
-    color: inherit;
     transition: opacity 0.12s;
 }
 
