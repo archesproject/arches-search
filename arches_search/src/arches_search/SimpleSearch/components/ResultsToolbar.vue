@@ -5,9 +5,6 @@ import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
 import Select from "openvue/select";
-import ToggleSwitch from "openvue/toggleswitch";
-
-import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
 
 import {
     RESULTS_SORT_CREATED_TIME,
@@ -55,7 +52,6 @@ const {
     hideFiltersButton?: boolean;
     hideTimeButton?: boolean;
     hideMapButton?: boolean;
-    hideIncludeRelated?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -75,7 +71,6 @@ const emit = defineEmits<{
 }>();
 
 const { $gettext } = useGettext();
-const { includeRelated, setIncludeRelated } = useSearchFilters();
 
 const resultsLabelText = computed<string>(() =>
     $gettext("%{count} results", { count: String(totalResults) }),
@@ -146,19 +141,6 @@ const showDirectionToggle = computed<boolean>(
                     )
                 "
             />
-            <div
-                v-if="!hideIncludeRelated"
-                class="include-related"
-            >
-                <ToggleSwitch
-                    input-id="include-related-toggle"
-                    :model-value="includeRelated"
-                    @update:model-value="setIncludeRelated"
-                />
-                <label for="include-related-toggle">
-                    {{ $gettext("Include Related") }}
-                </label>
-            </div>
         </div>
 
         <div class="toolbar-right">
@@ -250,21 +232,6 @@ const showDirectionToggle = computed<boolean>(
 
 :deep(.sort-select .p-select) {
     padding: 0.4rem 0.8rem;
-}
-
-.include-related {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.8rem;
-    color: var(--p-text-muted-color);
-    font-size: 1.2rem;
-    font-weight: 600;
-    white-space: nowrap;
-}
-
-.include-related label {
-    margin: 0;
-    line-height: 1;
 }
 
 .sort-direction-btn :deep(.p-button-icon) {

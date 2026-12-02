@@ -204,14 +204,13 @@ describe("buildAdvancedSearchDefinition", () => {
             graphSlugs: [GRAPH_SLUG],
             mapFilter: null,
             sort,
-            includeRelated: false,
         });
         expect(parseSearchDefinition({ ...definition })).toEqual(definition);
     });
 });
 
 describe("parseSearchDefinition", () => {
-    it("reads a saved search written before sort, related resources or the advanced query existed", () => {
+    it("reads a saved search written before sort or the advanced query existed", () => {
         const materialQuery = {
             logic: "AND",
             scope: "RESOURCE",
@@ -248,7 +247,6 @@ describe("parseSearchDefinition", () => {
             graphSlugs: [GRAPH_SLUG],
             mapFilter: null,
             sort: [],
-            includeRelated: true,
         });
     });
 });

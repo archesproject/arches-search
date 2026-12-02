@@ -13,20 +13,6 @@ import type {
     SortOption,
 } from "@/arches_search/SimpleSearch/types.ts";
 
-// The toolbar only reads shared search state, so give it a fixed copy.
-vi.mock(
-    "@/arches_search/SimpleSearch/composables/useSearchFilters.ts",
-    async () => {
-        const { ref } = await import("vue");
-        return {
-            useSearchFilters: () => ({
-                includeRelated: ref(false),
-                setIncludeRelated: () => {},
-            }),
-        };
-    },
-);
-
 // Stand-ins for the UI library's components; the select records the options it
 // is given so the test can read them.
 vi.mock("openvue/select", () => ({
@@ -34,13 +20,6 @@ vi.mock("openvue/select", () => ({
         name: "SelectStub",
         props: { options: { type: Array, default: () => [] } },
         template: "<div />",
-    },
-}));
-
-vi.mock("openvue/toggleswitch", () => ({
-    default: {
-        name: "ToggleSwitchStub",
-        template: "<input type='checkbox' />",
     },
 }));
 
