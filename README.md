@@ -656,7 +656,7 @@ shorthand for "everything" — a caller has to name the resource models it wants
 ```json
 {
     "graph_slugs": [],
-    "term_search": { "terms": ["amber"], "max_hops": 2 }
+    "term_search": { "terms": ["amber"] }
 }
 ```
 
@@ -686,19 +686,15 @@ look like it worked when it didn't:
 
 ## Term search
 
-`term_search` is the one filter that is not a clause, and the one that reaches
-outside the graph being searched:
+`term_search` is the one filter that is not a clause:
 
 ```json
-"term_search": { "terms": ["amber"], "max_hops": 2 }
+"term_search": { "terms": ["amber"] }
 ```
 
 Terms are matched against every indexed text value on a resource (you never
-name a node), then walked back across relationships, so a Site can be found
-because its related Person is named Amber. Values and relationships the
-requester cannot read are skipped. All terms must match; each is expanded
-independently and the results intersected, so a resource cannot qualify by
-reaching two different terms down two unrelated paths.
+name a node). Values the requester cannot read are skipped. All terms must
+match, though each may match a different value.
 
 A term can instead be an object, which may name the one indexed datatype it
 matches. That is how a controlled term picked from the term suggestions matches
@@ -707,8 +703,7 @@ contain its label:
 
 ```json
 "term_search": {
-    "terms": ["amber", { "text": "Adobe", "datatype": "reference" }],
-    "max_hops": 2
+    "terms": ["amber", { "text": "Adobe", "datatype": "reference" }]
 }
 ```
 
@@ -717,27 +712,16 @@ A controlled term can also name its vocabulary item by `id` (a list item for
 one with a [vocabulary hierarchy](#vocabulary-hierarchy). It matches records
 holding that item or anything under it, in any vocabulary node, rather than its
 label text. Any object term can set
-`"inverted": true` to exclude whatever it would match, relationship hops
-included:
+`"inverted": true` to exclude whatever it would match:
 
 ```json
 "term_search": {
     "terms": [
         { "text": "Religious institution", "datatype": "reference", "id": "6f1c…" },
         { "text": "ruin", "inverted": true }
-    ],
-    "max_hops": 2
+    ]
 }
 ```
-
-`max_hops` is lowered to the `TERM_SEARCH_MAX_HOPS` setting (default 2) when it asks for more, and `0` means "match directly, do not traverse".
-
-**This is the only anonymous traversal in the API.** It follows any relationship
-the requester can read, in either direction, ignoring ontology properties —
-which is why it is not a clause. A clause's `relationship` block is the
-opposite: a named node path, an explicit `is_inverse`, and a quantifier. Do not
-read the two as variations of one another, and do not call a clause's
-`relationship.path` segments "hops".
 
 Everything else that filters a graph's own data is a clause. Geometry and date
 filters used to sit beside `term_search` and are now ordinary `SEARCH_MODELS`

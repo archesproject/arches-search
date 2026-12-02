@@ -8,7 +8,7 @@ from arches_search.utils.search import validate_term_search
 
 class TermSearchTermValidationTests(SimpleTestCase):
     def _term_search(self, *terms):
-        return {"terms": list(terms), "max_hops": 0}
+        return {"terms": list(terms)}
 
     def test_accepts_plain_string_terms(self):
         validate_term_search(self._term_search("amber"))

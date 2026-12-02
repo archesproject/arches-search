@@ -1,8 +1,8 @@
 """
 Geometry and date filtering as SEARCH_MODELS clauses.
 
-Term search is not here: it is sent with max_hops=2 and its cross-resource
-expansion is not clause-shaped, so it remains its own payload key.
+Term search is not here: it matches any indexed value rather than a named
+node, so it remains its own payload key.
 
 python manage.py test tests.integration.utils.advanced_search.test_geo_and_date_search_model_clauses --settings="tests.test_settings"
 """
