@@ -25,10 +25,7 @@ from arches_search.utils.advanced_search.registries.search_model_registry import
 )
 from arches_search.utils.readable_nodes import ReadableNodes
 from arches_search.utils.search.types import SearchPayload, SearchResult
-from arches_search.utils.term_search.matching import get_related_resources_by_terms
-from arches_search.utils.term_search.relationship_expansion import (
-    get_max_allowed_hops,
-)
+from arches_search.utils.term_search.matching import get_resources_by_terms
 
 
 class SearchableGraph(NamedTuple):
@@ -281,9 +278,8 @@ class SearchCompiler:
         if not term_search or not term_search.get("terms"):
             return None
 
-        return get_related_resources_by_terms(
+        return get_resources_by_terms(
             term_search["terms"],
             graph_id,
             self.readable_nodes,
-            max_hops=min(term_search.get("max_hops") or 0, get_max_allowed_hops()),
         )
