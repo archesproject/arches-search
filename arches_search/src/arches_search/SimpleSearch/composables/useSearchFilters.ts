@@ -19,7 +19,6 @@ import {
     buildRequestTerms,
     foldQueriesIntoAdvancedQuery,
 } from "@/arches_search/SimpleSearch/utils/search-definition.ts";
-import { TERM_SEARCH_MAX_HOPS } from "@/arches_search/SimpleSearch/utils/search-payload-builder.ts";
 
 import {
     ACTIVE_FILTER_KIND_TERM,
@@ -57,7 +56,6 @@ interface ExportPayload {
     mapFilter: FeatureCollection | null;
     dateRange: DateRangeFilter | null;
     resourceFieldFilters: ResourceFieldFilter[] | null;
-    maxHops: number;
 }
 
 interface SearchFilters {
@@ -130,10 +128,6 @@ function createSearchFilters(): SearchFilters {
     const mapFilter = ref<FeatureCollection | null>(null);
     // Whether term matches also bring in resources related to the matches.
     const includeRelated = ref(false);
-    // Not including related resources is a search of no hops.
-    const requestMaxHops = computed(() =>
-        includeRelated.value ? TERM_SEARCH_MAX_HOPS : 0,
-    );
     // Keyed by field name so re-selecting a field replaces its filter rather
     // than stacking a second, contradictory one.
     const resourceFieldFilters = ref<Map<string, ResourceFieldFilter>>(
@@ -583,7 +577,6 @@ function createSearchFilters(): SearchFilters {
                     graphSlugs: requestGraphSlugs,
                     mapFilter: mapFilter.value,
                     resourceFieldFilters: getRequestResourceFieldFilters(),
-                    maxHops: requestMaxHops.value,
                     sort: sort.value,
                 };
 
@@ -709,7 +702,6 @@ function createSearchFilters(): SearchFilters {
             mapFilter: mapFilter.value,
             dateRange: buildRequestDateRange([...queries.value.values()]),
             resourceFieldFilters: getRequestResourceFieldFilters(),
-            maxHops: requestMaxHops.value,
         };
     }
 
