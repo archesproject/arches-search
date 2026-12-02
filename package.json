@@ -19,8 +19,8 @@
         "vitest": "vitest --run --coverage"
     },
     "dependencies": {
-        "arches": "archesproject/arches#semver:^v8.2.0-alpha.25",
-        "arches-modular-reports": "archesproject/arches-modular-reports#semver:^v2.1.0-alpha.4",
+        "arches": "archesproject/arches#semver:^v8.2.0-alpha.29",
+        "arches-modular-reports": "archesproject/arches-modular-reports#semver:^v2.1.0-alpha.7",
         "cytoscape": "3.34.4",
         "cytoscape-cola": "2.5.1",
         "vue-router": "4.4.3"
