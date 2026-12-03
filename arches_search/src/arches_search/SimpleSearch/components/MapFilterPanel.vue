@@ -48,6 +48,7 @@ const mapToolsTool = useDefaultMapInteractionTools().find(
 const mapComponentRef =
     useTemplateRef<InstanceType<typeof MapComponent>>("mapComponent");
 const isMapReady = ref(false);
+let lastEmittedGeometries = toGeometriesKey(null);
 
 const { addResultsHoverLayers, listenForResultsHover } =
     useResultsMapHover(mapComponentRef);
@@ -63,17 +64,11 @@ watch(
             return;
         }
 
-        const updatedFeatures = updatedModelValue?.features ?? [];
-        const updatedGeometries = JSON.stringify(
-            updatedFeatures.map((feature) => feature.geometry),
-        );
-        const drawnGeometries = JSON.stringify(
-            context.drawnFeatures.value.map((feature) => feature.geometry),
-        );
-        if (updatedGeometries === drawnGeometries) {
+        if (toGeometriesKey(updatedModelValue) === lastEmittedGeometries) {
             return;
         }
 
+        const updatedFeatures = updatedModelValue?.features ?? [];
         if (context.drawnFeatures.value.length > 0) {
             context.deleteAllDrawnFeatures();
         }
@@ -144,7 +139,14 @@ function resolveSearchMapSources(
     });
 }
 
+function toGeometriesKey(featureCollection: FeatureCollection | null): string {
+    return JSON.stringify(
+        (featureCollection?.features ?? []).map((feature) => feature.geometry),
+    );
+}
+
 function onMapUpdate(updatedValue: FeatureCollection): void {
+    lastEmittedGeometries = toGeometriesKey(updatedValue);
     if (updatedValue.features.length === 0) {
         emit(REMOVE_EVENT);
     } else {
