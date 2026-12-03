@@ -48,7 +48,7 @@ const mapToolsTool = useDefaultMapInteractionTools().find(
 const mapComponentRef =
     useTemplateRef<InstanceType<typeof MapComponent>>("mapComponent");
 const isMapReady = ref(false);
-let lastEmittedGeometries = toGeometriesKey(null);
+let lastEmittedGeometries: string | null = null;
 
 const { addResultsHoverLayers, listenForResultsHover } =
     useResultsMapHover(mapComponentRef);
