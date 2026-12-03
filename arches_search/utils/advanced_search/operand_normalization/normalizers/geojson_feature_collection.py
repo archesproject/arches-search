@@ -29,8 +29,7 @@ class GeojsonFeatureCollectionOperandNormalizer(BaseOperandNormalizer):
         # GEOSGeometry raises GEOSException/ValueError, which would surface as
         # a 500 where a bad FeatureCollection gives a 400.
         try:
-            geom = GEOSGeometry(value, srid=4326)
-            split = GeoUtils().split_polygon_at_antimeridian(geom)
+            return GeoUtils().normalize_to_world(GEOSGeometry(value, srid=4326))
         except ValidationError:
             raise
         except Exception as error:
@@ -38,11 +37,6 @@ class GeojsonFeatureCollectionOperandNormalizer(BaseOperandNormalizer):
                 _("Could not read the geometry operand: %(reason)s.")
                 % {"reason": error}
             )
-
-        if len(split) > 1:
-            geom = split[0].union(split[1])
-            geom.srid = 4326
-        return geom
 
     @staticmethod
     def _union_feature_collection(feature_collection):
@@ -52,12 +46,6 @@ class GeojsonFeatureCollectionOperandNormalizer(BaseOperandNormalizer):
         Each feature may carry its own buffer_distance/buffer_units, which have
         to be applied before the features are unioned -- the same conversion a
         map filter has always used.
-
-        The antimeridian split above is deliberately not applied here. Unioning
-        several features usually yields a MultiPolygon, which that helper cannot
-        walk (it reads a Polygon's exterior ring), and map filters have never
-        been split -- so leaving them alone keeps this identical to the filter it
-        replaces.
         """
         union_geometry = GeoUtils().map_filter_to_union(feature_collection)
         if union_geometry is None:
