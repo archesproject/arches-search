@@ -17,7 +17,6 @@ can be asked to filter by:
                             how each becomes a predicate.
 
     extension_discovery.py  extensions declared by installed apps
-    geo_utils.py            geometry helpers, shared with callers
 
 Dependencies run one way: search -> {advanced_search, term_search,
 resource_field_search}. Nothing under those reaches back into search.
