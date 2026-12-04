@@ -8,9 +8,8 @@ selected. This module annotates the *value itself* onto the result queryset
 using arches_querysets' node-value expression. Ordering does not read these
 columns: it joins the indexed rows instead, see search.sorting.
 
-The annotation is applied before pagination so ordering applies to the whole
-result set rather than to one page, and so the values arrive with the page
-instead of costing a follow-up query per column.
+The annotation is applied to the page's rows, so the values arrive with the
+page instead of costing a follow-up query per column.
 
 Nodes that do not resolve, or whose nodegroup the requesting user cannot read,
 are simply absent from the response. "No such node", "not permitted", and "that

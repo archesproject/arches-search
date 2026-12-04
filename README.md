@@ -867,9 +867,7 @@ takes the same two shapes a clause subject does, and uses the same tokens:
 ]
 ```
 
-A **`NODE`** entry annotates a node's value onto the row. The same annotation
-backs both display and `ORDER BY`, so a value used for sorting and display costs
-one annotation, not two.
+A **`NODE`** entry annotates a node's value onto each row of the page.
 
 A **`RESOURCE_FIELD`** entry carries the column's `value` **and** its `label`. A
 result row already includes the resource's raw columns, so on its own it tells
@@ -1082,10 +1080,14 @@ off `DateSearch`, each in its own type, so 9 comes before 10. Text sorts off
 preferred label in the active language: their indexers record the language and
 valuetype of every label, and the sort asks for the preferred one.
 
-A node under a cardinality-n nodegroup  has more than one indexed row per resource. 
-Those sort by the first tile, ordered by `parenttile`, `sortorder`, then `tileid`. 
-The last key matters because tiles do share a `sortorder` in real data, and without 
-it the row chosen varies between queries. A node with no indexed rows sorts last.
+A resource can hold more than one indexed row for a node: one per tile under a
+cardinality-n nodegroup, and several in one tile for a datatype that indexes a
+value as several rows (an EDTF date's start and end, each concept of a concept
+list). It sorts by its first tile, ordered by `parenttile`, `sortorder`, then
+`tileid`, and by the lowest value in that tile, so an EDTF date sorts by its
+start. The `tileid` key matters because tiles do share a `sortorder` in real
+data, and without it the row chosen varies between queries. Each resource is
+listed once, and a node with no indexed rows sorts last.
 
 Every sort is followed by a tie-break on `resourceinstanceid`, so paging stays
 stable when the sort key ties. Foreign keys order by the related record's label
