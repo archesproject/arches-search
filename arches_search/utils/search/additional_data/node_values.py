@@ -159,7 +159,7 @@ def format_values(
             values = raw_value if many else [raw_value]
 
             formatted = []
-            for value in values:
+            for value in values or []:
                 if value is None:
                     continue
                 stand_in_tile = TileTree(
