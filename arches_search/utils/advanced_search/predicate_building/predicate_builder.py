@@ -1,9 +1,11 @@
 import json
 from typing import Any, List, Optional, Tuple
 
-from django.contrib.gis.geos import GEOSGeometry
+from django.contrib.gis.geos import GEOSGeometry, GeometryCollection, Polygon
 from django.db.models import OuterRef, Q, Subquery
 from django.utils.translation import gettext as _
+
+from arches.extensions.vue_components.utils.geo_utils import WORLD_EAST, WORLD_WEST
 
 from arches_search.utils.advanced_search.constants import (
     AGGREGATE_KIND_SET_EQUAL,
@@ -76,7 +78,46 @@ class PredicateBuilder:
         else:
             value_for_lookup = operands
 
-        return Q(**{orm_template: value_for_lookup})
+        predicate_expression = Q(**{orm_template: value_for_lookup})
+        if isinstance(value_for_lookup, GEOSGeometry):
+            predicate_expression &= self._build_antimeridian_prefilter(
+                orm_template, value_for_lookup
+            )
+        return predicate_expression
+
+    def _build_antimeridian_prefilter(
+        self, orm_template: str, geometry: GEOSGeometry
+    ) -> Q:
+        west, _south, east, _north = geometry.extent
+        if west > WORLD_WEST or east < WORLD_EAST:
+            return Q()
+
+        if isinstance(geometry, GeometryCollection):
+            parts = list(geometry)
+        else:
+            parts = [geometry]
+        part_extents_by_side = {}
+        for part in parts:
+            part_west, _south, part_east, _north = part.extent
+            is_east_of_prime_meridian = part_west + part_east >= 0
+            part_extents_by_side.setdefault(is_east_of_prime_meridian, []).append(
+                part.extent
+            )
+
+        field_name = orm_template.rsplit("__", 1)[0]
+        prefilter = Q()
+        for part_extents in part_extents_by_side.values():
+            side_envelope = Polygon.from_bbox(
+                (
+                    min(extent[0] for extent in part_extents),
+                    min(extent[1] for extent in part_extents),
+                    max(extent[2] for extent in part_extents),
+                    max(extent[3] for extent in part_extents),
+                )
+            )
+            side_envelope.srid = geometry.srid
+            prefilter |= Q(**{f"{field_name}__bboverlaps": side_envelope})
+        return prefilter
 
     def _build_aggregate_spec(
         self,
