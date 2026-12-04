@@ -26,7 +26,10 @@ from arches_search.utils.advanced_search.registries.search_model_registry import
 )
 from arches_search.utils.readable_nodes import ReadableNodes
 from arches_search.utils.search.types import SearchPayload, SearchResult
-from arches_search.utils.term_search.matching import get_related_resources_by_terms
+from arches_search.utils.term_search.matching import (
+    filter_resources_by_terms,
+    get_related_resources_by_terms,
+)
 from arches_search.utils.term_search.relationship_expansion import (
     get_max_allowed_hops,
 )
@@ -294,9 +297,7 @@ class SearchCompiler:
         else:
             matches = matches.none()
 
-        term_search_matches = self._term_search_matches(graphs)
-        if term_search_matches is not None:
-            matches = matches.filter(resourceinstanceid__in=term_search_matches)
+        matches = self._filter_by_term_search(matches, graphs)
 
         return permission_backend.filter_resource_queryset(self.user, matches)
 
@@ -330,22 +331,30 @@ class SearchCompiler:
 
         return resources
 
-    def _term_search_matches(self, graphs: List[SearchableGraph]) -> Optional[QuerySet]:
+    def _filter_by_term_search(
+        self, matches: QuerySet, graphs: List[SearchableGraph]
+    ) -> QuerySet:
         """
-        What the term search matches in each graph, unioned, or None when there
-        is not one.
+        matches narrowed to what the term search matches, when there is one.
         """
         term_search = self.search_payload.term_search
         if not term_search or not term_search.get("terms"):
-            return None
+            return matches
 
         max_hops = min(term_search.get("max_hops") or 0, get_max_allowed_hops())
-        return _union_all(
-            get_related_resources_by_terms(
-                term_search["terms"],
-                graph.id,
-                self.readable_nodes,
-                max_hops=max_hops,
-            ).values_list("resourceinstanceid", flat=True)
-            for graph in graphs
+        if max_hops == 0:
+            return filter_resources_by_terms(
+                matches, term_search["terms"], self.readable_nodes
+            )
+
+        return matches.filter(
+            resourceinstanceid__in=_union_all(
+                get_related_resources_by_terms(
+                    term_search["terms"],
+                    graph.id,
+                    self.readable_nodes,
+                    max_hops=max_hops,
+                ).values_list("resourceinstanceid", flat=True)
+                for graph in graphs
+            )
         )

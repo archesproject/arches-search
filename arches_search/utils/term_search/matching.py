@@ -51,6 +51,26 @@ def _direct_match_rows(term):
     return rows.filter(datatype=datatype)
 
 
+def filter_resources_by_terms(resources, terms, readable_nodes):
+    for term in terms:
+        direct_match_rows = readable_nodes.exclude_unreadable_rows(
+            _direct_match_rows(term)
+        )
+        if isinstance(term, dict) and term.get("inverted"):
+            resources = resources.filter(
+                ~Exists(
+                    direct_match_rows.filter(
+                        resourceinstanceid=OuterRef("resourceinstanceid")
+                    )
+                )
+            )
+        else:
+            resources = resources.filter(
+                resourceinstanceid__in=direct_match_rows.values("resourceinstanceid")
+            )
+    return resources
+
+
 def get_related_resources_by_terms(terms, target_graphid, readable_nodes, max_hops=2):
     """
     Matches ALL of the given terms, and none of the inverted ones. Each term is
@@ -61,6 +81,13 @@ def get_related_resources_by_terms(terms, target_graphid, readable_nodes, max_ho
 
     Values of nodes the user cannot read never match.
     """
+    if max_hops == 0:
+        return filter_resources_by_terms(
+            ResourceInstance.objects.filter(graph_id=target_graphid),
+            terms,
+            readable_nodes,
+        )
+
     result = None
     for term in terms:
         direct_match_ids = readable_nodes.exclude_unreadable_rows(
