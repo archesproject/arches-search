@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from django.core.paginator import EmptyPage, Paginator
 from django.db.models import QuerySet
 
+from arches.app.models.models import ResourceInstance
 from arches.app.utils.betterJSONSerializer import JSONSerializer
 
 from arches_search.utils.readable_nodes import ReadableNodes
@@ -62,21 +63,36 @@ def execute_search(
         _node_keys_an_ordering_needs(sort_resolver), readable_nodes
     )
 
-    results_queryset = sort_resolver.apply(
-        additional_data.annotate(search_result.results), sort_nodes=sort_nodes
-    )
+    ordered_ids = sort_resolver.apply(
+        search_result.results, sort_nodes=sort_nodes
+    ).values_list("resourceinstanceid", flat=True)
 
-    paginator = Paginator(results_queryset, search_request.page_size)
+    paginator = Paginator(ordered_ids, search_request.page_size)
     # Skips Paginator's own COUNT(*) -- the total is already known.
     paginator.count = search_result.scoped_count
 
     try:
         results_page = paginator.page(search_request.page)
-        page_resources = list(results_page.object_list)
+        page_ids = list(results_page.object_list)
         has_next, has_previous = results_page.has_next(), results_page.has_previous()
     except EmptyPage:
-        page_resources = []
+        page_ids = []
         has_next, has_previous = False, True
+
+    searched_resources = (
+        pre_filter if pre_filter is not None else ResourceInstance.objects.all()
+    )
+    page_resources_by_id = {
+        resource.pk: resource
+        for resource in additional_data.annotate(
+            searched_resources.filter(resourceinstanceid__in=page_ids)
+        )
+    }
+    page_resources = [
+        page_resources_by_id[resource_id]
+        for resource_id in page_ids
+        if resource_id in page_resources_by_id
+    ]
 
     return SearchResponse(
         resources=_serialize_resources(page_resources, additional_data),
@@ -90,7 +106,7 @@ def execute_search(
         },
         aggregations=(
             build_aggregations(
-                results_queryset, search_request.aggregations, readable_nodes
+                search_result.results, search_request.aggregations, readable_nodes
             )
             if search_request.aggregations
             else {}

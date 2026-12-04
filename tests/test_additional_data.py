@@ -198,6 +198,40 @@ class AdditionalDataDataTests(TestCase):
         # A resource with no tile still gets the key, with no values.
         self.assertEqual(formatted[str(self.resource_without_value.pk)]["title"], [])
 
+    def test_a_cardinality_n_node_with_no_tile_formats_as_no_values(self):
+        nodegroup = NodeGroup.objects.create(
+            nodegroupid=uuid.uuid4(), cardinality="n", parentnodegroup=None
+        )
+        Node.objects.create(
+            nodeid=nodegroup.nodegroupid,
+            name="notes",
+            alias="notes",
+            datatype="semantic",
+            graph=self.graph,
+            nodegroup=nodegroup,
+            istopnode=False,
+        )
+        Node.objects.create(
+            nodeid=uuid.uuid4(),
+            name="Note",
+            alias="note",
+            datatype="non-localized-string",
+            graph=self.graph,
+            nodegroup=nodegroup,
+            istopnode=False,
+        )
+        nodes_by_key = node_values.resolve(
+            [(self.graph.slug, "note")], ReadableNodes(self.admin)
+        )
+        queryset, annotation_names = node_values.annotate(
+            ResourceInstance.objects.filter(pk=self.resource_without_value.pk),
+            nodes_by_key,
+        )
+        formatted = node_values.format_values(
+            list(queryset), nodes_by_key, annotation_names
+        )
+        self.assertEqual(formatted[str(self.resource_without_value.pk)]["note"], [])
+
     def test_formats_cardinality_one_reference_value(self):
         key = (self.graph.slug, self.reference_node.alias)
         nodes_by_key = node_values.resolve([key], ReadableNodes(self.admin))
