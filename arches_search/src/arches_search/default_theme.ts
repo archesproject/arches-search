@@ -18,6 +18,10 @@ const cssOverrides = {
         "--arches-search-chip-search-border": "#cbd5e1",
         "--arches-search-chip-search-text": "#334155",
 
+        "--arches-search-node-group-bg": "var(--p-surface-50)",
+        "--arches-search-node-group-hover-bg": "var(--p-surface-100)",
+        "--arches-search-node-type-filter-bg": "var(--p-surface-100)",
+
         "--arches-search-highlight-bg": "#e0f2fe",
         "--arches-search-highlight-text": "#0369a1",
 
@@ -145,6 +149,10 @@ const cssOverrides = {
         "--arches-search-chip-search-bg": "#262626",
         "--arches-search-chip-search-border": "#404040",
         "--arches-search-chip-search-text": "#d4d4d4",
+
+        "--arches-search-node-group-bg": "var(--p-surface-800)",
+        "--arches-search-node-group-hover-bg": "var(--p-surface-700)",
+        "--arches-search-node-type-filter-bg": "var(--p-surface-950)",
 
         "--arches-search-highlight-bg": "#082f49",
         "--arches-search-highlight-text": "#7dd3fc",
