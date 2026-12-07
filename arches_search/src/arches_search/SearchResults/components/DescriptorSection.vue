@@ -223,7 +223,7 @@ function onShowOnMap(): void {
 .descriptor-section-title {
     font-size: 1.5rem;
     font-weight: 600;
-    color: var(--p-primary-color);
+    color: var(--p-text-muted-color);
     text-decoration: none;
     line-height: 1.3;
 }
@@ -262,11 +262,6 @@ function onShowOnMap(): void {
 
 .descriptor-section-actions :deep(.p-button-icon) {
     font-size: 1.1rem;
-}
-
-.descriptor-section-actions
-    :deep(.descriptor-section-view-report-action.p-button) {
-    color: var(--p-primary-color);
 }
 
 .descriptor-section-actions

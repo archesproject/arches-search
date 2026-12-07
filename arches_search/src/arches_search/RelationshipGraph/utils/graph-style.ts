@@ -19,7 +19,7 @@ const FALLBACK_THEME: GraphTheme = {
     text: "#1e293b",
     background: "#ffffff",
     edge: "#94a3b8",
-    path: "#0d9488",
+    path: "#092c8d",
 };
 
 const LABEL_FONT_SIZE = 11;
