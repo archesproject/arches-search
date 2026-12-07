@@ -66,17 +66,30 @@ const VOCABULARY_FACETS = [
 ];
 const TEXT_FACETS = [facet("LIKE", "is like"), facet("EQUALS", "equals")];
 
+const RESOURCE_FACETS = [
+    facet("REFERENCES_ANY", "references any"),
+    facet("REFERENCES_ALL", "references all"),
+    facet("COUNT_GREATER_THAN", "count is greater than"),
+    facet("HAS_NO_VALUE", "has no value"),
+];
+
 function mountOperatorSelect(
     options: AdvancedSearchFacet[],
     modelValue: string | null = null,
+    {
+        datatype = "reference",
+        fieldLabel = "Material(s)",
+        valuesText = "Ceramics",
+    }: { datatype?: string; fieldLabel?: string; valuesText?: string } = {},
 ): VueWrapper<InstanceType<typeof OperatorSelect>> {
     return mount(OperatorSelect, {
         props: {
             modelValue,
             options,
             disabled: false,
-            fieldLabel: "Material(s)",
-            termsText: "Ceramics",
+            datatype,
+            fieldLabel,
+            valuesText,
         },
         global: { stubs: { Select: SelectStub } },
     });
@@ -113,7 +126,9 @@ afterEach(() => {
 
 describe("OperatorSelect for non-vocabulary fields", () => {
     it("shows the plain operator list with no explanation", () => {
-        const wrapper = mountOperatorSelect(TEXT_FACETS);
+        const wrapper = mountOperatorSelect(TEXT_FACETS, null, {
+            datatype: "string",
+        });
 
         const select = wrapper.findComponent(SelectStub);
         expect(select.props("options")).toEqual(TEXT_FACETS);
@@ -125,7 +140,9 @@ describe("OperatorSelect for non-vocabulary fields", () => {
     });
 
     it("passes the chosen operator up", () => {
-        const wrapper = mountOperatorSelect(TEXT_FACETS);
+        const wrapper = mountOperatorSelect(TEXT_FACETS, null, {
+            datatype: "string",
+        });
 
         wrapper
             .findComponent(SelectStub)
@@ -258,5 +275,52 @@ describe("OperatorSelect on touch screens", () => {
                 .find('[data-operator="REFERENCES_ANY"] .operator-select-info')
                 .attributes("aria-label"),
         ).toBe("What does references any find?");
+    });
+});
+
+describe("OperatorSelect for related resource fields", () => {
+    function mountResourceSelect(
+        modelValue: string | null = null,
+    ): VueWrapper<InstanceType<typeof OperatorSelect>> {
+        return mountOperatorSelect(RESOURCE_FACETS, modelValue, {
+            datatype: "resource-instance-list",
+            fieldLabel: "Creator",
+            valuesText: "Jane Smith",
+        });
+    }
+
+    it("groups the operators by records, count and presence", () => {
+        const wrapper = mountResourceSelect();
+
+        const groups = wrapper
+            .findComponent(SelectStub)
+            .props("options") as OptionGroup[];
+        expect(groups.map((group) => group.label)).toEqual([
+            "Match records",
+            "Count",
+            "Presence",
+        ]);
+    });
+
+    it("explains the current operator with the picked records", async () => {
+        const wrapper = mountResourceSelect("REFERENCES_ANY");
+
+        await openDropdown(wrapper);
+
+        expect(explanationText(wrapper)).toContain(
+            "Records where Creator links to any of Jane Smith.",
+        );
+    });
+
+    it("follows the highlighted option", async () => {
+        const wrapper = mountResourceSelect("REFERENCES_ANY");
+        await openDropdown(wrapper);
+
+        optionElement(wrapper, "REFERENCES_ALL").classList.add("p-focus");
+        await flushPromises();
+
+        expect(explanationText(wrapper)).toContain(
+            "links to all of Jane Smith",
+        );
     });
 });

@@ -11,14 +11,13 @@ import { useGettext } from "vue3-gettext";
 
 import Select from "openvue/select";
 
-import {
-    describeVocabularyOperator,
-    groupVocabularyOperators,
-    isVocabularyOperatorSet,
-} from "@/arches_search/AdvancedSearch/utils/operator-explanations.ts";
+import { operatorExplanationsFor } from "@/arches_search/AdvancedSearch/utils/operator-explanations.ts";
 
 import type { AdvancedSearchFacet } from "@/arches_search/AdvancedSearch/types.ts";
-import type { OperatorGroup } from "@/arches_search/AdvancedSearch/utils/operator-explanations.ts";
+import type {
+    OperatorExplanations,
+    OperatorGroup,
+} from "@/arches_search/AdvancedSearch/utils/operator-explanations.ts";
 
 const UPDATE_MODEL_VALUE_EVENT = "update:model-value" as const;
 const NO_HOVER_MEDIA_QUERY = "(hover: none)";
@@ -28,13 +27,15 @@ const OVERLAY_SELECTOR = ".p-select-overlay";
 const EXPLAINED_OVERLAY_CLASS = "operator-select-overlay";
 const TOUCH_OVERLAY_CLASS = "operator-select-overlay-touch";
 
-const { modelValue, options, disabled, fieldLabel, termsText } = defineProps<{
-    modelValue: string | null;
-    options: AdvancedSearchFacet[];
-    disabled: boolean;
-    fieldLabel: string;
-    termsText: string;
-}>();
+const { modelValue, options, disabled, datatype, fieldLabel, valuesText } =
+    defineProps<{
+        modelValue: string | null;
+        options: AdvancedSearchFacet[];
+        disabled: boolean;
+        datatype: string | undefined;
+        fieldLabel: string;
+        valuesText: string;
+    }>();
 
 const emit = defineEmits<{
     (event: typeof UPDATE_MODEL_VALUE_EVENT, operator: string | null): void;
@@ -47,10 +48,14 @@ const explanationElement = useTemplateRef<HTMLElement>("explanation");
 const previewedOperator = ref<string | null>(null);
 const isTouch = ref(false);
 
-const isExplained = computed<boolean>(() => isVocabularyOperatorSet(options));
+const explanations = computed<OperatorExplanations | null>(() =>
+    operatorExplanationsFor(datatype, options),
+);
 
-const groupedOptions = computed<OperatorGroup[]>(() =>
-    groupVocabularyOperators(options, $gettext),
+const isExplained = computed<boolean>(() => explanations.value !== null);
+
+const groupedOptions = computed<OperatorGroup[]>(
+    () => explanations.value?.groupOperators(options, $gettext) ?? [],
 );
 
 const helpText = computed<string>(() =>
@@ -68,13 +73,13 @@ const previewedLabel = computed<string>(
 );
 
 const previewedSentence = computed<string>(() => {
-    if (!previewedOperator.value) {
+    if (!previewedOperator.value || !explanations.value) {
         return "";
     }
     return (
-        describeVocabularyOperator(
+        explanations.value.describe(
             previewedOperator.value,
-            { fieldLabel, termsText },
+            { fieldLabel, valuesText },
             $gettext,
         ) ?? ""
     );
@@ -231,11 +236,22 @@ function previewOperator(operator: string): void {
 /* The overlay is teleported to <body> and gets its class through pass-through
    options, so it cannot carry this component's scope attribute. Header,
    option and footer slot content is scoped as usual. Grid: the header spans
-   both columns, the option list sits left and the explanation right. */
-:global(.operator-select-overlay) {
+   both columns, the option list sits left and the explanation right.
+   Arches core's ResourceInstanceSelectWidgetEditor ships unscoped rules that
+   turn every .p-select-overlay into a flex column and give the list
+   container order: 2, so this layout uses a two-class selector and places
+   every part explicitly instead of relying on source order. */
+:global(.p-select-overlay.operator-select-overlay) {
     display: grid;
     grid-template-columns: minmax(11rem, auto) 19rem;
+    grid-template-rows: auto auto;
     max-inline-size: calc(100vw - 3.2rem);
+}
+
+:global(.operator-select-overlay > .p-select-list-container) {
+    grid-row: 2;
+    grid-column: 1;
+    order: 0;
 }
 
 :global(.operator-select-overlay-touch .p-select-option) {
@@ -245,6 +261,7 @@ function previewOperator(operator: string): void {
 }
 
 .operator-select-help {
+    grid-row: 1;
     grid-column: 1 / -1;
     margin: 0;
     padding: 0.8rem 1.2rem;
@@ -305,6 +322,8 @@ function previewOperator(operator: string): void {
 }
 
 .operator-select-explanation {
+    grid-row: 2;
+    grid-column: 2;
     display: flex;
     flex-direction: column;
     gap: 0.8rem;
@@ -325,11 +344,14 @@ function previewOperator(operator: string): void {
 
 /* Media query rems use the browser's 16px default: stack below about 576px. */
 @media (max-width: 36rem) {
-    :global(.operator-select-overlay) {
+    :global(.p-select-overlay.operator-select-overlay) {
         grid-template-columns: 1fr;
+        grid-template-rows: auto auto auto;
     }
 
     .operator-select-explanation {
+        grid-row: 3;
+        grid-column: 1;
         border-block-start: 0.1rem solid var(--p-content-border-color);
         border-inline-start: 0;
     }
