@@ -302,10 +302,6 @@ function onSelectInnerGraph(nextInnerGraphSlug: string): void {
     font-size: 1.2rem;
 }
 
-.relationship-editor :deep(.p-select-label) {
-    font-size: 1.2rem;
-}
-
 .relationship-editor .relationship-editor-word {
     color: var(--p-text-muted-color);
     font-size: 1.1rem;

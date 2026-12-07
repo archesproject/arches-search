@@ -1,5 +1,6 @@
-import { mount } from "@vue/test-utils";
-import { describe, expect, it } from "vitest";
+import { onMounted, ref } from "vue";
+import { flushPromises, mount } from "@vue/test-utils";
+import { afterEach, describe, expect, it } from "vitest";
 
 import ClauseOperandBuilder from "@/arches_search/AdvancedSearch/components/QueryBuilder/components/ClauseBuilder/components/ClauseOperandBuilder.vue";
 
@@ -142,5 +143,102 @@ describe("ClauseOperandBuilder hydration", () => {
                 },
             ],
         ]);
+    });
+});
+
+const TextWidgetStub = {
+    name: "GenericWidget",
+    template: '<div><input class="text-field" type="text" /></div>',
+};
+
+const LateTextWidgetStub = {
+    name: "GenericWidget",
+    setup(): { isLoaded: ReturnType<typeof ref<boolean>> } {
+        const isLoaded = ref(false);
+        onMounted(() => {
+            void Promise.resolve().then(() => {
+                isLoaded.value = true;
+            });
+        });
+        return { isLoaded };
+    },
+    template:
+        '<div><input v-if="isLoaded" class="text-field" type="text" /></div>',
+};
+
+const HiddenInputFirstWidgetStub = {
+    name: "GenericWidget",
+    template: `
+        <div>
+            <input type="hidden" />
+            <div class="p-hidden-accessible"><input class="hidden-field" /></div>
+            <input class="text-field" type="text" />
+        </div>
+    `,
+};
+
+describe("ClauseOperandBuilder autofocus", () => {
+    afterEach(() => {
+        document.body.innerHTML = "";
+    });
+
+    function mountWithWidget(
+        widgetStub: object,
+        shouldAutofocus: boolean,
+    ): ReturnType<typeof mount> {
+        return mount(ClauseOperandBuilder, {
+            attachTo: document.body,
+            props: {
+                subjectTerminalNode,
+                subjectTerminalGraph,
+                modelValue: null,
+                shouldAutofocus,
+            },
+            global: {
+                stubs: { GenericWidget: widgetStub },
+            },
+        });
+    }
+
+    it("focuses the widget's text input when asked to", async () => {
+        const wrapper = mountWithWidget(TextWidgetStub, true);
+        await flushPromises();
+
+        expect(document.activeElement).toBe(
+            wrapper.find(".text-field").element,
+        );
+        wrapper.unmount();
+    });
+
+    it("waits for a widget that renders its input later", async () => {
+        const wrapper = mountWithWidget(LateTextWidgetStub, true);
+        expect(wrapper.find(".text-field").exists()).toBe(false);
+
+        await flushPromises();
+
+        expect(document.activeElement).toBe(
+            wrapper.find(".text-field").element,
+        );
+        wrapper.unmount();
+    });
+
+    it("skips hidden and screen-reader-only inputs", async () => {
+        const wrapper = mountWithWidget(HiddenInputFirstWidgetStub, true);
+        await flushPromises();
+
+        expect(document.activeElement).toBe(
+            wrapper.find(".text-field").element,
+        );
+        wrapper.unmount();
+    });
+
+    it("leaves focus alone when not asked to", async () => {
+        const wrapper = mountWithWidget(TextWidgetStub, false);
+        await flushPromises();
+
+        expect(document.activeElement).not.toBe(
+            wrapper.find(".text-field").element,
+        );
+        wrapper.unmount();
     });
 });

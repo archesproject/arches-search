@@ -129,6 +129,7 @@ function onClose(): void {
                 @update:model-value="onSwitchRow"
             />
             <Button
+                class="operand-panel-close"
                 icon="pi pi-times"
                 severity="secondary"
                 variant="text"
@@ -164,6 +165,11 @@ function onClose(): void {
     gap: 1rem;
     padding: 1.6rem 2rem 1rem;
     border-block-end: 0.1rem solid var(--p-content-border-color);
+}
+
+.operand-panel .operand-panel-close,
+.operand-panel .operand-panel-close :deep(.p-button-icon) {
+    font-size: 1.2rem;
 }
 
 .operand-panel .operand-panel-icon {

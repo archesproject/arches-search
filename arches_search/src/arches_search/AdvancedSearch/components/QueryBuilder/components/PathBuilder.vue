@@ -454,7 +454,6 @@ function getGraphLabelPrefix(treeSelectValue: unknown): string {
             :key="graphSelectionKey"
             v-model="selectedKeys"
             selection-mode="single"
-            style="font-size: 1.2rem"
             panel-class="path-builder-panel"
             :disabled="!hasSelectableNodes"
             :filter="true"

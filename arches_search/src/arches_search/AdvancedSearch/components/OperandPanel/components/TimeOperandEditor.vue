@@ -341,10 +341,6 @@ function onDatePick(operandIndex: number, pickedValue: unknown): void {
     font-size: 1.2rem;
 }
 
-.time-operand-editor :deep(.p-select-label) {
-    font-size: 1.2rem;
-}
-
 .time-operand-editor .time-operand-editor-hint {
     color: var(--p-text-muted-color);
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, toRef } from "vue";
+import { computed, inject, ref, toRef } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
@@ -34,6 +34,9 @@ import type {
 
 const UPDATE_MODEL_VALUE_EVENT = "update:modelValue" as const;
 const OPEN_PANEL_EVENT = "open-panel" as const;
+// Text-like datatypes (string, non-localized-string, url) all offer
+// "is like"; it is the most useful default when a field is first picked.
+const DEFAULT_TEXT_OPERATOR = "LIKE";
 
 const { modelValue, operandComponent, isEditingInPanel } = defineProps<{
     modelValue: LiteralClause;
@@ -59,6 +62,8 @@ const { subjectGraph, subjectNode } = useClauseSubjectNode(
     toRef(() => modelValue.subject),
 );
 
+const shouldFocusFirstOperand = ref(false);
+
 const clauseQuantifierOptions = computed<
     { label: string; value: LiteralClause["quantifier"] }[]
 >(() => [
@@ -70,16 +75,12 @@ const isNodeSubject = computed<boolean>(
     () => modelValue.subject.type === ClauseSubjectTypeToken.NODE,
 );
 
-// A saved "every value" stays visible, so it can be changed back.
-const isQuantifierShown = computed<boolean>(() => {
-    if (modelValue.quantifier === QUANTIFIER_ALL) {
-        return true;
-    }
-    return (
+// "Any" vs "every" only differs for fields that can hold several values.
+const isQuantifierShown = computed<boolean>(
+    () =>
         subjectNode.value?.nodegroup_has_cardinality_n === true &&
-        modelValue.quantifier !== QUANTIFIER_NONE
-    );
-});
+        modelValue.quantifier !== QUANTIFIER_NONE,
+);
 
 const selectedSubjectNode = computed<PathSelection | null>(() => {
     if (!isNodeSubject.value || !modelValue.subject.node_alias) {
@@ -171,7 +172,15 @@ function patchClause(partialClause: Partial<LiteralClause>): void {
 }
 
 function handleSubjectUpdate(updatedSubject: PathSelection | null): void {
-    patchClause({
+    // A new field starts from "any value"; "every value" chosen for the
+    // previous field would otherwise carry over, possibly hidden.
+    const nextQuantifier =
+        modelValue.quantifier === QUANTIFIER_ALL
+            ? QUANTIFIER_ANY
+            : modelValue.quantifier;
+    const nextClause: LiteralClause = {
+        ...modelValue,
+        quantifier: nextQuantifier,
         subject: {
             type: ClauseSubjectTypeToken.NODE,
             graph_slug:
@@ -181,7 +190,22 @@ function handleSubjectUpdate(updatedSubject: PathSelection | null): void {
         },
         operator: null,
         operands: [],
-    });
+    };
+    nextClause.operator = defaultOperatorFor(nextClause);
+    shouldFocusFirstOperand.value = nextClause.operator !== null;
+    emit(UPDATE_MODEL_VALUE_EVENT, nextClause);
+}
+
+function defaultOperatorFor(clause: LiteralClause): string | null {
+    const datatype = getClauseDatatype(clause, queryBuilder.lookups);
+    if (!datatype) {
+        return null;
+    }
+    const facets = datatypesToAdvancedSearchFacets.value[datatype] ?? [];
+    const hasTextOperator = facets.some(
+        (facet) => facet.operator === DEFAULT_TEXT_OPERATOR,
+    );
+    return hasTextOperator ? DEFAULT_TEXT_OPERATOR : null;
 }
 
 function textOperandValue(parameterIndex: number): string {
@@ -215,6 +239,7 @@ function handleOperatorChange(nextOperator: string | null): void {
     if (nextOperator === modelValue.operator) {
         return;
     }
+    shouldFocusFirstOperand.value = false;
     if (nextOperator === null) {
         patchClause({ operator: null, operands: [] });
         return;
@@ -263,7 +288,17 @@ function handleQuantifierChange(
             :options="clauseQuantifierOptions"
             :aria-label="$gettext('Which values must match')"
             @update:model-value="handleQuantifierChange"
-        />
+        >
+            <template #header>
+                <p class="clause-builder-quantifier-help">
+                    {{
+                        $gettext(
+                            "This field can have more than one value. Choose whether at least one value or every value must match.",
+                        )
+                    }}
+                </p>
+            </template>
+        </Select>
 
         <Select
             v-if="!isOperatorSetInPanel"
@@ -301,6 +336,9 @@ function handleQuantifierChange(
                     "
                     :subject-terminal-node="subjectNode"
                     :subject-terminal-graph="subjectGraph"
+                    :should-autofocus="
+                        shouldFocusFirstOperand && parameterIndex === 1
+                    "
                     @update:model-value="
                         handleOperandUpdate(parameterIndex - 1, $event)
                     "
@@ -332,10 +370,6 @@ function handleQuantifierChange(
     font-size: 1.2rem;
 }
 
-.clause-builder :deep(.p-select-label) {
-    font-size: 1.2rem;
-}
-
 .clause-builder .clause-builder-any-field {
     color: var(--p-text-muted-color);
     font-size: 1.2rem;
@@ -354,6 +388,18 @@ function handleQuantifierChange(
     background: var(--arches-search-primary-muted-bg);
     color: var(--p-primary-color);
     font-weight: 600;
+}
+
+/* Rendered in the Select's overlay, which is teleported out of
+   .clause-builder, so it cannot be nested under the root class. */
+.clause-builder-quantifier-help {
+    max-inline-size: 26rem;
+    margin: 0;
+    padding: 0.8rem 1.2rem;
+    border-block-end: 0.1rem solid var(--p-content-border-color);
+    color: var(--p-text-muted-color);
+    font-size: 1.2rem;
+    line-height: 1.4;
 }
 
 .clause-builder .clause-builder-text {
