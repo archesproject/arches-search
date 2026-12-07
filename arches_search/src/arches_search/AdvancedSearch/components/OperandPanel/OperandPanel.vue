@@ -194,6 +194,7 @@ function onClose(): void {
     overflow: hidden;
     color: var(--p-text-muted-color);
     font-size: 1.2rem;
+    font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
