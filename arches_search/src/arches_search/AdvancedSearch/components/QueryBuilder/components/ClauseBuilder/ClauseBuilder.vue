@@ -347,9 +347,13 @@ function handleQuantifierChange(
                 v-if="subjectNode && subjectGraph"
                 class="clause-builder-operands"
             >
+                <!-- Keyed by field as well as position: ClauseOperandBuilder
+                     sets up its widget once, and the default operator stays
+                     the same when the field changes, so without the field in
+                     the key the old field's widget would be reused. -->
                 <ClauseOperandBuilder
                     v-for="parameterIndex in operandCount"
-                    :key="parameterIndex"
+                    :key="`${subjectGraph.slug}:${subjectNode.alias}:${parameterIndex}`"
                     :model-value="
                         modelValue.operands[parameterIndex - 1] ?? null
                     "
