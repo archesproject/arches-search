@@ -19,6 +19,7 @@ const TEXT_NODE_ALIAS = "title";
 const NUMBER_NODE_ALIAS = "height";
 const REPEATABLE_NODE_ALIAS = "keywords";
 const REFERENCE_NODE_ALIAS = "material";
+const OTHER_REFERENCE_NODE_ALIAS = "object_type";
 const LEGACY_REFERENCE_NODE_ALIAS = "legacy_material";
 const RESOURCE_NODE_ALIAS = "creator";
 const UNKNOWN_NODE_ALIAS = "unknown";
@@ -35,6 +36,7 @@ const NODE_DATATYPES: Record<string, string> = {
     [NUMBER_NODE_ALIAS]: "number",
     [REPEATABLE_NODE_ALIAS]: "string",
     [REFERENCE_NODE_ALIAS]: "reference",
+    [OTHER_REFERENCE_NODE_ALIAS]: "reference",
     [LEGACY_REFERENCE_NODE_ALIAS]: "legacy-reference",
     [RESOURCE_NODE_ALIAS]: "resource-instance-list",
 };
@@ -81,6 +83,12 @@ const NODES = [
         datatype: "reference",
         name: "material",
         card_x_node_x_widget_label: "Material(s)",
+    },
+    {
+        alias: OTHER_REFERENCE_NODE_ALIAS,
+        datatype: "reference",
+        name: "object_type",
+        card_x_node_x_widget_label: "Type",
     },
     {
         alias: LEGACY_REFERENCE_NODE_ALIAS,
@@ -513,5 +521,62 @@ describe("ClauseBuilder related resource fields", () => {
             datatype: "resource-instance-list",
             fieldLabel: "Creator",
         });
+    });
+});
+
+describe("ClauseBuilder value input when the field changes", () => {
+    beforeEach(async () => {
+        wrapper = mountClauseBuilder(buildClause(""));
+        await flushPromises();
+    });
+
+    it("rebuilds the term picker for the newly picked reference field", async () => {
+        await pickField(REFERENCE_NODE_ALIAS);
+        const firstInput = wrapper.findComponent(ClauseOperandBuilderStub).vm;
+
+        await pickField(OTHER_REFERENCE_NODE_ALIAS);
+
+        expect(lastEmittedClause().operator).toBe("REFERENCES_ANY");
+        expect(wrapper.findComponent(ClauseOperandBuilderStub).vm).not.toBe(
+            firstInput,
+        );
+        expect(
+            wrapper
+                .findComponent(ClauseOperandBuilderStub)
+                .props("subjectTerminalNode"),
+        ).toMatchObject({
+            alias: OTHER_REFERENCE_NODE_ALIAS,
+        });
+    });
+
+    it("rebuilds the text input for the newly picked text field", async () => {
+        await pickField(TEXT_NODE_ALIAS);
+        const firstInput = wrapper.findComponent(ClauseOperandBuilderStub).vm;
+
+        await pickField(REPEATABLE_NODE_ALIAS);
+
+        expect(lastEmittedClause().operator).toBe(LIKE_OPERATOR);
+        expect(wrapper.findComponent(ClauseOperandBuilderStub).vm).not.toBe(
+            firstInput,
+        );
+        expect(
+            wrapper
+                .findComponent(ClauseOperandBuilderStub)
+                .props("subjectTerminalNode"),
+        ).toMatchObject({
+            alias: REPEATABLE_NODE_ALIAS,
+        });
+    });
+
+    it("keeps the same input while the field stays the same", async () => {
+        await pickField(REFERENCE_NODE_ALIAS);
+        const firstInput = wrapper.findComponent(ClauseOperandBuilderStub).vm;
+
+        operatorSelect().vm.$emit("update:model-value", "REFERENCES_EXACTLY");
+        await flushPromises();
+
+        expect(wrapper.findComponent(ClauseOperandBuilderStub).vm).toBe(
+            firstInput,
+        );
     });
 });
