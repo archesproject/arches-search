@@ -22,6 +22,10 @@ const REFERENCE_NODE_ALIAS = "material";
 const OTHER_REFERENCE_NODE_ALIAS = "object_type";
 const LEGACY_REFERENCE_NODE_ALIAS = "legacy_material";
 const RESOURCE_NODE_ALIAS = "creator";
+const GEOMETRY_NODE_ALIAS = "location";
+const DATE_NODE_ALIAS = "creation_date";
+// Datatypes whose value is set in the side panel (map and time filters).
+const PANEL_DATATYPES = new Set(["geojson-feature-collection", "edtf"]);
 const UNKNOWN_NODE_ALIAS = "unknown";
 const LIKE_OPERATOR = "LIKE";
 const EQUALS_OPERATOR = "EQUALS";
@@ -39,6 +43,8 @@ const NODE_DATATYPES: Record<string, string> = {
     [OTHER_REFERENCE_NODE_ALIAS]: "reference",
     [LEGACY_REFERENCE_NODE_ALIAS]: "legacy-reference",
     [RESOURCE_NODE_ALIAS]: "resource-instance-list",
+    [GEOMETRY_NODE_ALIAS]: "geojson-feature-collection",
+    [DATE_NODE_ALIAS]: "edtf",
 };
 
 const FACETS_BY_DATATYPE = {
@@ -57,6 +63,15 @@ const FACETS_BY_DATATYPE = {
             label: "references exactly",
             arity: 1,
         },
+        { operator: "HAS_NO_VALUE", label: "has no value", arity: 0 },
+    ],
+    "geojson-feature-collection": [
+        { operator: "GEO_INTERSECTS", label: "intersects with", arity: 1 },
+        { operator: "GEO_WITHIN", label: "is within", arity: 1 },
+        { operator: "HAS_NO_VALUE", label: "has no value", arity: 0 },
+    ],
+    edtf: [
+        { operator: "BETWEEN", label: "is between", arity: 2 },
         { operator: "HAS_NO_VALUE", label: "has no value", arity: 0 },
     ],
     "resource-instance-list": [
@@ -101,6 +116,12 @@ const NODES = [
         name: "creator",
         card_x_node_x_widget_label: "Creator",
     },
+    {
+        alias: GEOMETRY_NODE_ALIAS,
+        datatype: "geojson-feature-collection",
+        name: "location",
+    },
+    { alias: DATE_NODE_ALIAS, datatype: "edtf", name: "creation_date" },
 ] as Node[];
 
 vi.mock(
@@ -111,7 +132,10 @@ vi.mock(
                 getNodeDatatype: (_graphSlug: string, nodeAlias: string) =>
                     NODE_DATATYPES[nodeAlias],
                 getOperatorArity: () => 1,
-                getOperandComponent: () => undefined,
+                getOperandComponent: (datatype: string) =>
+                    PANEL_DATATYPES.has(datatype)
+                        ? { datatype_id: datatype, sets_operator: false }
+                        : undefined,
             },
         }),
     }),
@@ -578,5 +602,40 @@ describe("ClauseBuilder value input when the field changes", () => {
         expect(wrapper.findComponent(ClauseOperandBuilderStub).vm).toBe(
             firstInput,
         );
+    });
+});
+
+describe("ClauseBuilder geometry fields", () => {
+    beforeEach(async () => {
+        wrapper = mountClauseBuilder(buildClause(""));
+        await flushPromises();
+    });
+
+    it("defaults to 'intersects with' when a geometry field is picked", async () => {
+        await pickField(GEOMETRY_NODE_ALIAS);
+
+        expect(lastEmittedClause()).toMatchObject({
+            subject: { node_alias: GEOMETRY_NODE_ALIAS },
+            operator: "GEO_INTERSECTS",
+        });
+    });
+
+    it("opens the map panel as soon as a geometry field is picked", async () => {
+        await pickField(GEOMETRY_NODE_ALIAS);
+
+        expect(wrapper.emitted("open-panel")).toHaveLength(1);
+    });
+
+    it("does not open a panel for a text field", async () => {
+        await pickField(TEXT_NODE_ALIAS);
+
+        expect(wrapper.emitted("open-panel")).toBeUndefined();
+    });
+
+    it("does not open the time panel for a date field, which has no default operator", async () => {
+        await pickField(DATE_NODE_ALIAS);
+
+        expect(lastEmittedClause().operator).toBeNull();
+        expect(wrapper.emitted("open-panel")).toBeUndefined();
     });
 });

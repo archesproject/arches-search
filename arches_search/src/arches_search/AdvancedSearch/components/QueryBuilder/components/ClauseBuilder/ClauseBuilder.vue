@@ -15,6 +15,7 @@ import { useQueryBuilder } from "@/arches_search/AdvancedSearch/composables/useQ
 import { REFERENCES_ANY } from "@/arches_search/AdvancedSearch/utils/operator-explanations.ts";
 import {
     getClauseDatatype,
+    getClauseOperandComponent,
     isClauseComplete,
 } from "@/arches_search/AdvancedSearch/utils/query-builder.ts";
 import {
@@ -38,10 +39,15 @@ const UPDATE_MODEL_VALUE_EVENT = "update:modelValue" as const;
 const OPEN_PANEL_EVENT = "open-panel" as const;
 // The most useful operator when a field is first picked, in order of
 // preference: "is like" for text-like datatypes (string,
-// non-localized-string, url), "references any" for reference, concept and
-// concept-list fields.
+// non-localized-string, url), "references any" for reference, concept,
+// concept-list and related-resource fields, "intersects with" for geometry.
 const DEFAULT_TEXT_OPERATOR = "LIKE";
-const DEFAULT_OPERATORS = [DEFAULT_TEXT_OPERATOR, REFERENCES_ANY];
+const DEFAULT_GEOMETRY_OPERATOR = "GEO_INTERSECTS";
+const DEFAULT_OPERATORS = [
+    DEFAULT_TEXT_OPERATOR,
+    REFERENCES_ANY,
+    DEFAULT_GEOMETRY_OPERATOR,
+];
 
 const { modelValue, operandComponent, isEditingInPanel } = defineProps<{
     modelValue: LiteralClause;
@@ -213,6 +219,15 @@ function handleSubjectUpdate(updatedSubject: PathSelection | null): void {
     shouldFocusFirstOperand.value =
         nextClause.operator === DEFAULT_TEXT_OPERATOR;
     emit(UPDATE_MODEL_VALUE_EVENT, nextClause);
+    // A defaulted field whose value is set in the side panel (the map for
+    // geometry) opens that panel straight away, as if its button were
+    // clicked; the button then shows its editing state.
+    if (
+        nextClause.operator !== null &&
+        getClauseOperandComponent(nextClause, queryBuilder.lookups) !== null
+    ) {
+        emit(OPEN_PANEL_EVENT);
+    }
 }
 
 function defaultOperatorFor(clause: LiteralClause): string | null {
