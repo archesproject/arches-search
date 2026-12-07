@@ -3,6 +3,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ClauseBuilder from "@/arches_search/AdvancedSearch/components/QueryBuilder/components/ClauseBuilder/ClauseBuilder.vue";
+import OperatorSelect from "@/arches_search/AdvancedSearch/components/QueryBuilder/components/ClauseBuilder/components/OperatorSelect.vue";
 
 import type { VueWrapper } from "@vue/test-utils";
 import type {
@@ -17,6 +18,8 @@ const GRAPH_ID = "graph-id";
 const TEXT_NODE_ALIAS = "title";
 const NUMBER_NODE_ALIAS = "height";
 const REPEATABLE_NODE_ALIAS = "keywords";
+const REFERENCE_NODE_ALIAS = "material";
+const LEGACY_REFERENCE_NODE_ALIAS = "legacy_material";
 const UNKNOWN_NODE_ALIAS = "unknown";
 const LIKE_OPERATOR = "LIKE";
 const EQUALS_OPERATOR = "EQUALS";
@@ -30,6 +33,8 @@ const NODE_DATATYPES: Record<string, string> = {
     [TEXT_NODE_ALIAS]: "string",
     [NUMBER_NODE_ALIAS]: "number",
     [REPEATABLE_NODE_ALIAS]: "string",
+    [REFERENCE_NODE_ALIAS]: "reference",
+    [LEGACY_REFERENCE_NODE_ALIAS]: "legacy-reference",
 };
 
 const FACETS_BY_DATATYPE = {
@@ -41,6 +46,19 @@ const FACETS_BY_DATATYPE = {
         { operator: EQUALS_OPERATOR, label: "equals", arity: 1 },
         { operator: GREATER_THAN_OPERATOR, label: "greater than", arity: 1 },
     ],
+    reference: [
+        { operator: "REFERENCES_ANY", label: "references any", arity: 1 },
+        {
+            operator: "REFERENCES_EXACTLY",
+            label: "references exactly",
+            arity: 1,
+        },
+        { operator: "HAS_NO_VALUE", label: "has no value", arity: 0 },
+    ],
+    "legacy-reference": [
+        { operator: "REFERENCES_ANY", label: "references any", arity: 1 },
+        { operator: "HAS_NO_VALUE", label: "has no value", arity: 0 },
+    ],
 } as unknown as Record<string, AdvancedSearchFacet[]>;
 
 const NODES = [
@@ -50,6 +68,17 @@ const NODES = [
         alias: REPEATABLE_NODE_ALIAS,
         datatype: "string",
         nodegroup_has_cardinality_n: true,
+    },
+    {
+        alias: REFERENCE_NODE_ALIAS,
+        datatype: "reference",
+        name: "material",
+        card_x_node_x_widget_label: "Material(s)",
+    },
+    {
+        alias: LEGACY_REFERENCE_NODE_ALIAS,
+        datatype: "legacy-reference",
+        name: "Legacy material",
     },
 ] as Node[];
 
@@ -66,6 +95,19 @@ vi.mock(
         }),
     }),
 );
+
+// The global setup mock returns text untouched; fill placeholders so the
+// operator help text can be checked as users read it.
+vi.mock("vue3-gettext", () => ({
+    useGettext: () => ({
+        $gettext: (text: string, values?: Record<string, string>) =>
+            text.replace(
+                /%\{(\w+)\}/g,
+                (placeholder: string, key: string) =>
+                    values?.[key] ?? placeholder,
+            ),
+    }),
+}));
 
 const PathBuilderStub = {
     name: "PathBuilder",
@@ -297,7 +339,7 @@ describe("ClauseBuilder any/every value dropdown", () => {
         await flushPromises();
 
         expect(
-            quantifierSelect()?.find(".clause-builder-quantifier-help").text(),
+            quantifierSelect()?.find(".clause-builder-dropdown-help").text(),
         ).toBe(
             "This field can have more than one value. Choose whether at least one value or every value must match.",
         );
@@ -350,5 +392,53 @@ describe("ClauseBuilder any/every value dropdown", () => {
         await pickField(TEXT_NODE_ALIAS);
 
         expect(lastEmittedClause().quantifier).toBe(QUANTIFIER_NONE);
+    });
+});
+
+describe("ClauseBuilder operator explanations", () => {
+    function operatorSelectComponent(): VueWrapper<
+        InstanceType<typeof OperatorSelect>
+    > {
+        return wrapper.findComponent(OperatorSelect);
+    }
+
+    it("passes the field's widget label and the picked terms", async () => {
+        wrapper = mountClauseBuilder({
+            ...buildClause(REFERENCE_NODE_ALIAS, "REFERENCES_ANY"),
+            operands: [
+                { type: "LITERAL", value: [], display_value: "Ceramics" },
+            ],
+        } as LiteralClause);
+        await flushPromises();
+
+        expect(operatorSelectComponent().props()).toMatchObject({
+            fieldLabel: "Material(s)",
+            termsText: "Ceramics",
+        });
+    });
+
+    it("falls back to the node name when there is no widget label", async () => {
+        wrapper = mountClauseBuilder(buildClause(LEGACY_REFERENCE_NODE_ALIAS));
+        await flushPromises();
+
+        expect(operatorSelectComponent().props("fieldLabel")).toBe(
+            "Legacy material",
+        );
+    });
+
+    it("passes no terms before any are picked", async () => {
+        wrapper = mountClauseBuilder(buildClause(REFERENCE_NODE_ALIAS));
+        await flushPromises();
+
+        expect(operatorSelectComponent().props("termsText")).toBe("");
+    });
+
+    it("passes the field's operators through", async () => {
+        wrapper = mountClauseBuilder(buildClause(REFERENCE_NODE_ALIAS));
+        await flushPromises();
+
+        expect(operatorSelectComponent().props("options")).toEqual(
+            FACETS_BY_DATATYPE.reference,
+        );
     });
 });
