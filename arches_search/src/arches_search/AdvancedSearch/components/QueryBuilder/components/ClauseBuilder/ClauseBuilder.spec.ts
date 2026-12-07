@@ -25,7 +25,14 @@ const RESOURCE_NODE_ALIAS = "creator";
 const GEOMETRY_NODE_ALIAS = "location";
 const DATE_NODE_ALIAS = "creation_date";
 // Datatypes whose value is set in the side panel (map and time filters).
-const PANEL_DATATYPES = new Set(["geojson-feature-collection", "edtf"]);
+const PANEL_DATATYPES = new Set([
+    "geojson-feature-collection",
+    "edtf",
+    "geometry-without-intersects",
+]);
+// The time filter chooses its own operator inside the panel.
+const OPERATOR_IN_PANEL_DATATYPES = new Set(["edtf"]);
+const GEOMETRY_WITHOUT_DEFAULT_NODE_ALIAS = "footprint";
 const UNKNOWN_NODE_ALIAS = "unknown";
 const LIKE_OPERATOR = "LIKE";
 const EQUALS_OPERATOR = "EQUALS";
@@ -45,6 +52,7 @@ const NODE_DATATYPES: Record<string, string> = {
     [RESOURCE_NODE_ALIAS]: "resource-instance-list",
     [GEOMETRY_NODE_ALIAS]: "geojson-feature-collection",
     [DATE_NODE_ALIAS]: "edtf",
+    [GEOMETRY_WITHOUT_DEFAULT_NODE_ALIAS]: "geometry-without-intersects",
 };
 
 const FACETS_BY_DATATYPE = {
@@ -69,6 +77,9 @@ const FACETS_BY_DATATYPE = {
         { operator: "GEO_INTERSECTS", label: "intersects with", arity: 1 },
         { operator: "GEO_WITHIN", label: "is within", arity: 1 },
         { operator: "HAS_NO_VALUE", label: "has no value", arity: 0 },
+    ],
+    "geometry-without-intersects": [
+        { operator: "GEO_WITHIN", label: "is within", arity: 1 },
     ],
     edtf: [
         { operator: "BETWEEN", label: "is between", arity: 2 },
@@ -122,6 +133,11 @@ const NODES = [
         name: "location",
     },
     { alias: DATE_NODE_ALIAS, datatype: "edtf", name: "creation_date" },
+    {
+        alias: GEOMETRY_WITHOUT_DEFAULT_NODE_ALIAS,
+        datatype: "geometry-without-intersects",
+        name: "footprint",
+    },
 ] as Node[];
 
 vi.mock(
@@ -134,7 +150,11 @@ vi.mock(
                 getOperatorArity: () => 1,
                 getOperandComponent: (datatype: string) =>
                     PANEL_DATATYPES.has(datatype)
-                        ? { datatype_id: datatype, sets_operator: false }
+                        ? {
+                              datatype_id: datatype,
+                              sets_operator:
+                                  OPERATOR_IN_PANEL_DATATYPES.has(datatype),
+                          }
                         : undefined,
             },
         }),
@@ -632,8 +652,15 @@ describe("ClauseBuilder geometry fields", () => {
         expect(wrapper.emitted("open-panel")).toBeUndefined();
     });
 
-    it("does not open the time panel for a date field, which has no default operator", async () => {
+    it("opens the time panel for a date field, whose operator is chosen there", async () => {
         await pickField(DATE_NODE_ALIAS);
+
+        expect(lastEmittedClause().operator).toBeNull();
+        expect(wrapper.emitted("open-panel")).toHaveLength(1);
+    });
+
+    it("does not open a panel that needs an operator when none is defaulted", async () => {
+        await pickField(GEOMETRY_WITHOUT_DEFAULT_NODE_ALIAS);
 
         expect(lastEmittedClause().operator).toBeNull();
         expect(wrapper.emitted("open-panel")).toBeUndefined();
