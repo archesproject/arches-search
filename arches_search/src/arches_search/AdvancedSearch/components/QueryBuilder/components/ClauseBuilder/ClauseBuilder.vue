@@ -8,6 +8,7 @@ import Select from "openvue/select";
 
 import PathBuilder from "@/arches_search/AdvancedSearch/components/QueryBuilder/components/PathBuilder.vue";
 import ClauseOperandBuilder from "@/arches_search/AdvancedSearch/components/QueryBuilder/components/ClauseBuilder/components/ClauseOperandBuilder.vue";
+import OperatorSelect from "@/arches_search/AdvancedSearch/components/QueryBuilder/components/ClauseBuilder/components/OperatorSelect.vue";
 
 import { useClauseSubjectNode } from "@/arches_search/AdvancedSearch/composables/useClauseSubjectNode.ts";
 import { useQueryBuilder } from "@/arches_search/AdvancedSearch/composables/useQueryBuilder.ts";
@@ -108,6 +109,18 @@ const selectedAdvancedSearchFacet = computed<AdvancedSearchFacet | null>(
         availableOperatorOptions.value.find(
             (facet) => facet.operator === modelValue.operator,
         ) ?? null,
+);
+
+// Field name and picked terms for the operator explanations.
+const subjectFieldLabel = computed<string>(
+    () =>
+        subjectNode.value?.card_x_node_x_widget_label ||
+        subjectNode.value?.name ||
+        "",
+);
+
+const pickedTermsText = computed<string>(
+    () => operandText(modelValue.operands[0]) ?? "",
 );
 
 const operandCount = computed<number>(
@@ -290,7 +303,7 @@ function handleQuantifierChange(
             @update:model-value="handleQuantifierChange"
         >
             <template #header>
-                <p class="clause-builder-quantifier-help">
+                <p class="clause-builder-dropdown-help">
                     {{
                         $gettext(
                             "This field can have more than one value. Choose whether at least one value or every value must match.",
@@ -300,15 +313,13 @@ function handleQuantifierChange(
             </template>
         </Select>
 
-        <Select
+        <OperatorSelect
             v-if="!isOperatorSetInPanel"
-            option-label="label"
-            option-value="operator"
             :model-value="modelValue.operator"
             :options="availableOperatorOptions"
             :disabled="availableOperatorOptions.length === 0"
-            :placeholder="$gettext('Select an operator')"
-            :aria-label="$gettext('Operator')"
+            :field-label="subjectFieldLabel"
+            :terms-text="pickedTermsText"
             @update:model-value="handleOperatorChange"
         />
 
@@ -392,7 +403,7 @@ function handleQuantifierChange(
 
 /* Rendered in the Select's overlay, which is teleported out of
    .clause-builder, so it cannot be nested under the root class. */
-.clause-builder-quantifier-help {
+.clause-builder-dropdown-help {
     max-inline-size: 26rem;
     margin: 0;
     padding: 0.8rem 1.2rem;
