@@ -219,12 +219,17 @@ function handleSubjectUpdate(updatedSubject: PathSelection | null): void {
     shouldFocusFirstOperand.value =
         nextClause.operator === DEFAULT_TEXT_OPERATOR;
     emit(UPDATE_MODEL_VALUE_EVENT, nextClause);
-    // A defaulted field whose value is set in the side panel (the map for
-    // geometry) opens that panel straight away, as if its button were
-    // clicked; the button then shows its editing state.
+    // A field whose value is set in the side panel opens that panel straight
+    // away, as if its button were clicked; the button then shows its editing
+    // state. That needs an operator: a default one (the map for geometry) or
+    // one the panel chooses itself (the time filter for dates).
+    const nextOperandComponent = getClauseOperandComponent(
+        nextClause,
+        queryBuilder.lookups,
+    );
     if (
-        nextClause.operator !== null &&
-        getClauseOperandComponent(nextClause, queryBuilder.lookups) !== null
+        nextOperandComponent &&
+        (nextClause.operator !== null || nextOperandComponent.sets_operator)
     ) {
         emit(OPEN_PANEL_EVENT);
     }
