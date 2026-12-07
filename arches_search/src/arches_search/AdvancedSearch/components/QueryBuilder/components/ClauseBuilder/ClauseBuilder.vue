@@ -12,6 +12,7 @@ import OperatorSelect from "@/arches_search/AdvancedSearch/components/QueryBuild
 
 import { useClauseSubjectNode } from "@/arches_search/AdvancedSearch/composables/useClauseSubjectNode.ts";
 import { useQueryBuilder } from "@/arches_search/AdvancedSearch/composables/useQueryBuilder.ts";
+import { REFERENCES_ANY } from "@/arches_search/AdvancedSearch/utils/operator-explanations.ts";
 import {
     getClauseDatatype,
     isClauseComplete,
@@ -35,9 +36,12 @@ import type {
 
 const UPDATE_MODEL_VALUE_EVENT = "update:modelValue" as const;
 const OPEN_PANEL_EVENT = "open-panel" as const;
-// Text-like datatypes (string, non-localized-string, url) all offer
-// "is like"; it is the most useful default when a field is first picked.
+// The most useful operator when a field is first picked, in order of
+// preference: "is like" for text-like datatypes (string,
+// non-localized-string, url), "references any" for reference, concept and
+// concept-list fields.
 const DEFAULT_TEXT_OPERATOR = "LIKE";
+const DEFAULT_OPERATORS = [DEFAULT_TEXT_OPERATOR, REFERENCES_ANY];
 
 const { modelValue, operandComponent, isEditingInPanel } = defineProps<{
     modelValue: LiteralClause;
@@ -111,7 +115,7 @@ const selectedAdvancedSearchFacet = computed<AdvancedSearchFacet | null>(
         ) ?? null,
 );
 
-// Field name and picked terms for the operator explanations.
+// Field name and current operand text for the operator explanations.
 const subjectFieldLabel = computed<string>(
     () =>
         subjectNode.value?.card_x_node_x_widget_label ||
@@ -119,7 +123,7 @@ const subjectFieldLabel = computed<string>(
         "",
 );
 
-const pickedTermsText = computed<string>(
+const operandValuesText = computed<string>(
     () => operandText(modelValue.operands[0]) ?? "",
 );
 
@@ -205,7 +209,9 @@ function handleSubjectUpdate(updatedSubject: PathSelection | null): void {
         operands: [],
     };
     nextClause.operator = defaultOperatorFor(nextClause);
-    shouldFocusFirstOperand.value = nextClause.operator !== null;
+    // Only the text box is focused; the term pickers open their own panels.
+    shouldFocusFirstOperand.value =
+        nextClause.operator === DEFAULT_TEXT_OPERATOR;
     emit(UPDATE_MODEL_VALUE_EVENT, nextClause);
 }
 
@@ -215,10 +221,11 @@ function defaultOperatorFor(clause: LiteralClause): string | null {
         return null;
     }
     const facets = datatypesToAdvancedSearchFacets.value[datatype] ?? [];
-    const hasTextOperator = facets.some(
-        (facet) => facet.operator === DEFAULT_TEXT_OPERATOR,
+    return (
+        DEFAULT_OPERATORS.find((operator) =>
+            facets.some((facet) => facet.operator === operator),
+        ) ?? null
     );
-    return hasTextOperator ? DEFAULT_TEXT_OPERATOR : null;
 }
 
 function textOperandValue(parameterIndex: number): string {
@@ -319,7 +326,8 @@ function handleQuantifierChange(
             :options="availableOperatorOptions"
             :disabled="availableOperatorOptions.length === 0"
             :field-label="subjectFieldLabel"
-            :terms-text="pickedTermsText"
+            :datatype="clauseDatatype"
+            :values-text="operandValuesText"
             @update:model-value="handleOperatorChange"
         />
 

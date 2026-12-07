@@ -20,6 +20,7 @@ const NUMBER_NODE_ALIAS = "height";
 const REPEATABLE_NODE_ALIAS = "keywords";
 const REFERENCE_NODE_ALIAS = "material";
 const LEGACY_REFERENCE_NODE_ALIAS = "legacy_material";
+const RESOURCE_NODE_ALIAS = "creator";
 const UNKNOWN_NODE_ALIAS = "unknown";
 const LIKE_OPERATOR = "LIKE";
 const EQUALS_OPERATOR = "EQUALS";
@@ -35,6 +36,7 @@ const NODE_DATATYPES: Record<string, string> = {
     [REPEATABLE_NODE_ALIAS]: "string",
     [REFERENCE_NODE_ALIAS]: "reference",
     [LEGACY_REFERENCE_NODE_ALIAS]: "legacy-reference",
+    [RESOURCE_NODE_ALIAS]: "resource-instance-list",
 };
 
 const FACETS_BY_DATATYPE = {
@@ -53,6 +55,11 @@ const FACETS_BY_DATATYPE = {
             label: "references exactly",
             arity: 1,
         },
+        { operator: "HAS_NO_VALUE", label: "has no value", arity: 0 },
+    ],
+    "resource-instance-list": [
+        { operator: "REFERENCES_ANY", label: "references any", arity: 1 },
+        { operator: "REFERENCES_ALL", label: "references all", arity: 1 },
         { operator: "HAS_NO_VALUE", label: "has no value", arity: 0 },
     ],
     "legacy-reference": [
@@ -79,6 +86,12 @@ const NODES = [
         alias: LEGACY_REFERENCE_NODE_ALIAS,
         datatype: "legacy-reference",
         name: "Legacy material",
+    },
+    {
+        alias: RESOURCE_NODE_ALIAS,
+        datatype: "resource-instance-list",
+        name: "creator",
+        card_x_node_x_widget_label: "Creator",
     },
 ] as Node[];
 
@@ -413,7 +426,7 @@ describe("ClauseBuilder operator explanations", () => {
 
         expect(operatorSelectComponent().props()).toMatchObject({
             fieldLabel: "Material(s)",
-            termsText: "Ceramics",
+            valuesText: "Ceramics",
         });
     });
 
@@ -430,7 +443,7 @@ describe("ClauseBuilder operator explanations", () => {
         wrapper = mountClauseBuilder(buildClause(REFERENCE_NODE_ALIAS));
         await flushPromises();
 
-        expect(operatorSelectComponent().props("termsText")).toBe("");
+        expect(operatorSelectComponent().props("valuesText")).toBe("");
     });
 
     it("passes the field's operators through", async () => {
@@ -440,5 +453,65 @@ describe("ClauseBuilder operator explanations", () => {
         expect(operatorSelectComponent().props("options")).toEqual(
             FACETS_BY_DATATYPE.reference,
         );
+    });
+});
+
+describe("ClauseBuilder reference default operator", () => {
+    beforeEach(async () => {
+        wrapper = mountClauseBuilder(buildClause(""));
+        await flushPromises();
+    });
+
+    it("defaults to 'references any' when a reference field is picked", async () => {
+        await pickField(REFERENCE_NODE_ALIAS);
+
+        expect(lastEmittedClause()).toMatchObject({
+            subject: { node_alias: REFERENCE_NODE_ALIAS },
+            operator: "REFERENCES_ANY",
+            operands: [],
+        });
+    });
+
+    it("also defaults to 'references any' with the older reference operators", async () => {
+        await pickField(LEGACY_REFERENCE_NODE_ALIAS);
+
+        expect(lastEmittedClause().operator).toBe("REFERENCES_ANY");
+    });
+
+    it("does not move focus into the term picker", async () => {
+        await pickField(REFERENCE_NODE_ALIAS);
+
+        const operand = wrapper.findComponent(ClauseOperandBuilderStub);
+        expect(operand.exists()).toBe(true);
+        expect(operand.props("shouldAutofocus")).toBe(false);
+    });
+
+    it("still prefers 'is like' for a text field", async () => {
+        await pickField(TEXT_NODE_ALIAS);
+
+        expect(lastEmittedClause().operator).toBe(LIKE_OPERATOR);
+    });
+});
+
+describe("ClauseBuilder related resource fields", () => {
+    beforeEach(async () => {
+        wrapper = mountClauseBuilder(buildClause(""));
+        await flushPromises();
+    });
+
+    it("defaults to 'references any' when a related resource field is picked", async () => {
+        await pickField(RESOURCE_NODE_ALIAS);
+
+        expect(lastEmittedClause().operator).toBe("REFERENCES_ANY");
+    });
+
+    it("tells the operator dropdown the field's datatype and label", async () => {
+        await pickField(RESOURCE_NODE_ALIAS);
+
+        const operatorDropdown = wrapper.findComponent(OperatorSelect);
+        expect(operatorDropdown.props()).toMatchObject({
+            datatype: "resource-instance-list",
+            fieldLabel: "Creator",
+        });
     });
 });
