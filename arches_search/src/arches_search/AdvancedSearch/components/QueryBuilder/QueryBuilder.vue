@@ -60,12 +60,6 @@ const resourceModelOptions = computed<{ label: string; value: string }[]>(() =>
         .map((graph) => ({ label: graph.name, value: graph.slug })),
 );
 
-const inlineDescription = computed<string>(
-    () =>
-        description.value ||
-        $gettext("Add conditions above to build your query…"),
-);
-
 const pendingGraphName = computed<string>(
     () =>
         resourceModelOptions.value.find(
@@ -202,42 +196,52 @@ function onCancelGraphChange(): void {
             </span>
         </span>
 
-        <div class="query-builder-actions">
-            <Button
-                icon="pi pi-search"
-                :label="$gettext('Search')"
-                :loading="isSearching"
-                :disabled="!root || isSearching"
-                @click="emit(SEARCH_EVENT)"
-            />
-            <Tag
-                v-if="hasUnsearchedChanges"
-                severity="warn"
-                :value="$gettext('Not yet searched')"
-            />
-            <Button
-                class="query-builder-describe"
-                icon="pi pi-comment"
-                severity="secondary"
-                variant="outlined"
-                :label="$gettext('Describe Query')"
-                :disabled="!prunedPayload"
-                @click="emit(DESCRIBE_EVENT)"
-            />
-            <Button
-                class="query-builder-clear"
-                severity="secondary"
-                variant="text"
-                :label="$gettext('Clear all')"
-                :disabled="!root"
-                @click="emit(CLEAR_ALL_EVENT)"
-            />
-            <span
+        <div class="query-builder-footer">
+            <div class="query-builder-actions">
+                <Button
+                    icon="pi pi-search"
+                    :label="$gettext('Search')"
+                    :loading="isSearching"
+                    :disabled="!root || isSearching"
+                    @click="emit(SEARCH_EVENT)"
+                />
+                <Tag
+                    v-if="hasUnsearchedChanges"
+                    severity="warn"
+                    :value="$gettext('Not yet searched')"
+                />
+                <Button
+                    class="query-builder-describe"
+                    icon="pi pi-comment"
+                    severity="secondary"
+                    variant="outlined"
+                    :label="$gettext('Describe Query')"
+                    :disabled="!prunedPayload"
+                    @click="emit(DESCRIBE_EVENT)"
+                />
+                <Button
+                    class="query-builder-clear"
+                    severity="secondary"
+                    variant="text"
+                    :label="$gettext('Clear all')"
+                    :disabled="!root"
+                    @click="emit(CLEAR_ALL_EVENT)"
+                />
+                <span
+                    v-if="!description"
+                    class="query-builder-empty-hint"
+                >
+                    {{ $gettext("Add conditions above to build your query…") }}
+                </span>
+            </div>
+            <!-- Below the buttons, left-aligned, so a long query reads as a
+                 paragraph rather than a narrow right-aligned column. -->
+            <p
+                v-if="description"
                 class="query-builder-description"
-                :class="{ 'query-builder-description-empty': !description }"
             >
-                {{ inlineDescription }}
-            </span>
+                {{ description }}
+            </p>
         </div>
     </section>
 </template>
@@ -343,13 +347,19 @@ function onCancelGraphChange(): void {
     font-size: 1.3rem;
 }
 
+.query-builder .query-builder-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 1.2rem;
+    padding-block-start: 1.6rem;
+    border-block-start: 0.1rem solid var(--arches-search-query-builder-border);
+}
+
 .query-builder .query-builder-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 1rem;
-    padding-block-start: 1.6rem;
-    border-block-start: 0.1rem solid var(--arches-search-query-builder-border);
 }
 
 .query-builder .query-builder-actions :deep(.p-button) {
@@ -379,19 +389,17 @@ function onCancelGraphChange(): void {
     font-weight: 600;
 }
 
-.query-builder .query-builder-description {
-    flex: 1;
-    max-inline-size: 48rem;
+.query-builder .query-builder-empty-hint {
     margin-inline-start: auto;
+    color: var(--p-text-muted-color);
+    font-size: 1.2rem;
+}
+
+.query-builder .query-builder-description {
+    margin: 0;
     color: var(--arches-search-query-builder-word);
     font-size: 1.2rem;
     font-style: italic;
     line-height: 1.5;
-    text-align: end;
-}
-
-.query-builder .query-builder-description.query-builder-description-empty {
-    color: var(--p-text-muted-color);
-    font-style: normal;
 }
 </style>
