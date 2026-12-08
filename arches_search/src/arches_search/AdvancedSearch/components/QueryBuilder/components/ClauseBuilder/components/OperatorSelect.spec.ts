@@ -80,7 +80,15 @@ function mountOperatorSelect(
         datatype = "reference",
         fieldLabel = "Material(s)",
         valuesText = "Ceramics",
-    }: { datatype?: string; fieldLabel?: string; valuesText?: string } = {},
+        secondValueText = "",
+        accessibleLabel = "",
+    }: {
+        datatype?: string;
+        fieldLabel?: string;
+        valuesText?: string;
+        secondValueText?: string;
+        accessibleLabel?: string;
+    } = {},
 ): VueWrapper<InstanceType<typeof OperatorSelect>> {
     return mount(OperatorSelect, {
         props: {
@@ -90,6 +98,8 @@ function mountOperatorSelect(
             datatype,
             fieldLabel,
             valuesText,
+            secondValueText,
+            accessibleLabel,
         },
         global: { stubs: { Select: SelectStub } },
     });
@@ -321,6 +331,66 @@ describe("OperatorSelect for related resource fields", () => {
 
         expect(explanationText(wrapper)).toContain(
             "links to all of Jane Smith",
+        );
+    });
+});
+
+describe("OperatorSelect for date fields", () => {
+    const DATE_FACETS = [
+        facet("BETWEEN", "is between"),
+        facet("LESS_THAN", "<"),
+        facet("HAS_NO_VALUE", "has no value"),
+    ];
+
+    function mountDateSelect(
+        modelValue: string | null = null,
+    ): VueWrapper<InstanceType<typeof OperatorSelect>> {
+        return mountOperatorSelect(DATE_FACETS, modelValue, {
+            datatype: "edtf",
+            fieldLabel: "Creation Date",
+            valuesText: "1940",
+            secondValueText: "1945",
+            accessibleLabel: "Match dates that",
+        });
+    }
+
+    it("lists operators in words, not symbols", () => {
+        const wrapper = mountDateSelect();
+
+        const labels = (
+            wrapper.findComponent(SelectStub).props("options") as OptionGroup[]
+        )
+            .flatMap((group) => group.items)
+            .map((item) => item.label);
+        expect(labels).toContain("is before");
+        expect(labels).not.toContain("<");
+    });
+
+    it("names the explained operator in words", async () => {
+        const wrapper = mountDateSelect("LESS_THAN");
+
+        await openDropdown(wrapper);
+
+        expect(wrapper.find(".operator-select-explanation-label").text()).toBe(
+            "is before",
+        );
+    });
+
+    it("explains a range with both of its dates", async () => {
+        const wrapper = mountDateSelect("BETWEEN");
+
+        await openDropdown(wrapper);
+
+        expect(explanationText(wrapper)).toContain(
+            "Records whose Creation Date overlaps 1940 to 1945, even partly.",
+        );
+    });
+
+    it("uses the given accessible label", () => {
+        const wrapper = mountDateSelect();
+
+        expect(wrapper.findComponent(SelectStub).attributes("aria-label")).toBe(
+            "Match dates that",
         );
     });
 });

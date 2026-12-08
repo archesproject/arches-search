@@ -2,16 +2,18 @@
 import { computed, inject, ref, toRef, watch } from "vue";
 import { useGettext } from "vue3-gettext";
 
+import Button from "openvue/button";
 import DatePicker from "openvue/datepicker";
 import Message from "openvue/message";
-import Select from "openvue/select";
 
 import ClauseOperandBuilder from "@/arches_search/AdvancedSearch/components/QueryBuilder/components/ClauseBuilder/components/ClauseOperandBuilder.vue";
+import OperatorSelect from "@/arches_search/AdvancedSearch/components/QueryBuilder/components/ClauseBuilder/components/OperatorSelect.vue";
 import TimeSlider from "@/arches_search/SimpleSearch/components/TimeFilter/components/TimeSlider.vue";
 
 import { getDateBoundsForGraphId } from "@/arches_search/AdvancedSearch/api.ts";
 import { useClauseSubjectNode } from "@/arches_search/AdvancedSearch/composables/useClauseSubjectNode.ts";
 import { useQueryBuilder } from "@/arches_search/AdvancedSearch/composables/useQueryBuilder.ts";
+import { isDateRangeReversed } from "@/arches_search/AdvancedSearch/utils/date-range.ts";
 import { getClauseDatatype } from "@/arches_search/AdvancedSearch/utils/query-builder.ts";
 import {
     addDays,
@@ -37,6 +39,9 @@ const UPDATE_CLAUSE_EVENT = "update:clause" as const;
 const OPERATOR_BETWEEN = "BETWEEN";
 const RANGE_VALUE_COUNT = 2;
 const PICKER_DATE_FORMAT = "yy-mm-dd";
+const EDTF_DATATYPE = "edtf";
+// Shown under the inputs of an EDTF field as a reminder of the syntax.
+const EDTF_EXAMPLES = ["1940", "1940-08", "1940?", "1940/1945"];
 
 type DateBoundsResult = {
     sliderBounds: [Date, Date] | null;
@@ -93,8 +98,21 @@ const boundsError = computed<Error | null>(
     () => boundsResult.value?.error ?? null,
 );
 
+const clauseDatatype = computed<string | undefined>(() =>
+    getClauseDatatype(clause, queryBuilder.lookups),
+);
+
+const isEdtf = computed<boolean>(() => clauseDatatype.value === EDTF_DATATYPE);
+
+const fieldLabel = computed<string>(
+    () =>
+        subjectNode.value?.card_x_node_x_widget_label ||
+        subjectNode.value?.name ||
+        "",
+);
+
 const operatorOptions = computed<AdvancedSearchFacet[]>(() => {
-    const datatype = getClauseDatatype(clause, queryBuilder.lookups);
+    const datatype = clauseDatatype.value;
     if (!datatype) {
         return [];
     }
@@ -118,9 +136,16 @@ const valueCount = computed<number>(() => selectedFacet.value?.arity ?? 0);
 
 const isRange = computed<boolean>(() => valueCount.value === RANGE_VALUE_COUNT);
 
+const isRangeReversed = computed<boolean>(
+    () =>
+        isRange.value &&
+        isDateRangeReversed(operandValueText(0), operandValueText(1)),
+);
+
+// The range reads as one sentence: "From [start] to [end]".
 const valueLabels = computed<string[]>(() => {
     if (isRange.value) {
-        return [$gettext("From"), $gettext("To")];
+        return [$gettext("From"), $gettext("to")];
     }
     return [$gettext("Date")];
 });
@@ -182,6 +207,14 @@ async function loadBounds(
         result = { sliderBounds: null, error: error as Error };
     }
     boundsByKey.value = { ...boundsByKey.value, [key]: result };
+}
+
+function operandValueText(operandIndex: number): string {
+    const operand = clause.operands[operandIndex];
+    if (operand?.display_value) {
+        return operand.display_value;
+    }
+    return typeof operand?.value === "string" ? operand.value : "";
 }
 
 function storedDate(operandIndex: number): Date | null {
@@ -254,6 +287,15 @@ function onOperandUpdate(
     emit(UPDATE_CLAUSE_EVENT, { ...clause, operands });
 }
 
+function onSwapDates(): void {
+    const operands = [clause.operands[1], clause.operands[0]].filter(
+        (operand): operand is LiteralOperand => !!operand,
+    );
+    syncSlider(operands);
+    widgetRevision.value += 1;
+    emit(UPDATE_CLAUSE_EVENT, { ...clause, operands });
+}
+
 function onDatePick(operandIndex: number, pickedValue: unknown): void {
     if (!(pickedValue instanceof Date)) {
         return;
@@ -267,93 +309,267 @@ function onDatePick(operandIndex: number, pickedValue: unknown): void {
 
 <template>
     <div class="time-operand-editor">
-        <Select
-            option-label="label"
-            option-value="operator"
-            :model-value="clause.operator"
-            :options="operatorOptions"
-            :placeholder="$gettext('Choose how to match dates')"
-            :aria-label="$gettext('How to match dates')"
-            @update:model-value="onOperatorChange"
-        />
-
-        <template v-if="valueCount > 0">
-            <template v-if="isRange">
-                <Message
-                    v-if="boundsError"
-                    severity="error"
-                    size="small"
-                >
-                    {{ boundsError.message }}
-                </Message>
-                <TimeSlider
-                    v-else-if="sliderBounds && sliderOffsets"
-                    :model-value="sliderOffsets"
-                    :bounds="sliderBounds"
-                    @update:model-value="onSliderUpdate"
-                />
+        <div class="time-operand-editor-content">
+            <div class="time-operand-editor-field">
                 <span
-                    v-else
-                    class="time-operand-editor-hint"
+                    class="time-operand-editor-label"
+                    aria-hidden="true"
                 >
-                    {{
-                        $gettext(
-                            "There are no dates to show on a timeline yet. Enter them below.",
-                        )
-                    }}
+                    {{ $gettext("Match dates that") }}
                 </span>
-            </template>
-
-            <div
-                v-for="(valueLabel, operandIndex) in valueLabels"
-                :key="`${operandIndex}-${widgetRevision}`"
-                class="time-operand-editor-value"
-            >
-                <span class="time-operand-editor-value-label">
-                    {{ valueLabel }}
-                </span>
-                <ClauseOperandBuilder
-                    v-if="subjectNode && subjectGraph"
-                    :model-value="clause.operands[operandIndex] ?? null"
-                    :subject-terminal-node="subjectNode"
-                    :subject-terminal-graph="subjectGraph"
-                    @update:model-value="onOperandUpdate(operandIndex, $event)"
-                />
-                <DatePicker
-                    v-else-if="!isNodeSubject"
-                    icon-display="input"
-                    :model-value="storedDate(operandIndex)"
-                    :show-icon="true"
-                    :date-format="PICKER_DATE_FORMAT"
-                    @update:model-value="onDatePick(operandIndex, $event)"
+                <OperatorSelect
+                    class="time-operand-editor-operator"
+                    :model-value="clause.operator"
+                    :options="operatorOptions"
+                    :disabled="operatorOptions.length === 0"
+                    :datatype="clauseDatatype"
+                    :field-label="fieldLabel"
+                    :values-text="operandValueText(0)"
+                    :second-value-text="operandValueText(1)"
+                    :accessible-label="$gettext('Match dates that')"
+                    @update:model-value="onOperatorChange"
                 />
             </div>
-        </template>
+
+            <template v-if="valueCount > 0">
+                <template v-if="isRange">
+                    <Message
+                        v-if="boundsError"
+                        severity="error"
+                        size="small"
+                    >
+                        {{ boundsError.message }}
+                    </Message>
+                    <TimeSlider
+                        v-else-if="sliderBounds && sliderOffsets"
+                        class="time-operand-editor-slider"
+                        :model-value="sliderOffsets"
+                        :bounds="sliderBounds"
+                        :show-handle-labels="false"
+                        :year-only-bounds="true"
+                        @update:model-value="onSliderUpdate"
+                    />
+                    <span
+                        v-else
+                        class="time-operand-editor-hint"
+                    >
+                        {{
+                            $gettext(
+                                "There are no dates to show on a timeline yet. Enter them below.",
+                            )
+                        }}
+                    </span>
+                </template>
+
+                <div class="time-operand-editor-values">
+                    <template
+                        v-for="(valueLabel, operandIndex) in valueLabels"
+                        :key="`${operandIndex}-${widgetRevision}`"
+                    >
+                        <span
+                            class="time-operand-editor-value-label"
+                            :class="{
+                                'time-operand-editor-value-joiner':
+                                    operandIndex > 0,
+                            }"
+                        >
+                            {{ valueLabel }}
+                        </span>
+                        <div class="time-operand-editor-value">
+                            <ClauseOperandBuilder
+                                v-if="subjectNode && subjectGraph"
+                                :model-value="
+                                    clause.operands[operandIndex] ?? null
+                                "
+                                :subject-terminal-node="subjectNode"
+                                :subject-terminal-graph="subjectGraph"
+                                @update:model-value="
+                                    onOperandUpdate(operandIndex, $event)
+                                "
+                            />
+                            <DatePicker
+                                v-else-if="!isNodeSubject"
+                                icon-display="input"
+                                :model-value="storedDate(operandIndex)"
+                                :show-icon="true"
+                                :date-format="PICKER_DATE_FORMAT"
+                                @update:model-value="
+                                    onDatePick(operandIndex, $event)
+                                "
+                            />
+                        </div>
+                    </template>
+                </div>
+
+                <Message
+                    v-if="isRangeReversed"
+                    class="time-operand-editor-reversed"
+                    severity="warn"
+                    size="small"
+                    :closable="false"
+                >
+                    <div class="time-operand-editor-reversed-content">
+                        <span>
+                            {{
+                                $gettext(
+                                    "The From date is after the To date, so this range is backwards.",
+                                )
+                            }}
+                        </span>
+                        <Button
+                            size="small"
+                            severity="secondary"
+                            variant="outlined"
+                            :label="$gettext('Swap dates')"
+                            @click="onSwapDates"
+                        />
+                    </div>
+                </Message>
+
+                <p
+                    v-if="isEdtf"
+                    class="time-operand-editor-examples"
+                >
+                    <span>{{ $gettext("EDTF formats:") }}</span>
+                    <code
+                        v-for="example in EDTF_EXAMPLES"
+                        :key="example"
+                    >
+                        {{ example }}
+                    </code>
+                </p>
+            </template>
+        </div>
     </div>
 </template>
 
 <style scoped>
 .time-operand-editor {
+    padding: 1.6rem 2rem;
+    font-size: 1.2rem;
+}
+
+/* The dropdown and the date inputs have fixed widths, so only the slider
+   spans the panel: the wider it is, the finer the dates it can pick across a
+   long span of years. */
+.time-operand-editor .time-operand-editor-content {
     display: flex;
     flex-direction: column;
     gap: 1.6rem;
-    padding: 1.6rem 2rem;
+}
+
+/* Extra room above and below the slider sets it apart from the operator and
+   the dates. */
+.time-operand-editor .time-operand-editor-slider {
+    padding-block: 1.2rem;
+}
+
+/* Larger limit labels here only; Simple Search keeps the slider's own size. */
+.time-operand-editor .time-operand-editor-slider :deep(.time-slider-bound) {
     font-size: 1.2rem;
+}
+
+.time-operand-editor .time-operand-editor-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.time-operand-editor .time-operand-editor-label,
+.time-operand-editor .time-operand-editor-value-label {
+    color: var(--p-text-muted-color);
+    font-size: 1.2rem;
+    font-weight: 600;
+}
+
+.time-operand-editor .time-operand-editor-operator {
+    inline-size: 22rem;
+    max-inline-size: 100%;
 }
 
 .time-operand-editor .time-operand-editor-hint {
     color: var(--p-text-muted-color);
 }
 
-.time-operand-editor .time-operand-editor-value {
+.time-operand-editor .time-operand-editor-values {
     display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.8rem 1rem;
 }
 
-.time-operand-editor .time-operand-editor-value-label {
+.time-operand-editor .time-operand-editor-value-joiner {
+    font-weight: 400;
+}
+
+/* Inputs sized for a date, not the panel. */
+.time-operand-editor .time-operand-editor-value :deep(.p-inputtext) {
+    flex: none;
+    inline-size: 12rem;
+}
+
+/* Arches core's EDTF widget puts an "EDTF Formatting" button (which opens its
+   help drawer) beside every input; keep only the last one so the range shows
+   it once. .custom-text-button is that widget's class. */
+.time-operand-editor
+    .time-operand-editor-value:not(:last-child)
+    :deep(.custom-text-button) {
+    display: none;
+}
+
+/* The core widget sets its button at 1.1rem; match the panel's labels. */
+.time-operand-editor .time-operand-editor-value :deep(.custom-text-button) {
+    font-size: 1.2rem;
+}
+
+/* Sized to its text, in the accessible warning colour used elsewhere. */
+.time-operand-editor .time-operand-editor-reversed {
+    align-self: flex-start;
+    max-inline-size: 100%;
+    color: var(--arches-search-warn-message-text);
+}
+
+.time-operand-editor .time-operand-editor-reversed :deep(.p-message-text) {
+    font-size: 1.2rem;
+}
+
+.time-operand-editor .time-operand-editor-reversed-content {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.8rem 1.2rem;
+}
+
+.time-operand-editor .time-operand-editor-reversed-content :deep(.p-button) {
+    border-color: var(--arches-search-chip-border);
+    border-radius: 0.2rem;
+    background: var(--arches-search-card-bg);
+    color: var(--arches-search-sec-btn-text);
+    font-size: 1.2rem;
+}
+
+.time-operand-editor
+    .time-operand-editor-reversed-content
+    :deep(.p-button:not(:disabled):hover) {
+    background: var(--arches-search-sec-btn-hover-bg);
+    color: var(--p-text-color);
+}
+
+.time-operand-editor .time-operand-editor-examples {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem 0.8rem;
+    margin: 0;
     color: var(--p-text-muted-color);
-    font-size: 1.1rem;
-    font-weight: 600;
+    font-size: 1.2rem;
+}
+
+.time-operand-editor .time-operand-editor-examples code {
+    padding: 0 0.4rem;
+    border-radius: 0.2rem;
+    background: var(--p-content-hover-background);
+    color: var(--p-text-color);
+    font-size: 1.2rem;
 }
 </style>

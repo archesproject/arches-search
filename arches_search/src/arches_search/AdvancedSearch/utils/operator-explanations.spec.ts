@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+    operatorDisplayLabel,
+    describeDateOperator,
+    describeEdtfOperator,
     describeResourceOperator,
     describeVocabularyOperator,
     operatorExplanationsFor,
@@ -357,5 +360,268 @@ describe("describeResourceOperator", () => {
                 fillPlaceholders,
             ),
         ).toBeNull();
+    });
+});
+
+const EDTF_FACETS = [
+    facet("EQUALS", "="),
+    facet("NOT_EQUALS", "!="),
+    facet("LESS_THAN", "<"),
+    facet("GREATER_THAN", ">"),
+    facet("LESS_THAN_OR_EQUALS", "<="),
+    facet("GREATER_THAN_OR_EQUALS", ">="),
+    facet("OVERLAPS", "overlaps"),
+    facet("DURING", "is during"),
+    facet("CONTAINS", "contains"),
+    facet("STARTS_AT", "starts at"),
+    facet("FINISHES_AT", "finishes at"),
+    facet("HAS_NO_VALUE", "has no value"),
+    facet("HAS_ANY_VALUE", "has any value"),
+    facet("BETWEEN", "is between"),
+    facet("NOT_BETWEEN", "is not between"),
+];
+
+describe("date operator groups", () => {
+    it.each(["edtf", "date"])(
+        "explains the operators of a %s field",
+        (datatype) => {
+            expect(
+                operatorExplanationsFor(datatype, EDTF_FACETS),
+            ).not.toBeNull();
+        },
+    );
+
+    it("sorts EDTF operators into range, single date, start or end and presence", () => {
+        const explanations = operatorExplanationsFor(
+            "edtf",
+            EDTF_FACETS,
+        ) as OperatorExplanations;
+
+        expect(
+            summarize(
+                explanations.groupOperators(EDTF_FACETS, fillPlaceholders),
+            ),
+        ).toEqual([
+            {
+                label: "Date range",
+                operators: [
+                    "BETWEEN",
+                    "NOT_BETWEEN",
+                    "OVERLAPS",
+                    "DURING",
+                    "CONTAINS",
+                ],
+            },
+            {
+                label: "Single date",
+                operators: [
+                    "EQUALS",
+                    "NOT_EQUALS",
+                    "LESS_THAN",
+                    "GREATER_THAN",
+                    "LESS_THAN_OR_EQUALS",
+                    "GREATER_THAN_OR_EQUALS",
+                ],
+            },
+            { label: "Start or end", operators: ["STARTS_AT", "FINISHES_AT"] },
+            {
+                label: "Presence",
+                operators: ["HAS_ANY_VALUE", "HAS_NO_VALUE"],
+            },
+        ]);
+    });
+
+    it("replaces the comparison symbols with words", () => {
+        const explanations = operatorExplanationsFor(
+            "edtf",
+            EDTF_FACETS,
+        ) as OperatorExplanations;
+
+        const labels = explanations
+            .groupOperators(EDTF_FACETS, fillPlaceholders)
+            .flatMap((group) => group.items)
+            .map((item) => item.label);
+
+        expect(labels).toEqual([
+            "is between",
+            "is not between",
+            "overlaps",
+            "is during",
+            "contains",
+            "is",
+            "is not",
+            "is before",
+            "is after",
+            "is on or before",
+            "is on or after",
+            "starts on",
+            "ends on",
+            "has any value",
+            "has no value",
+        ]);
+    });
+
+    it("does not change the operators it was given", () => {
+        const explanations = operatorExplanationsFor(
+            "edtf",
+            EDTF_FACETS,
+        ) as OperatorExplanations;
+
+        explanations.groupOperators(EDTF_FACETS, fillPlaceholders);
+
+        expect(EDTF_FACETS[2]).toEqual(facet("LESS_THAN", "<"));
+    });
+});
+
+describe("describeEdtfOperator", () => {
+    const single = { fieldLabel: "Creation Date", valuesText: "1940" };
+    const range = {
+        fieldLabel: "Creation Date",
+        valuesText: "1940",
+        secondValueText: "1945",
+    };
+
+    it.each([
+        [
+            "BETWEEN",
+            "Records whose Creation Date overlaps 1940 to 1945, even partly.",
+        ],
+        [
+            "OVERLAPS",
+            "Records whose Creation Date overlaps 1940 to 1945, even partly.",
+        ],
+        [
+            "NOT_BETWEEN",
+            "Records whose Creation Date falls completely outside 1940 to 1945.",
+        ],
+        [
+            "DURING",
+            "Records whose Creation Date falls entirely within 1940 to 1945.",
+        ],
+        ["CONTAINS", "Records whose Creation Date spans all of 1940 to 1945."],
+    ])("describes the range operator %s", (operator, expected) => {
+        expect(describeEdtfOperator(operator, range, fillPlaceholders)).toBe(
+            expected,
+        );
+    });
+
+    it.each([
+        ["EQUALS", "Records whose Creation Date includes 1940."],
+        ["NOT_EQUALS", "Records whose Creation Date does not include 1940."],
+        ["LESS_THAN", "Records whose Creation Date ends before 1940."],
+        [
+            "LESS_THAN_OR_EQUALS",
+            "Records whose Creation Date ends on or before 1940.",
+        ],
+        ["GREATER_THAN", "Records whose Creation Date starts after 1940."],
+        [
+            "GREATER_THAN_OR_EQUALS",
+            "Records whose Creation Date starts on or after 1940.",
+        ],
+        ["STARTS_AT", "Records whose Creation Date starts on 1940."],
+        ["FINISHES_AT", "Records whose Creation Date ends on 1940."],
+        ["HAS_ANY_VALUE", "Records that have a Creation Date."],
+        ["HAS_NO_VALUE", "Records with no Creation Date."],
+    ])("describes the single-date operator %s", (operator, expected) => {
+        expect(describeEdtfOperator(operator, single, fillPlaceholders)).toBe(
+            expected,
+        );
+    });
+
+    it("uses placeholders until both ends of a range are entered", () => {
+        expect(
+            describeEdtfOperator(
+                "DURING",
+                { fieldLabel: "Creation Date", valuesText: "1940" },
+                fillPlaceholders,
+            ),
+        ).toBe(
+            "Records whose Creation Date falls entirely within the dates you enter.",
+        );
+        expect(
+            describeEdtfOperator(
+                "LESS_THAN",
+                { fieldLabel: "Creation Date", valuesText: "" },
+                fillPlaceholders,
+            ),
+        ).toBe("Records whose Creation Date ends before the date you enter.");
+    });
+});
+
+describe("describeDateOperator", () => {
+    const single = { fieldLabel: "Accession date", valuesText: "2001-05-04" };
+
+    it.each([
+        ["EQUALS", "Records whose Accession date is 2001-05-04."],
+        ["LESS_THAN", "Records whose Accession date is before 2001-05-04."],
+        [
+            "GREATER_THAN_OR_EQUALS",
+            "Records whose Accession date is on or after 2001-05-04.",
+        ],
+    ])("describes %s for a single day", (operator, expected) => {
+        expect(describeDateOperator(operator, single, fillPlaceholders)).toBe(
+            expected,
+        );
+    });
+
+    it("describes a range", () => {
+        expect(
+            describeDateOperator(
+                "BETWEEN",
+                {
+                    fieldLabel: "Accession date",
+                    valuesText: "2001",
+                    secondValueText: "2005",
+                },
+                fillPlaceholders,
+            ),
+        ).toBe("Records whose Accession date falls within 2001 to 2005.");
+    });
+
+    it("does not describe EDTF-only operators", () => {
+        expect(
+            describeDateOperator("OVERLAPS", single, fillPlaceholders),
+        ).toBeNull();
+    });
+});
+
+describe("operatorDisplayLabel", () => {
+    it("uses the plain-word label where the dropdown has one", () => {
+        expect(
+            operatorDisplayLabel(
+                "edtf",
+                EDTF_FACETS,
+                "LESS_THAN",
+                fillPlaceholders,
+            ),
+        ).toBe("is before");
+    });
+
+    it("keeps the facet's own label where there is no other", () => {
+        expect(
+            operatorDisplayLabel(
+                "edtf",
+                EDTF_FACETS,
+                "OVERLAPS",
+                fillPlaceholders,
+            ),
+        ).toBe("overlaps");
+    });
+
+    it("keeps the facet's own label for datatypes without explanations", () => {
+        expect(
+            operatorDisplayLabel(
+                "string",
+                [facet("LIKE", "is like")],
+                "LIKE",
+                fillPlaceholders,
+            ),
+        ).toBe("is like");
+    });
+
+    it("falls back to the operator code when it is not offered", () => {
+        expect(
+            operatorDisplayLabel("string", [], "LIKE", fillPlaceholders),
+        ).toBe("LIKE");
     });
 });

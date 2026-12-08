@@ -8,6 +8,7 @@ import OperatorSelect from "@/arches_search/AdvancedSearch/components/QueryBuild
 import type { VueWrapper } from "@vue/test-utils";
 import type {
     AdvancedSearchFacet,
+    AdvancedSearchOperandComponent,
     GraphModel,
     LiteralClause,
     Node,
@@ -83,6 +84,7 @@ const FACETS_BY_DATATYPE = {
     ],
     edtf: [
         { operator: "BETWEEN", label: "is between", arity: 2 },
+        { operator: "LESS_THAN", label: "<", arity: 1 },
         { operator: "HAS_NO_VALUE", label: "has no value", arity: 0 },
     ],
     "resource-instance-list": [
@@ -163,14 +165,27 @@ vi.mock(
 
 // The global setup mock returns text untouched; fill placeholders so the
 // operator help text can be checked as users read it.
+// Like vue3-gettext, values are HTML-escaped unless the third argument is
+// true, so double escaping shows up in tests.
 vi.mock("vue3-gettext", () => ({
     useGettext: () => ({
-        $gettext: (text: string, values?: Record<string, string>) =>
-            text.replace(
-                /%\{(\w+)\}/g,
-                (placeholder: string, key: string) =>
-                    values?.[key] ?? placeholder,
-            ),
+        $gettext: (
+            text: string,
+            values?: Record<string, string>,
+            disableHtmlEscaping = false,
+        ) =>
+            text.replace(/%\{(\w+)\}/g, (placeholder: string, key: string) => {
+                const value = values?.[key];
+                if (value === undefined) {
+                    return placeholder;
+                }
+                return disableHtmlEscaping
+                    ? value
+                    : value
+                          .replace(/&/g, "&amp;")
+                          .replace(/</g, "&lt;")
+                          .replace(/>/g, "&gt;");
+            }),
     }),
 }));
 
@@ -224,11 +239,12 @@ function buildClause(
 
 function mountClauseBuilder(
     modelValue: LiteralClause,
+    operandComponent: AdvancedSearchOperandComponent | null = null,
 ): VueWrapper<InstanceType<typeof ClauseBuilder>> {
     return mount(ClauseBuilder, {
         props: {
             modelValue,
-            operandComponent: null,
+            operandComponent,
             isEditingInPanel: false,
             "onUpdate:modelValue": (updatedClause: LiteralClause) =>
                 wrapper.setProps({ modelValue: updatedClause }),
@@ -664,5 +680,51 @@ describe("ClauseBuilder geometry fields", () => {
 
         expect(lastEmittedClause().operator).toBeNull();
         expect(wrapper.emitted("open-panel")).toBeUndefined();
+    });
+});
+
+describe("ClauseBuilder side panel button", () => {
+    const TIME_FILTER = {
+        datatype_id: "edtf",
+        sets_operator: true,
+        icon: "pi pi-calendar",
+    } as AdvancedSearchOperandComponent;
+
+    it("names the operator in words, as the dropdown does", async () => {
+        wrapper = mountClauseBuilder(
+            {
+                ...buildClause(DATE_NODE_ALIAS, "LESS_THAN"),
+                operands: [
+                    { type: "LITERAL", value: "1940", display_value: "1940" },
+                ],
+            } as LiteralClause,
+            TIME_FILTER,
+        );
+        await flushPromises();
+
+        expect(wrapper.find(".clause-builder-panel-button").text()).toBe(
+            "is before 1940",
+        );
+    });
+
+    it("shows an ampersand in a value as written", async () => {
+        wrapper = mountClauseBuilder(
+            {
+                ...buildClause(DATE_NODE_ALIAS, "LESS_THAN"),
+                operands: [
+                    {
+                        type: "LITERAL",
+                        value: "x",
+                        display_value: "Smith & Co",
+                    },
+                ],
+            } as LiteralClause,
+            TIME_FILTER,
+        );
+        await flushPromises();
+
+        expect(wrapper.find(".clause-builder-panel-button").text()).toBe(
+            "is before Smith & Co",
+        );
     });
 });

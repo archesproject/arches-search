@@ -12,7 +12,10 @@ import OperatorSelect from "@/arches_search/AdvancedSearch/components/QueryBuild
 
 import { useClauseSubjectNode } from "@/arches_search/AdvancedSearch/composables/useClauseSubjectNode.ts";
 import { useQueryBuilder } from "@/arches_search/AdvancedSearch/composables/useQueryBuilder.ts";
-import { REFERENCES_ANY } from "@/arches_search/AdvancedSearch/utils/operator-explanations.ts";
+import {
+    operatorDisplayLabel,
+    REFERENCES_ANY,
+} from "@/arches_search/AdvancedSearch/utils/operator-explanations.ts";
 import {
     getClauseDatatype,
     getClauseOperandComponent,
@@ -158,18 +161,37 @@ const operandSummary = computed<string | null>(() => {
     return operandTexts.join(" – ");
 });
 
+// Same words as the operator dropdown, e.g. "is before" rather than "<".
+const selectedOperatorLabel = computed<string>(() => {
+    if (!selectedAdvancedSearchFacet.value) {
+        return "";
+    }
+    return operatorDisplayLabel(
+        clauseDatatype.value,
+        availableOperatorOptions.value,
+        selectedAdvancedSearchFacet.value.operator,
+        $gettext,
+    );
+});
+
 const panelButtonLabel = computed<string>(() => {
     if (!isClauseComplete(modelValue, queryBuilder.lookups)) {
         return $gettext("Set in side panel");
     }
     if (isOperatorSetInPanel.value && selectedAdvancedSearchFacet.value) {
         if (!operandSummary.value) {
-            return selectedAdvancedSearchFacet.value.label;
+            return selectedOperatorLabel.value;
         }
-        return $gettext("%{operator} %{values}", {
-            operator: selectedAdvancedSearchFacet.value.label,
-            values: operandSummary.value,
-        });
+        // Not HTML-escaped: Vue escapes the button text itself, and escaping
+        // here would show an operator such as "<" as "&lt;".
+        return $gettext(
+            "%{operator} %{values}",
+            {
+                operator: selectedOperatorLabel.value,
+                values: operandSummary.value,
+            },
+            true,
+        );
     }
     return operandSummary.value || $gettext("Edit in side panel");
 });
