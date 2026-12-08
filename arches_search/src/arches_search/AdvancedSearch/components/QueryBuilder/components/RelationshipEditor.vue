@@ -250,6 +250,7 @@ function onSelectInnerGraph(nextInnerGraphSlug: string): void {
                 :model-value="innerGraphSlug"
                 :options="relatableGraphOptions"
                 :filter="true"
+                :auto-filter-focus="true"
                 :disabled="isLoadingRelatableTree"
                 :placeholder="$gettext('Select a model')"
                 :aria-label="$gettext('Related model')"
