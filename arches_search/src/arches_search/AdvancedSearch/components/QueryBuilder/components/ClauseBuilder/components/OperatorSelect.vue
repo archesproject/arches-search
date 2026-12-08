@@ -27,15 +27,26 @@ const OVERLAY_SELECTOR = ".p-select-overlay";
 const EXPLAINED_OVERLAY_CLASS = "operator-select-overlay";
 const TOUCH_OVERLAY_CLASS = "operator-select-overlay-touch";
 
-const { modelValue, options, disabled, datatype, fieldLabel, valuesText } =
-    defineProps<{
-        modelValue: string | null;
-        options: AdvancedSearchFacet[];
-        disabled: boolean;
-        datatype: string | undefined;
-        fieldLabel: string;
-        valuesText: string;
-    }>();
+const {
+    modelValue,
+    options,
+    disabled,
+    datatype,
+    fieldLabel,
+    valuesText,
+    secondValueText = "",
+    accessibleLabel = "",
+} = defineProps<{
+    modelValue: string | null;
+    options: AdvancedSearchFacet[];
+    disabled: boolean;
+    datatype: string | undefined;
+    fieldLabel: string;
+    valuesText: string;
+    secondValueText?: string;
+    // Read by screen readers in place of "Operator", e.g. a visible label's text.
+    accessibleLabel?: string;
+}>();
 
 const emit = defineEmits<{
     (event: typeof UPDATE_MODEL_VALUE_EVENT, operator: string | null): void;
@@ -66,9 +77,13 @@ const helpText = computed<string>(() =>
         : $gettext("Point to an operator to see what it will find."),
 );
 
+// Taken from the grouped list, which may relabel an operator ("<" as
+// "is before").
 const previewedLabel = computed<string>(
     () =>
-        options.find((facet) => facet.operator === previewedOperator.value)
+        groupedOptions.value
+            .flatMap((group) => group.items)
+            .find((facet) => facet.operator === previewedOperator.value)
             ?.label ?? "",
 );
 
@@ -79,7 +94,7 @@ const previewedSentence = computed<string>(() => {
     return (
         explanations.value.describe(
             previewedOperator.value,
-            { fieldLabel, valuesText },
+            { fieldLabel, valuesText, secondValueText },
             $gettext,
         ) ?? ""
     );
@@ -170,7 +185,7 @@ function previewOperator(operator: string): void {
         :options="groupedOptions"
         :disabled="disabled"
         :placeholder="$gettext('Select an operator')"
-        :aria-label="$gettext('Operator')"
+        :aria-label="accessibleLabel || $gettext('Operator')"
         :pt="{ overlay: { class: overlayClasses } }"
         @update:model-value="emit(UPDATE_MODEL_VALUE_EVENT, $event)"
         @show="onShow"
@@ -194,9 +209,11 @@ function previewOperator(operator: string): void {
                     type="button"
                     class="operator-select-info"
                     :aria-label="
-                        $gettext('What does %{operator} find?', {
-                            operator: option.label,
-                        })
+                        $gettext(
+                            'What does %{operator} find?',
+                            { operator: option.label },
+                            true,
+                        )
                     "
                     :aria-pressed="previewedOperator === option.operator"
                     @mousedown.prevent.stop
@@ -227,7 +244,7 @@ function previewOperator(operator: string): void {
         :options="options"
         :disabled="disabled"
         :placeholder="$gettext('Select an operator')"
-        :aria-label="$gettext('Operator')"
+        :aria-label="accessibleLabel || $gettext('Operator')"
         @update:model-value="emit(UPDATE_MODEL_VALUE_EVENT, $event)"
     />
 </template>
