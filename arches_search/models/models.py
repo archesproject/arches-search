@@ -263,31 +263,8 @@ class TermSearch(models.Model):
         indexes = [
             models.Index(fields=["resourceinstanceid"]),
             models.Index(fields=["tileid"]),
-            models.Index(fields=["datatype"]),
-            models.Index(fields=["node_alias"]),
-            models.Index(fields=["language"]),
             models.Index(
                 fields=["graph_slug", "node_alias", "resourceinstanceid", "tileid"]
-            ),
-            GinIndex(
-                F("graph_slug"),
-                F("node_alias"),
-                OpClass(Upper("value"), name="gin_trgm_ops"),
-                name="gslug_na_val",
-            ),
-            GinIndex(
-                F("graph_slug"),
-                F("node_alias"),
-                F("language"),
-                OpClass(Upper("value"), name="gin_trgm_ops"),
-                name="gslug_na_lang_val",
-            ),
-            GinIndex(
-                F("graph_slug"),
-                F("node_alias"),
-                F("tileid"),
-                OpClass(Upper("value"), name="gin_trgm_ops"),
-                name="gslug_na_tile_val",
             ),
             GinIndex(
                 F("graph_slug"),
@@ -371,8 +348,6 @@ class UUIDSearch(models.Model):
         indexes = [
             models.Index(fields=["resourceinstanceid"]),
             models.Index(fields=["tileid"]),
-            models.Index(fields=["datatype"]),
-            models.Index(fields=["node_alias"]),
             models.Index(fields=["value"]),
             models.Index(
                 fields=["graph_slug", "node_alias", "value", "resourceinstanceid"]
