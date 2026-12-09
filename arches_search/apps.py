@@ -25,6 +25,8 @@ class ArchesSearchConfig(AppConfig):
     ]
 
     advanced_search_operand_normalizers = [
+        "arches_search.utils.advanced_search.operand_normalization.normalizers.concept.ConceptOperandNormalizer",
+        "arches_search.utils.advanced_search.operand_normalization.normalizers.concept_list.ConceptListOperandNormalizer",
         "arches_search.utils.advanced_search.operand_normalization.normalizers.date.DateOperandNormalizer",
         "arches_search.utils.advanced_search.operand_normalization.normalizers.edtf.EDTFOperandNormalizer",
         "arches_search.utils.advanced_search.operand_normalization.normalizers.geojson_feature_collection.GeojsonFeatureCollectionOperandNormalizer",
@@ -36,7 +38,17 @@ class ArchesSearchConfig(AppConfig):
     ]
 
     def ready(self):
+        from celery.signals import task_postrun
+
         from arches_modular_reports.config_generator_registry import register
+
+        from arches_search.utils.search_results_export import handle_task_postrun
+
+        task_postrun.connect(
+            handle_task_postrun,
+            weak=False,
+            dispatch_uid="arches_search.search_results_export_download_link",
+        )
 
         register(
             "search",

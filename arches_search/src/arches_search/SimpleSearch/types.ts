@@ -38,6 +38,8 @@ export interface SerializedTerm {
     text: string;
     inverted: boolean;
     termKind?: TermKind;
+    itemId?: string;
+    datatype?: string;
     icon?: string;
     options?: Record<string, unknown>;
 }
@@ -46,13 +48,17 @@ export interface SearchRequestTerm {
     type: "string" | typeof TERM_KIND_CONTROLLED_TERM;
     text: string;
     inverted: boolean;
+    itemId?: string;
+    datatype?: string;
 }
 
 export interface TermSuggestion {
-    id: number;
+    id: number | string;
     datatype: string;
     text: string;
-    addtional_info?: Record<string, unknown>;
+    item_id?: string;
+    controlled_term?: boolean;
+    additional_info?: Record<string, unknown>;
     resourceinstanceid?: string;
     graph_icon?: string;
     graph_name?: string;
@@ -83,6 +89,7 @@ export interface ActiveFilter {
     text: string;
     clear: () => void;
     inverted: boolean;
+    toggleInverted?: () => void;
     kind: ActiveFilterKind;
     category: string;
     icon: string;
@@ -188,12 +195,12 @@ export interface SavedSearch {
     };
 }
 
-export const EXPORT_FORMAT_BRANCH_EXCEL = "branch-excel";
-export const EXPORT_FORMAT_TILE_EXCEL = "tile-excel";
-
-export type ExportFormat =
-    | typeof EXPORT_FORMAT_BRANCH_EXCEL
-    | typeof EXPORT_FORMAT_TILE_EXCEL;
+export interface ExportFormat {
+    slug: string;
+    name: string;
+    description: string;
+    offersExportConceptsAs: boolean;
+}
 
 export const EXPORT_CONCEPTS_AS_LABELS = "labels";
 export const EXPORT_CONCEPTS_AS_UUIDS = "uuids";
@@ -203,7 +210,7 @@ export type ExportConceptsAs =
     | typeof EXPORT_CONCEPTS_AS_UUIDS;
 
 export interface ExportRequest {
-    format: ExportFormat;
+    format: string;
     filename: string;
     exportConceptsAs: ExportConceptsAs;
 }

@@ -1,4 +1,3 @@
-import { SUGGESTION_DATATYPE_REFERENCE } from "@/arches_search/SimpleSearch/components/TermFilter/constants.ts";
 import {
     TERM_KIND_CONTROLLED_TERM,
     TERM_KIND_RECORD,
@@ -17,12 +16,14 @@ interface TermSuggestionAdditionalInfo {
     path?: unknown;
 }
 
-export function isConceptSuggestion(suggestion: TermSuggestion): boolean {
-    return suggestion.datatype === SUGGESTION_DATATYPE_REFERENCE;
+export function isControlledTermSuggestion(
+    suggestion: TermSuggestion,
+): boolean {
+    return Boolean(suggestion.controlled_term);
 }
 
 export function getTermKind(suggestion: TermSuggestion): TermKind | undefined {
-    if (isConceptSuggestion(suggestion)) {
+    if (isControlledTermSuggestion(suggestion)) {
         return TERM_KIND_CONTROLLED_TERM;
     }
     if (suggestion.resourceinstanceid) {
@@ -53,7 +54,7 @@ export function getHighlightSegments(
 }
 
 export function getSuggestionPath(suggestion: TermSuggestion): string | null {
-    const additionalInfo = suggestion.addtional_info as
+    const additionalInfo = suggestion.additional_info as
         | TermSuggestionAdditionalInfo
         | undefined;
     const suggestionPath = additionalInfo?.path;
