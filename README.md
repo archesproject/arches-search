@@ -1430,3 +1430,11 @@ a [vocabulary hierarchy](#vocabulary-hierarchy) come back flagged
 with its `item_id` and its path: from the list down to a list item, or from the
 scheme down to a concept. Every concept, and every item of a list marked
 searchable, is suggested even when no record uses it yet.
+
+A suggestion matches the query's words as term search does, or contains the
+query anywhere, and up to 100 come back in alphabetical Unicode order, the same
+on every platform. Record values are read from a table holding each distinct
+indexed value once, so a value shared by a million records costs one row.
+`reindex_database` rebuilds that table, and tile saves and bulk imports add to
+it. A record suggestion names the first record holding the value, by row id,
+that the user may see.

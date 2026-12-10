@@ -19,6 +19,8 @@ from arches.app.models.models import (
 from arches.app.utils.permission_backend import assign_perm
 from arches.extensions.controlled_lists.models import List, ListItem, ListItemValue
 
+from arches_search.indexing.index_from_tile import index_from_tile
+from arches_search.indexing.term_values import refresh_term_values
 from arches_search.models.models import TermSearch, UUIDSearch
 from arches_search.utils.advanced_search.advanced_search import (
     AdvancedSearchQueryCompiler,
@@ -29,6 +31,7 @@ from arches_search.utils.advanced_search.metadata.node_alias_metadata import (
 from arches_search.utils.readable_nodes import ReadableNodes
 from arches_search.utils.search import SearchCompiler, SearchPayload
 from arches_search.utils.search.additional_data import node_values
+from arches_search.utils import sql_expressions
 from arches_search.utils.term_search.matching import get_related_resources_by_terms
 from tests.integration.utils.advanced_search.test_advanced_search import (
     AdvancedSearchSetupMixin,
@@ -113,6 +116,23 @@ class SearchPermissionFilteringTest(TestCase):
             datatype="string",
             value="alderaan archives",
         )
+        refresh_term_values()
+
+    def _add_name(self, resource, value):
+        TermSearch.objects.create(
+            tileid=TileModel.objects.create(resourceinstance=resource),
+            resourceinstanceid=resource,
+            graph_slug=self.graph.slug,
+            node_alias="name",
+            language="en",
+            datatype="string",
+            value=value,
+        )
+
+    def _suggested_texts(self, user, text):
+        self.client.force_login(user)
+        response = self.client.get(reverse("term_suggestion_search"), {"q": text})
+        return [result["text"] for result in response.json()["results"]]
 
     def _search_ids(self, response):
         return {
@@ -262,6 +282,27 @@ class SearchPermissionFilteringTest(TestCase):
             self.assertIn("alderaan expedition", values)
         with self.subTest("restricted term hidden"):
             self.assertNotIn("alderaan archives", values)
+
+    def test_term_suggestions_hide_ungranted_values_from_a_user_seeing_few(self):
+        for value in ("alderaan base", "alderaan city"):
+            self._add_name(self.restricted_resource, value)
+        refresh_term_values()
+
+        self.assertEqual(
+            self._suggested_texts(self.member, "alderaan"), ["alderaan expedition"]
+        )
+
+    @mock.patch("arches_search.utils.term_search.suggestions.SAMPLED_ROWS", 1)
+    def test_term_suggestions_find_a_granted_row_past_the_sampled_rows(self):
+        self._add_name(self.restricted_resource, "alderaan relic")
+        self._add_name(self.granted_resource, "alderaan relic")
+        self._add_name(self.granted_resource, "alderaan outpost")
+        refresh_term_values()
+
+        self.assertEqual(
+            self._suggested_texts(self.member, "alderaan"),
+            ["alderaan expedition", "alderaan outpost", "alderaan relic"],
+        )
 
     def test_term_suggestions_skip_items_used_only_on_ungranted_resources(self):
         item_ids_by_resource_id = {}
@@ -610,6 +651,18 @@ class NodePermissionFilteringTest(AdvancedSearchSetupMixin, TestCase):
             self.assertIn(PERSON_A_ID, matches_as(self.restricted, "ALPHA"))
         with self.subTest("the unreadable value matches for a user who can read it"):
             self.assertIn(PERSON_A_ID, matches_as(self.admin, "CHILD"))
+        with self.subTest("terms with many matches skip unreadable values too"):
+            person_c_alias_tile = TileModel.objects.get(
+                resourceinstance_id=PERSON_C_ID, nodegroup=self.alias
+            )
+            person_c_alias_tile.data[str(self.last_name_node.nodeid)] = (
+                self._localized_string_value("ALPHA")
+            )
+            person_c_alias_tile.save()
+            for index_record in index_from_tile(person_c_alias_tile):
+                index_record.save()
+            with mock.patch.object(sql_expressions, "MAX_INLINED_IDS", 0):
+                self.assertEqual(matches_as(self.restricted, "ALPHA"), {PERSON_A_ID})
 
     def test_term_suggestions_skip_values_of_unreadable_nodes(self):
         def suggestions_as(user, text):

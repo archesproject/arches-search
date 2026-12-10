@@ -1,4 +1,5 @@
 from django.db.models import BooleanField, Expression, F, Func
+from django.db.models.functions import Collate, Left
 
 MAX_INLINED_IDS = 10_000
 
@@ -6,6 +7,10 @@ MAX_INLINED_IDS = 10_000
 def ids_to_inline(id_queryset):
     ids = list(id_queryset[: MAX_INLINED_IDS + 1])
     return None if len(ids) > MAX_INLINED_IDS else ids
+
+
+def value_prefix(value):
+    return Collate(Left(value, 200), "und-x-icu")
 
 
 class ValueInArray(Func):

@@ -36,6 +36,7 @@ from arches_search.models.models import (
     FileListSearch,
     NumericSearch,
     TermSearch,
+    TermValue,
     UUIDSearch,
     GeometrySearch,
 )
@@ -564,6 +565,33 @@ class TermMatchTests(IndexingTestCase):
                     ),
                     values,
                 )
+
+
+class TermValueTests(IndexingTestCase):
+    def test_saving_a_tile_and_a_bulk_load_add_their_values(self):
+        tile = self._make_tile(
+            self.string_node, self._localized_string_value("Amber vase")
+        )
+
+        with self.subTest("tile save"):
+            SearchIndexingFunction().post_save(tile)
+            self.assertTrue(TermValue.objects.filter(value="Amber vase").exists())
+
+        with self.subTest("bulk load"):
+            tile.data = {
+                str(self.string_node.nodeid): self._localized_string_value(
+                    "Bronze bowl"
+                )
+            }
+            tile.save()
+            transaction_id = uuid.uuid4()
+            EditLog.objects.create(
+                resourceinstanceid=str(self.resource_instance.pk),
+                transactionid=transaction_id,
+                edittype="create",
+            )
+            SearchIndexingFunction().post_import(transaction_id)
+            self.assertTrue(TermValue.objects.filter(value="Bronze bowl").exists())
 
 
 class PostImportIndexingTests(IndexingTestCase):
