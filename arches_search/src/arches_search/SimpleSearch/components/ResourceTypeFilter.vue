@@ -196,10 +196,12 @@ function getResourceTypeTooltip(resourceType: ResourceType): string {
         color 0.12s;
 }
 
-.resource-type-filter .type-btn:hover {
-    background: var(--p-content-hover-background);
-    border: 0.15rem solid var(--p-text-muted-color);
-    color: var(--arches-search-sec-btn-text);
+/* The full border, not just its color: PrimeVue's own hover rule sets a 1px
+   border that would otherwise replace this button's width and shift the row. */
+.resource-type-filter .type-btn:not(:disabled):hover {
+    border: 0.15rem solid var(--p-primary-color);
+    background: var(--p-content-background);
+    color: var(--p-primary-color);
 }
 
 .resource-type-filter .type-btn.active {
@@ -208,7 +210,7 @@ function getResourceTypeTooltip(resourceType: ResourceType): string {
     color: var(--p-primary-contrast-color);
 }
 
-.resource-type-filter .type-btn.active:hover {
+.resource-type-filter .type-btn.active:not(:disabled):hover {
     background: var(--p-primary-color);
     border: 0.15rem solid var(--p-primary-color);
     color: var(--p-primary-contrast-color);
