@@ -4,12 +4,12 @@ import dayjs from "dayjs";
 import { isEqual } from "es-toolkit";
 import { useGettext } from "vue3-gettext";
 
-import Button from "openvue/button";
 import DatePicker from "openvue/datepicker";
 import InputNumber from "openvue/inputnumber";
 import Message from "openvue/message";
 import Skeleton from "openvue/skeleton";
 
+import SidePanelHeader from "@/arches_search/SimpleSearch/components/SidePanelHeader.vue";
 import NodeSelection from "@/arches_search/SimpleSearch/components/TimeFilter/components/NodeSelection.vue";
 import TimeSlider from "@/arches_search/SimpleSearch/components/TimeFilter/components/TimeSlider.vue";
 import {
@@ -300,112 +300,105 @@ async function onNodeSelectionUpdate(aliases: string[]): Promise<void> {
 
 <template>
     <div class="time-filter">
-        <div class="time-filter-header">
-            <h3 class="time-filter-title">
-                <i class="pi pi-clock" />
-                {{ $gettext("Time Filter") }}
-            </h3>
-            <Button
-                icon="pi pi-times"
-                icon-pos="left"
-                class="time-filter-close-btn"
-                :label="$gettext('Close')"
-                :text="true"
-                @click="emit(CLOSE_EVENT)"
-            />
-        </div>
+        <SidePanelHeader
+            icon="pi pi-clock"
+            :title="$gettext('Time Filter')"
+            @close="emit(CLOSE_EVENT)"
+        />
 
-        <Transition name="loading-skeleton">
-            <Skeleton
-                v-if="isLoading"
-                style="height: 100%"
-            />
-        </Transition>
-
-        <template v-if="!isLoading">
-            <section
-                v-if="graphId && hasGraphDateData"
-                class="time-filter-section"
-            >
-                <NodeSelection
-                    :key="graphId"
-                    :model-value="selectedNodeAliases"
-                    :graph-label="graphLabel"
-                    :nodes="graphNodes"
-                    :loading="isLoadingNodes"
-                    @update:model-value="onNodeSelectionUpdate"
+        <div class="time-filter-body">
+            <Transition name="loading-skeleton">
+                <Skeleton
+                    v-if="isLoading"
+                    style="height: 100%"
                 />
-            </section>
+            </Transition>
 
-            <Message
-                v-if="noBoundsData"
-                severity="warn"
-                class="time-filter-no-data-message"
-                :closable="false"
-            >
-                {{ noBoundsDataMessage }}
-            </Message>
-
-            <section
-                v-else
-                class="time-filter-section"
-            >
-                <h4 class="time-filter-section-heading">
-                    {{ $gettext("Time Span") }}
-                </h4>
-                <div class="time-filter-section-body">
-                    <TimeSlider
-                        :model-value="sliderValue"
-                        :bounds="sliderBounds"
-                        :disabled="isSingleDay"
-                        @update:model-value="onSliderUpdate"
+            <template v-if="!isLoading">
+                <section
+                    v-if="graphId && hasGraphDateData"
+                    class="time-filter-section"
+                >
+                    <NodeSelection
+                        :key="graphId"
+                        :model-value="selectedNodeAliases"
+                        :graph-label="graphLabel"
+                        :nodes="graphNodes"
+                        :loading="isLoadingNodes"
+                        @update:model-value="onNodeSelectionUpdate"
                     />
-                    <div class="time-filter-calendar-row">
-                        <InputNumber
-                            v-if="isHistoricalFrom"
-                            class="time-filter-year-input"
-                            :model-value="fromYear"
-                            :placeholder="$gettext('From year...')"
-                            :use-grouping="false"
-                            :disabled="isSingleDay"
-                            @update:model-value="onYearFromChange"
-                        />
-                        <DatePicker
-                            v-else
-                            class="time-filter-date-picker"
-                            icon-display="input"
-                            date-format="M d, yy"
-                            :model-value="sortedRange[0]"
-                            :placeholder="$gettext('From...')"
-                            :show-icon="true"
-                            :disabled="isSingleDay"
-                            @update:model-value="onDateFromChange"
-                        />
+                </section>
 
-                        <InputNumber
-                            v-if="isHistoricalTo"
-                            class="time-filter-year-input"
-                            :model-value="toYear"
-                            :placeholder="$gettext('To year...')"
-                            :use-grouping="false"
+                <Message
+                    v-if="noBoundsData"
+                    severity="warn"
+                    class="time-filter-no-data-message"
+                    :closable="false"
+                >
+                    {{ noBoundsDataMessage }}
+                </Message>
+
+                <section
+                    v-else
+                    class="time-filter-section"
+                >
+                    <h4 class="time-filter-section-heading">
+                        {{ $gettext("Time Span") }}
+                    </h4>
+                    <div class="time-filter-section-body">
+                        <TimeSlider
+                            :model-value="sliderValue"
+                            :bounds="sliderBounds"
                             :disabled="isSingleDay"
-                            @update:model-value="onYearToChange"
+                            @update:model-value="onSliderUpdate"
                         />
-                        <DatePicker
-                            v-else
-                            class="time-filter-date-picker"
-                            icon-display="input"
-                            date-format="M d, yy"
-                            :model-value="sortedRange[1]"
-                            :placeholder="$gettext('To...')"
-                            :show-icon="true"
-                            :disabled="isSingleDay"
-                            @update:model-value="onDateToChange"
-                        />
+                        <div class="time-filter-calendar-row">
+                            <InputNumber
+                                v-if="isHistoricalFrom"
+                                class="time-filter-year-input"
+                                :model-value="fromYear"
+                                :placeholder="$gettext('From year...')"
+                                :use-grouping="false"
+                                :disabled="isSingleDay"
+                                @update:model-value="onYearFromChange"
+                            />
+                            <DatePicker
+                                v-else
+                                class="time-filter-date-picker"
+                                icon-display="input"
+                                date-format="M d, yy"
+                                :model-value="sortedRange[0]"
+                                :placeholder="$gettext('From...')"
+                                :show-icon="true"
+                                :disabled="isSingleDay"
+                                @update:model-value="onDateFromChange"
+                            />
+
+                            <InputNumber
+                                v-if="isHistoricalTo"
+                                class="time-filter-year-input"
+                                :model-value="toYear"
+                                :placeholder="$gettext('To year...')"
+                                :use-grouping="false"
+                                :disabled="isSingleDay"
+                                @update:model-value="onYearToChange"
+                            />
+                            <DatePicker
+                                v-else
+                                class="time-filter-date-picker"
+                                icon-display="input"
+                                date-format="M d, yy"
+                                :model-value="sortedRange[1]"
+                                :placeholder="$gettext('To...')"
+                                :show-icon="true"
+                                :disabled="isSingleDay"
+                                @update:model-value="onDateToChange"
+                            />
+                        </div>
                     </div>
-                </div>
-            </section>
-        </template>
+                </section>
+            </template>
+        </div>
     </div>
 </template>
 
@@ -413,45 +406,20 @@ async function onNodeSelectionUpdate(aliases: string[]): Promise<void> {
 .time-filter {
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
-    padding: 2rem;
     background-color: var(--arches-search-card-bg);
     font-size: 1rem;
     line-height: 1.45;
     height: 100%;
 }
 
-.time-filter-header {
+.time-filter .time-filter-body {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding-block-end: 0.75rem;
-    border-block-end: 0.125rem solid var(--p-content-border-color);
-}
-
-.time-filter-title {
-    margin: 0;
-    font-weight: 700;
-    font-size: 1.5rem;
-    color: var(--p-text-color);
-}
-
-.time-filter-title .pi {
-    margin-inline-end: 0.6rem;
-    color: var(--p-primary-color);
-}
-
-.time-filter-close-btn {
-    padding: 0.3rem 0.8rem;
-    font-size: 1.2rem;
-    font-weight: 500;
-    color: var(--p-text-muted-color);
-    border-radius: 0.4rem;
-}
-
-.time-filter-close-btn:hover {
-    background: var(--p-content-hover-background);
-    color: var(--p-text-color);
+    flex: 1;
+    flex-direction: column;
+    gap: 1.25rem;
+    min-block-size: 0;
+    padding: 2rem;
+    overflow-y: auto;
 }
 
 .time-filter-section {

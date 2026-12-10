@@ -6,6 +6,8 @@ import Button from "openvue/button";
 import InputText from "openvue/inputtext";
 import RadioButton from "openvue/radiobutton";
 
+import SidePanelHeader from "@/arches_search/SimpleSearch/components/SidePanelHeader.vue";
+
 import { fetchExportFormats } from "@/arches_search/SimpleSearch/api.ts";
 import {
     EXPORT_CONCEPTS_AS_LABELS,
@@ -102,20 +104,11 @@ function onExport(): void {
 
 <template>
     <div class="export-results-panel">
-        <div class="panel-header">
-            <span class="panel-header-title">
-                <i class="pi pi-download" />
-                {{ $gettext("Export Search Results") }}
-            </span>
-            <Button
-                icon="pi pi-times"
-                icon-pos="left"
-                class="panel-close-btn"
-                :label="$gettext('Close')"
-                :text="true"
-                @click="emit(CLOSE_EVENT)"
-            />
-        </div>
+        <SidePanelHeader
+            icon="pi pi-download"
+            :title="$gettext('Export Search Results')"
+            @close="emit(CLOSE_EVENT)"
+        />
 
         <div class="export-form">
             <div class="export-summary">
@@ -267,37 +260,6 @@ function onExport(): void {
     height: 100%;
     font-size: var(--p-arches-search-font-size);
     background: var(--arches-search-card-bg);
-}
-
-.panel-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-shrink: 0;
-    padding-inline: 1.6rem;
-    min-height: 5.5rem;
-    font-weight: 600;
-    color: var(--p-text-color);
-    background: var(--arches-search-page-bg);
-    border-block-end: 0.1rem solid var(--p-content-border-color);
-}
-
-.panel-header-title .pi {
-    margin-inline-end: 0.6rem;
-    color: var(--p-primary-color);
-}
-
-.panel-close-btn {
-    padding: 0.3rem 0.8rem;
-    font-size: 1.2rem;
-    font-weight: 500;
-    color: var(--p-text-muted-color);
-    border-radius: 0.4rem;
-}
-
-.panel-close-btn:hover {
-    background: var(--p-content-hover-background);
-    color: var(--p-text-color);
 }
 
 .export-form {

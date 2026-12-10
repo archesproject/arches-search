@@ -3,10 +3,9 @@ import { ref, useTemplateRef, watch } from "vue";
 
 import { useGettext } from "vue3-gettext";
 
-import Button from "openvue/button";
-
 import MapComponent from "@/arches_vue_components/components/MapComponent/MapComponent.vue";
 import MapToolsPanel from "@/arches_vue_components/components/MapComponent/components/MapToolsPanel/MapToolsPanel.vue";
+import SidePanelHeader from "@/arches_search/SimpleSearch/components/SidePanelHeader.vue";
 
 import { resolveDefaultOverlayLayers } from "@/arches_vue_components/components/MapComponent/composables/useMapContext.ts";
 import { useDefaultMapInteractionTools } from "@/arches_vue_components/components/MapComponent/composables/useDefaultMapInteractionTools.ts";
@@ -155,20 +154,11 @@ function onMapUpdate(updatedValue: FeatureCollection): void {
 
 <template>
     <div class="search-map-filter-panel">
-        <div class="map-filter-header">
-            <span class="map-filter-title">
-                <i class="pi pi-map" />
-                {{ $gettext("Map Filter") }}
-            </span>
-            <Button
-                icon="pi pi-times"
-                icon-pos="left"
-                class="map-filter-close-btn"
-                :label="$gettext('Close')"
-                :text="true"
-                @click="emit(CLOSE_EVENT)"
-            />
-        </div>
+        <SidePanelHeader
+            icon="pi pi-map"
+            :title="$gettext('Map Filter')"
+            @close="emit(CLOSE_EVENT)"
+        />
         <MapComponent
             ref="mapComponent"
             :value="modelValue"
@@ -190,39 +180,5 @@ function onMapUpdate(updatedValue: FeatureCollection): void {
     background-color: var(--p-content-background);
     font-size: 1rem;
     line-height: 1.45;
-}
-
-.map-filter-header {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: space-between;
-    padding-block: 1.25rem;
-    padding-inline: 2rem;
-    border-block-end: 0.125rem solid var(--p-content-border-color);
-}
-
-.map-filter-title {
-    font-weight: 700;
-    font-size: 1.5rem;
-    color: var(--p-text-color);
-}
-
-.map-filter-title .pi {
-    margin-inline-end: 0.6rem;
-    color: var(--p-primary-color);
-}
-
-.map-filter-close-btn {
-    padding: 0.3rem 0.8rem;
-    font-size: 1.2rem;
-    font-weight: 500;
-    color: var(--p-text-muted-color);
-    border-radius: 0.4rem;
-}
-
-.map-filter-close-btn:hover {
-    background: var(--p-content-hover-background);
-    color: var(--p-text-color);
 }
 </style>
