@@ -16,6 +16,7 @@ const {
     activeGraphs,
     availableGraphs,
     loadAvailableGraphs,
+    resourceTypeCounts,
     searchResults,
 } = useSearchFilters();
 
@@ -44,8 +45,7 @@ const displayedResourceTypes = computed<ResourceType[]>(() => [
 
 const resourceTypeCountsByGraphId = computed<Map<string, number>>(() => {
     const countsByGraphId = new Map<string, number>();
-    for (const resourceTypeCount of searchResults.value.resource_type_counts ??
-        []) {
+    for (const resourceTypeCount of resourceTypeCounts.value) {
         countsByGraphId.set(
             resourceTypeCount.graph_id,
             resourceTypeCount.count,
@@ -85,12 +85,20 @@ function selectGraph(resourceType: ResourceType): void {
 }
 
 function getResourceTypeCount(resourceType: ResourceType): number | null {
-    // Only what the search returned is counted: "All" while it is selected, and
-    // each resource type the search included.
+    // Every resource type keeps its count while others are selected; "All"
+    // shows the search's own total while selected, and the sum otherwise.
     if (resourceType.id === null) {
-        return isResourceTypeSelected(resourceType)
-            ? searchResults.value.pagination.total_results
-            : null;
+        if (isResourceTypeSelected(resourceType)) {
+            return searchResults.value.pagination.total_results;
+        }
+        if (resourceTypeCountsByGraphId.value.size === 0) {
+            return null;
+        }
+        let totalCount = 0;
+        for (const count of resourceTypeCountsByGraphId.value.values()) {
+            totalCount += count;
+        }
+        return totalCount;
     }
 
     return resourceTypeCountsByGraphId.value.get(resourceType.id) ?? null;
