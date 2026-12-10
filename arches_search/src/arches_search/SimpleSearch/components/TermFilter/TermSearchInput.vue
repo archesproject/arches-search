@@ -270,7 +270,7 @@ function emitSubmit(suggestion: TermSuggestion): void {
     font-family: inherit;
 }
 
-.suggestion-tab-bar :deep(.p-tab:hover) {
+.suggestion-tab-bar :deep(.p-tab:not(.p-tab-active):hover) {
     background: var(--arches-search-sec-btn-hover-bg);
 }
 
@@ -283,5 +283,10 @@ function emitSubmit(suggestion: TermSuggestion): void {
     background: var(--p-primary-color);
     border-color: var(--p-primary-color);
     color: var(--p-primary-contrast-color, var(--p-surface-0));
+}
+
+.suggestion-tab-bar :deep(.p-tab-active:hover) {
+    background: var(--p-primary-hover-color);
+    border-color: var(--p-primary-hover-color);
 }
 </style>
