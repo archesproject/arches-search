@@ -700,6 +700,14 @@ requester cannot read are skipped. All terms must match; each is expanded
 independently and the results intersected, so a resource cannot qualify by
 reaching two different terms down two unrelated paths.
 
+A term matches whole words in any language, ignoring case and accents, and its
+last word also matches the beginnings of words: "lea" finds "lead", "eglise"
+finds "Église" and "나전" finds "나전칠기". It does not match inside a word
+("kirche" does not find "Hauskirche"), other forms of a word ("paintings" does
+not find "painting") or the beginning of a word that is not last ("bron bowl"
+does not find "bronze bowl"), the same as Arches' Elasticsearch search. All of
+a term's words must be in one value.
+
 A term can instead be an object, which may name the one indexed datatype it
 matches. That is how a controlled term picked from the term suggestions matches
 only `reference` (or `concept`) values, rather than any text that happens to

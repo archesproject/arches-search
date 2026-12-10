@@ -311,7 +311,7 @@ class SearchCompilerTests(TestCase):
         inlined_ids = self._result_ids(
             self._search(advanced_search_queries=advanced_search_queries)
         )
-        with patch("arches_search.utils.search.compiler.MAX_INLINED_MATCHES", 0):
+        with patch("arches_search.utils.sql_expressions.MAX_INLINED_IDS", 0):
             unioned_ids = self._result_ids(
                 self._search(advanced_search_queries=advanced_search_queries)
             )

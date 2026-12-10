@@ -11,7 +11,7 @@ from functools import cached_property
 from typing import Any, Dict, Iterable, List, NamedTuple, Optional
 
 from django.core.exceptions import ValidationError
-from django.db.models import BooleanField, Count, F, Func, Q, QuerySet
+from django.db.models import Count, Q, QuerySet
 from django.utils.translation import gettext as _
 
 from arches.app.models.models import GraphModel, ResourceInstance
@@ -26,6 +26,7 @@ from arches_search.utils.advanced_search.registries.search_model_registry import
 )
 from arches_search.utils.readable_nodes import ReadableNodes
 from arches_search.utils.search.types import SearchPayload, SearchResult
+from arches_search.utils.sql_expressions import ValueInArray, ids_to_inline
 from arches_search.utils.term_search.matching import (
     filter_resources_by_terms,
     get_related_resources_by_terms,
@@ -33,23 +34,6 @@ from arches_search.utils.term_search.matching import (
 from arches_search.utils.term_search.relationship_expansion import (
     get_max_allowed_hops,
 )
-
-MAX_INLINED_MATCHES = 10_000
-
-
-class _UuidInArray(Func):
-    output_field = BooleanField()
-
-    def __init__(self, column: str, uuid_array_literal: str):
-        super().__init__(F(column))
-        self.uuid_array_literal = uuid_array_literal
-
-    def as_sql(self, compiler, connection, **extra_context):
-        column_sql, column_params = compiler.compile(self.source_expressions[0])
-        return f"{column_sql} = ANY(%s::uuid[])", [
-            *column_params,
-            self.uuid_array_literal,
-        ]
 
 
 class SearchableGraph(NamedTuple):
@@ -243,41 +227,30 @@ class SearchCompiler:
         A payload's matches are written into the query as ids when there are
         few of them. More than that are unioned with the rest instead.
         """
-        inline_matches = Q()
         unfiltered_graph_ids = [
             graph.id for graph in graphs if graph.slug not in self.payloads_by_slug
         ]
-        if unfiltered_graph_ids:
-            inline_matches |= Q(graph_id__in=unfiltered_graph_ids)
+        inline_matches = (
+            Q(graph_id__in=unfiltered_graph_ids) if unfiltered_graph_ids else Q()
+        )
 
-        broad_graph_matches = []
+        match_sets = []
         for graph in graphs:
             if graph.slug not in self.payloads_by_slug:
                 continue
             graph_matches = self._compile_graph(graph).order_by()
-            matched_ids = list(
-                graph_matches.values_list("resourceinstanceid", flat=True)[
-                    : MAX_INLINED_MATCHES + 1
-                ]
+            matched_ids = ids_to_inline(
+                graph_matches.values_list("resourceinstanceid", flat=True)
             )
-            if len(matched_ids) > MAX_INLINED_MATCHES:
-                broad_graph_matches.append(graph_matches)
+            if matched_ids is None:
+                match_sets.append(graph_matches.values("resourceinstanceid"))
             elif matched_ids:
                 inline_matches |= Q(
-                    _UuidInArray(
-                        "resourceinstanceid",
-                        "{"
-                        + ",".join(str(matched_id) for matched_id in matched_ids)
-                        + "}",
-                    )
+                    ValueInArray("resourceinstanceid", matched_ids, "uuid")
                 )
 
         matches = self._base_resources()
-        if broad_graph_matches:
-            match_sets = [
-                graph_matches.values("resourceinstanceid")
-                for graph_matches in broad_graph_matches
-            ]
+        if match_sets:
             if inline_matches:
                 match_sets.insert(
                     0,
