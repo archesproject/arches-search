@@ -197,7 +197,7 @@ function onMapUpdate(updatedValue: FeatureCollection): void {
     flex-shrink: 0;
     align-items: center;
     justify-content: space-between;
-    padding-block: 2rem 0.75rem;
+    padding-block: 1.25rem;
     padding-inline: 2rem;
     border-block-end: 0.125rem solid var(--p-content-border-color);
 }
