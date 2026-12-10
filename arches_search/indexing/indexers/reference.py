@@ -1,10 +1,11 @@
-from django.db.models import Q
+from django.db.models import F, Q
 
 from arches.app.datatypes.datatypes import DataTypeFactory, BaseDataType
 from arches.extensions.controlled_lists.models import List, ListItem, ListItemValue
 from arches_search.models.models import TermSearch, UUIDSearch
 
 from arches_search.indexing.base import BaseIndexing
+from arches_search.utils.term_search.matching import build_label_match_filter
 from arches_search.utils.vocabulary_hierarchy import BROADER, expand_hierarchy
 
 
@@ -40,6 +41,17 @@ class ReferenceIndexing(BaseIndexing):
                 list_item__list_id__in=searchable_list_ids, value__icontains=query
             )[:limit]
         ]
+
+    def matching_items(self, query):
+        return build_label_match_filter(
+            ListItemValue.objects.labels(),
+            "value",
+            query,
+        ).annotate(
+            item_id=F("list_item_id"),
+            label=F("value"),
+            preferred=Q(valuetype_id="prefLabel"),
+        )
 
     def item_paths(self, item_ids, language_code):
         ancestor_ids = expand_hierarchy(self.datatype.datatype_name, BROADER, item_ids)

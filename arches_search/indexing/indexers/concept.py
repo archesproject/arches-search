@@ -1,4 +1,4 @@
-from django.db.models import Q
+from django.db.models import F, Q
 
 from arches.app.datatypes.datatypes import DataTypeFactory, BaseDataType
 from arches.app.models.models import Relation, Value
@@ -6,6 +6,7 @@ from arches.app.utils.i18n import rank_label
 from arches_search.models.models import DateRangeSearch, TermSearch, UUIDSearch
 
 from arches_search.indexing.base import BaseIndexing
+from arches_search.utils.term_search.matching import build_label_match_filter
 from arches_search.utils.vocabulary_hierarchy import BROADER, expand_hierarchy
 
 
@@ -37,6 +38,19 @@ class ConceptIndexing(BaseIndexing):
             Value.objects.filter(valuetype__category="label", value__icontains=query)
             .exclude(concept__nodetype_id="Collection")
             .values_list("concept_id", "value")[:limit]
+        )
+
+    def matching_items(self, query):
+        return build_label_match_filter(
+            Value.objects.filter(valuetype__category="label").exclude(
+                concept__nodetype_id="Collection"
+            ),
+            "value",
+            query,
+        ).annotate(
+            item_id=F("concept_id"),
+            label=F("value"),
+            preferred=Q(valuetype_id="prefLabel"),
         )
 
     def item_paths(self, item_ids, language_code):

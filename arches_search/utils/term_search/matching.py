@@ -1,4 +1,4 @@
-from django.contrib.postgres.search import SearchQuery
+from django.contrib.postgres.search import SearchQuery, SearchVector
 from django.db.models import BooleanField, Exists, F, Func, OuterRef, Q, Value
 
 from arches.app.models.models import ResourceInstance
@@ -11,9 +11,9 @@ from arches_search.utils.term_search.relationship_expansion import (
 from arches_search.utils.vocabulary_hierarchy import NARROWER_OR_SELF, expand_hierarchy
 
 
-def _contains_ignoring_case(term_text):
+def _contains_ignoring_case(term_text, field="value"):
     """
-    `value ILIKE '%term%'`. Unlike icontains (UPPER(value) LIKE UPPER(...)), this is
+    `field ILIKE '%term%'`. Unlike icontains (UPPER(field) LIKE UPPER(...)), this is
     served by the gin_trgm_ops index on TermSearch.value and can be BitmapOr'd
     with the search_vector match.
     """
@@ -21,7 +21,7 @@ def _contains_ignoring_case(term_text):
         term_text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     )
     return Func(
-        F("value"),
+        F(field),
         Value(f"%{escaped_term}%"),
         arg_joiner=" ILIKE ",
         template="(%(expressions)s)",
@@ -61,6 +61,15 @@ def build_suggestion_match_filter(term_text):
     partly typed word still finds suggestions.
     """
     return build_term_match_filter(term_text) | Q(_contains_ignoring_case(term_text))
+
+
+def build_label_match_filter(queryset, field, term_text):
+    return queryset.annotate(
+        label_search_vector=SearchVector(field, config="arches_search_words")
+    ).filter(
+        Q(label_search_vector=_words_query(term_text))
+        | Q(_contains_ignoring_case(term_text, field))
+    )
 
 
 def _direct_match_rows(term, readable_nodes):

@@ -34,6 +34,7 @@ from arches.app.models.models import TileModel, Node
 from arches.app.models.system_settings import settings
 from arches_search.indexing.index_from_tile import SEARCH_MODELS, index_from_tile
 from arches_search.indexing.indexing_factory import IndexingFactory
+from arches_search.indexing.term_values import refresh_term_values
 
 
 def _build_nodegroup_cache():
@@ -200,6 +201,8 @@ class Command(BaseCommand):
                     f"Rebuilt {len(dropped_indexes)} postgres index(es) in "
                     f"{datetime.datetime.now() - rebuild_start}"
                 )
+        self.stdout.write("Building suggestion values...")
+        refresh_term_values()
         self.stdout.write(f"Indexing took {datetime.datetime.now() - indexing_start}")
 
     def _reindex_singleprocess(self):

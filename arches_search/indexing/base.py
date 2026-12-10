@@ -30,5 +30,9 @@ class BaseIndexing:
     def searchable_items(self, query, limit) -> list:
         return []
 
+    def matching_items(self, query) -> QuerySet | None:
+        """Labels matching query as suggestions do: rows of item_id, label, preferred."""
+        return None
+
     def item_paths(self, item_ids, language_code) -> dict:
         return {}
