@@ -119,6 +119,7 @@ function onClose(): void {
             </div>
             <SelectButton
                 v-if="switcherOptions.length > 1"
+                class="operand-panel-switcher"
                 size="small"
                 option-label="label"
                 option-value="value"
@@ -169,6 +170,10 @@ function onClose(): void {
 
 .operand-panel .operand-panel-close,
 .operand-panel .operand-panel-close :deep(.p-button-icon) {
+    font-size: 1.2rem;
+}
+
+.operand-panel .operand-panel-switcher :deep(.p-togglebutton) {
     font-size: 1.2rem;
 }
 
