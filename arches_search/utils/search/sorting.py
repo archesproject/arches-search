@@ -1,10 +1,11 @@
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from django.contrib.postgres.aggregates import ArrayAgg
 from django.core.exceptions import ValidationError
 from django.db.models import (
     F,
     FilteredRelation,
+    Max,
+    Min,
     Q,
     QuerySet,
     TextField,
@@ -189,9 +190,9 @@ class SortResolver:
         sort_nodes: Dict[Any, Node],
     ) -> Tuple[QuerySet, Ordering]:
         """
-        Order by the value in the node's first tile, the lowest one when that tile
-        holds several. Every indexed row is read in one grouped pass rather than
-        looked up per resource.
+        Order by the node's lowest indexed value for each resource across all of
+        its tiles, or its highest when descending. Every indexed row is read in
+        one grouped pass rather than looked up per resource.
         """
         node = sort_nodes.get((spec["graph_slug"], spec["node_alias"]))
         if node is None:
@@ -223,22 +224,11 @@ class SortResolver:
 
         sort_key = _sort_key(search_model, f"{node_rows}__value")
         annotation = f"_sort_node_{index}"
-        queryset = queryset.annotate(
-            **{
-                annotation: ArrayAgg(
-                    sort_key,
-                    # tileid breaks the tie: sortorder is not unique in practice,
-                    # and without it the row picked varies between queries.
-                    order_by=(
-                        f"{node_rows}__tileid__parenttile",
-                        f"{node_rows}__tileid__sortorder",
-                        f"{node_rows}__tileid",
-                        sort_key,
-                    ),
-                )
-            }
+        aggregate = (
+            Min if spec.get("direction", DIRECTION_ASC) == DIRECTION_ASC else Max
         )
-        return queryset, _ordering(F(f"{annotation}__0"), spec, nulls_last=True)
+        queryset = queryset.annotate(**{annotation: aggregate(sort_key)})
+        return queryset, _ordering(F(annotation), spec, nulls_last=True)
 
     def _validate(self, sort_specs: Any) -> None:
         if not isinstance(sort_specs, list):

@@ -1083,11 +1083,10 @@ valuetype of every label, and the sort asks for the preferred one.
 A resource can hold more than one indexed row for a node: one per tile under a
 cardinality-n nodegroup, and several in one tile for a datatype that indexes a
 value as several rows (an EDTF date's start and end, each concept of a concept
-list). It sorts by its first tile, ordered by `parenttile`, `sortorder`, then
-`tileid`, and by the lowest value in that tile, so an EDTF date sorts by its
-start. The `tileid` key matters because tiles do share a `sortorder` in real
-data, and without it the row chosen varies between queries. Each resource is
-listed once, and a node with no indexed rows sorts last.
+list). Ascending, it sorts by the lowest of those values across all of its
+tiles, so an EDTF date sorts by its start; descending, by the highest, so by
+its end. Each resource is listed once, and a node with no indexed rows sorts
+last.
 
 Every sort is followed by a tie-break on `resourceinstanceid`, so paging stays
 stable when the sort key ties. Foreign keys order by the related record's label

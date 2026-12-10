@@ -419,7 +419,7 @@ class SortResolverNodeTextTests(TestCase):
 class SortResolverMultiRowNodeTests(TestCase):
     """
     A node in a cardinality-n nodegroup indexes a row per tile, so a resource
-    sorts by its first tile's value (by sortorder), not its lowest.
+    sorts by its lowest value across those tiles, or its highest descending.
     """
 
     @classmethod
@@ -441,11 +441,11 @@ class SortResolverMultiRowNodeTests(TestCase):
         )
 
         cls.id_no_tile = uuid.UUID("00000000-0000-0000-0000-000000000203")
-        cls.id_first_high = uuid.UUID("00000000-0000-0000-0000-000000000202")
-        cls.id_first_low = uuid.UUID("00000000-0000-0000-0000-000000000201")
+        cls.id_lowest_later = uuid.UUID("00000000-0000-0000-0000-000000000202")
+        cls.id_lowest_first = uuid.UUID("00000000-0000-0000-0000-000000000201")
 
-        # first_high holds the lowest value overall, but only as its second tile.
-        rows = {cls.id_first_low: [5, 50], cls.id_first_high: [20, 1]}
+        # lowest_later holds the lowest value overall, but in its second tile.
+        rows = {cls.id_lowest_first: [5, 50], cls.id_lowest_later: [60, 1]}
         for resourceinstanceid, values in rows.items():
             resource = ResourceInstance.objects.create(
                 resourceinstanceid=resourceinstanceid, graph=cls.graph
@@ -473,14 +473,14 @@ class SortResolverMultiRowNodeTests(TestCase):
         )
         return [row.resourceinstanceid for row in ordered]
 
-    def test_orders_by_first_tile_once_per_resource_and_missing_last(self):
+    def test_orders_by_lowest_or_highest_value_once_per_resource_and_missing_last(self):
         self.assertEqual(
             self._ordered_ids(DIRECTION_ASC),
-            [self.id_first_low, self.id_first_high, self.id_no_tile],
+            [self.id_lowest_later, self.id_lowest_first, self.id_no_tile],
         )
         self.assertEqual(
             self._ordered_ids(DIRECTION_DESC),
-            [self.id_first_high, self.id_first_low, self.id_no_tile],
+            [self.id_lowest_later, self.id_lowest_first, self.id_no_tile],
         )
 
 
@@ -535,12 +535,12 @@ class SortResolverSeveralRowsPerTileTests(TestCase):
         )
         return [row.resourceinstanceid for row in ordered]
 
-    def test_lists_each_resource_once_by_the_lowest_value_in_its_tile(self):
+    def test_lists_each_resource_once_by_its_start_or_descending_its_end(self):
         self.assertEqual(
             self._ordered_ids(DIRECTION_ASC),
             [self.id_decade, self.id_year, self.id_no_tile],
         )
         self.assertEqual(
             self._ordered_ids(DIRECTION_DESC),
-            [self.id_year, self.id_decade, self.id_no_tile],
+            [self.id_decade, self.id_year, self.id_no_tile],
         )

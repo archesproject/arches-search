@@ -315,8 +315,8 @@ class AdditionalDataDataTests(TestCase):
 
 class NodeSortValueTests(TestCase):
     """
-    What a NODE sort orders by: one value per resource, taken from the first
-    tile a resource shows, and shaped by the node datatype's sort expression.
+    What a NODE sort orders by: one value per resource, its lowest across all
+    of its tiles, shaped by the node datatype's sort expression.
     """
 
     @classmethod
@@ -351,8 +351,7 @@ class NodeSortValueTests(TestCase):
             istopnode=False,
         )
 
-        # Its second tile holds the smallest title of either resource, so
-        # ordering by smallest value rather than first tile would lead.
+        # Its second tile holds the smallest title, so it leads.
         cls.resource_zebra_then_alpha = cls._make_resource(["zebra", "alpha"])
         cls.resource_xylophone = cls._make_resource(["xylophone"])
 
@@ -391,15 +390,15 @@ class NodeSortValueTests(TestCase):
             .values_list("resourceinstanceid", flat=True)
         )
 
-    def test_a_node_with_several_tiles_sorts_by_the_first_one(self):
+    def test_a_node_with_several_tiles_sorts_by_its_lowest_value(self):
         self.assertEqual(
             self._ordered_ids(),
-            [self.resource_xylophone.pk, self.resource_zebra_then_alpha.pk],
+            [self.resource_zebra_then_alpha.pk, self.resource_xylophone.pk],
         )
 
     def test_ordering_ignores_case(self):
         # Folded before comparison, so a capital does not lead.
-        shouting = self._make_resource(["ARRIVAL"])
+        shouting = self._make_resource(["AARDVARK"])
 
         self.assertEqual(
             self._ordered_ids()[0],
