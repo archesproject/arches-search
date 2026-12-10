@@ -88,7 +88,7 @@ def _direct_match_rows(term, readable_nodes):
     return readable_nodes.exclude_unreadable_rows(rows)
 
 
-def filter_resources_by_terms(resources, terms, readable_nodes):
+def filter_resources_by_terms(resources, terms, readable_nodes, materialize=True):
     for term in terms:
         direct_match_rows = _direct_match_rows(term, readable_nodes)
         if isinstance(term, dict) and term.get("inverted"):
@@ -98,6 +98,10 @@ def filter_resources_by_terms(resources, terms, readable_nodes):
                         resourceinstanceid=OuterRef("resourceinstanceid")
                     )
                 )
+            )
+        elif not materialize:
+            resources = resources.filter(
+                resourceinstanceid__in=direct_match_rows.values("resourceinstanceid")
             )
         else:
             matched_ids = ids_to_inline(

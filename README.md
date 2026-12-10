@@ -1394,6 +1394,11 @@ fails once, as a `400` with a readable body, instead of as blank tiles. Tiles ar
 cached per context, user and coordinate. A tile drawn for a user who cannot read
 a node the context names comes back empty.
 
+Below zoom 14 a tile is split into a 64 × 64 grid, and the resources whose
+geometry falls in the same cell come back as one square over that cell, with
+their number in `point_count` and no `resourceinstanceid`. A resource alone in
+its cell, and any shape wider than a cell, comes back as its own geometry.
+
 ### Saved searches
 
 ```

@@ -11,6 +11,7 @@ import MapToolsPanel from "@/arches_vue_components/components/MapComponent/compo
 import { resolveDefaultOverlayLayers } from "@/arches_vue_components/components/MapComponent/composables/useMapContext.ts";
 import { useDefaultMapInteractionTools } from "@/arches_vue_components/components/MapComponent/composables/useDefaultMapInteractionTools.ts";
 import { useResultsMapFocus } from "@/arches_search/SimpleSearch/composables/useResultsMapFocus.ts";
+import { useResultsMapDensity } from "@/arches_search/SimpleSearch/composables/useResultsMapDensity.ts";
 import { useResultsMapHover } from "@/arches_search/SimpleSearch/composables/useResultsMapHover.ts";
 import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
 import { SEARCH_RESULTS_SOURCE } from "@/arches_search/SimpleSearch/types.ts";
@@ -51,6 +52,7 @@ const isMapReady = ref(false);
 
 const { addResultsHoverLayers, listenForResultsHover } =
     useResultsMapHover(mapComponentRef);
+const { listenForDensityClicks } = useResultsMapDensity(mapComponentRef);
 useResultsMapFocus(mapComponentRef, isMapReady);
 
 watch(resultsTileUrl, setSearchTiles);
@@ -91,6 +93,7 @@ function onMapReady(): void {
         mapComponentRef.value?.context?.addFeatures(modelValue.features);
     }
     listenForResultsHover();
+    listenForDensityClicks();
     isMapReady.value = true;
 }
 
@@ -101,7 +104,8 @@ function onOverlaysUpdated(): void {
 
 async function setSearchTiles(): Promise<void> {
     const map = mapComponentRef.value?.map;
-    if (!map) {
+    // The map exists before its style; the style's load calls this again.
+    if (!map?.style) {
         return;
     }
     if (!map.areTilesLoaded()) {

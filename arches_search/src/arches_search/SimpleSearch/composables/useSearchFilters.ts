@@ -106,6 +106,7 @@ interface SearchFilters {
     setGraphsBySlug(graphSlugs: string[]): Promise<void>;
     setIncludeRelated(include: boolean): void;
     setMapFilter(featureCollection: FeatureCollection): void;
+    setMapShown(isShown: boolean): void;
     setQuery(filterKey: string, payload: GroupPayload): void;
     setResourceFieldFilter(
         field: string,
@@ -162,6 +163,8 @@ function createSearchFilters(): SearchFilters {
     let searchTimeout: ReturnType<typeof setTimeout> | null = null;
     let latestSearchRequestId = 0;
     let mvtContextParamsKey: string | null = null;
+    let latestMapParams: SearchCriteria | null = null;
+    const isMapShown = ref(false);
 
     const resultsTileUrl = computed<string | null>(() => {
         if (!mvtContextId.value) {
@@ -574,6 +577,10 @@ function createSearchFilters(): SearchFilters {
         }
     }
 
+    function setMapShown(isShown: boolean): void {
+        isMapShown.value = isShown;
+    }
+
     function setIncludeRelated(include: boolean): void {
         includeRelated.value = include;
         currentPage.value = FIRST_SEARCH_PAGE;
@@ -620,17 +627,25 @@ function createSearchFilters(): SearchFilters {
                 const mvtParamsKey = JSON.stringify(mvtParams);
                 let mapContextRequest: Promise<{ context_id: string } | null> =
                     Promise.resolve(null);
+                if (page === FIRST_SEARCH_PAGE) {
+                    latestMapParams = mvtParams;
+                }
                 if (
                     page === FIRST_SEARCH_PAGE &&
                     mvtParamsKey !== mvtContextParamsKey
                 ) {
-                    mapContextRequest = createSearchMVTContext(mvtParams).catch(
-                        (error) => {
+                    if (isMapShown.value) {
+                        mapContextRequest = createSearchMVTContext(
+                            mvtParams,
+                        ).catch((error) => {
                             throw new Error(
                                 `Failed to create MVT context: ${error.message}`,
                             );
-                        },
-                    );
+                        });
+                    } else {
+                        mvtContextId.value = null;
+                        mvtContextParamsKey = null;
+                    }
                 }
                 const [results, context] = await Promise.all([
                     fetchSearchResults({
@@ -691,6 +706,33 @@ function createSearchFilters(): SearchFilters {
             }
         }, SEARCH_DEBOUNCE_MS);
     }
+
+    watch(isMapShown, async (isShown) => {
+        const mapParams = latestMapParams;
+        if (!isShown || mapParams === null) {
+            return;
+        }
+        const mapParamsKey = JSON.stringify(mapParams);
+        if (mapParamsKey === mvtContextParamsKey) {
+            return;
+        }
+        try {
+            const context = await createSearchMVTContext(mapParams);
+            if (mapParams !== latestMapParams) {
+                return;
+            }
+            mvtContextId.value = context.context_id;
+            mvtContextParamsKey = mapParamsKey;
+        } catch (error) {
+            console.error(error);
+            toast.add({
+                severity: "error",
+                life: 5000,
+                summary: $gettext("The map could not show these results."),
+                detail: (error as Error).message,
+            });
+        }
+    });
 
     function setResourceFieldFilter(
         field: string,
@@ -810,6 +852,7 @@ function createSearchFilters(): SearchFilters {
         searchResults,
         setGraphsBySlug,
         setIncludeRelated,
+        setMapShown,
         setMapFilter,
         setQuery,
         setSort,

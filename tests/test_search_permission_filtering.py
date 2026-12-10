@@ -2,6 +2,7 @@ import json
 import uuid
 from unittest import mock
 
+from django.db import connection
 from django.contrib.auth.models import Group, User
 from django.contrib.gis.geos import GEOSGeometry
 from django.core.exceptions import ValidationError
@@ -33,9 +34,11 @@ from arches_search.utils.search import SearchCompiler, SearchPayload
 from arches_search.utils.search.additional_data import node_values
 from arches_search.utils import sql_expressions
 from arches_search.utils.term_search.matching import get_related_resources_by_terms
+from arches_search.views.api.search_mvt import GRID_MAX_ZOOM, SearchMVTAPI
 from tests.integration.utils.advanced_search.test_advanced_search import (
     AdvancedSearchSetupMixin,
     PERSON_A_ID,
+    PERSON_B_ID,
     PERSON_C_ID,
     PERSON_D_ID,
 )
@@ -761,7 +764,15 @@ class NodePermissionFilteringTest(AdvancedSearchSetupMixin, TestCase):
             content_type="application/json",
         ).json()["context_id"]
         return self.client.get(
-            reverse("search_mvt", args=[context_id, 0, 0, 0])
+            reverse(
+                "search_mvt",
+                args=[
+                    context_id,
+                    GRID_MAX_ZOOM,
+                    2 ** (GRID_MAX_ZOOM - 1),
+                    2 ** (GRID_MAX_ZOOM - 1),
+                ],
+            )
         ).content
 
     def test_a_map_context_naming_an_unreadable_node_is_a_400(self):
@@ -808,6 +819,40 @@ class NodePermissionFilteringTest(AdvancedSearchSetupMixin, TestCase):
             self.assertIn(
                 str(unreadable_node.nodeid).encode(), self._tile_as(self.admin)
             )
+
+    def test_low_zoom_tiles_cluster_geometries_sharing_a_cell(self):
+        home = self._add_person_a_geometry("home")
+        self._add_person_a_geometry("birthplace")
+        GeoJSONGeometry.objects.create(
+            tile=TileModel.objects.create(
+                resourceinstance=self.person_b, nodegroup=home.nodegroup
+            ),
+            resourceinstance=self.person_b,
+            node=home,
+            geom=GEOSGeometry("POINT(10 10)", srid=3857),
+        )
+
+        def features(resource_ids, zoom, x, y):
+            sql, params = SearchMVTAPI()._tile_features_sql(
+                ResourceInstance.objects.filter(pk__in=resource_ids).values("pk"),
+                Node.objects.filter(datatype="geojson-feature-collection").values(
+                    "nodeid"
+                ),
+                zoom,
+                x,
+                y,
+            )
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    f"SELECT resourceinstanceid, point_count FROM ({sql}) AS tile",
+                    params,
+                )
+                return cursor.fetchall()
+
+        with self.subTest("two resources in one cell are one count"):
+            self.assertEqual(features([PERSON_A_ID, PERSON_B_ID], 0, 0, 0), [(None, 2)])
+        with self.subTest("one resource's geometries stay that resource"):
+            self.assertEqual(features([PERSON_A_ID], 0, 0, 0), [(PERSON_A_ID, 1)])
 
     def test_descriptors_report_only_geometry_the_viewer_can_read(self):
         unreadable_node = self._add_person_a_geometry("birthplace")

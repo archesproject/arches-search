@@ -123,6 +123,10 @@ class SearchCompiler:
         readable_nodes (ReadableNodes, optional): The nodes the user can read.
             Created from user if not given. Pass the one used for projection and
             aggregation so they agree.
+        materialize_term_matches (bool, optional): Collect each term's matches
+            once, before the rest of the query runs. Pass False when pre_filter
+            holds only a few resources, so each looks up its own term matches
+            instead.
     """
 
     def __init__(
@@ -131,10 +135,12 @@ class SearchCompiler:
         user,
         pre_filter: Optional[QuerySet] = None,
         readable_nodes: Optional[ReadableNodes] = None,
+        materialize_term_matches: bool = True,
     ) -> None:
         self.search_payload = search_payload
         self.user = user
         self.pre_filter = pre_filter
+        self.materialize_term_matches = materialize_term_matches
         self.readable_nodes = (
             readable_nodes if readable_nodes is not None else ReadableNodes(user)
         )
@@ -317,7 +323,10 @@ class SearchCompiler:
         max_hops = min(term_search.get("max_hops") or 0, get_max_allowed_hops())
         if max_hops == 0:
             return filter_resources_by_terms(
-                matches, term_search["terms"], self.readable_nodes
+                matches,
+                term_search["terms"],
+                self.readable_nodes,
+                materialize=self.materialize_term_matches,
             )
 
         return matches.filter(
