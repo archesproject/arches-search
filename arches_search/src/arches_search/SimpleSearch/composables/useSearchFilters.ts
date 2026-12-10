@@ -1,11 +1,14 @@
 import { computed, inject, provide, ref, watch } from "vue";
 import { useGettext } from "vue3-gettext";
 
+import { useToast } from "openvue/usetoast";
+
 import { generateArchesURL } from "@/arches_vue_components/application";
 import { getGraphs } from "@/arches_search/AdvancedSearch/api.ts";
 import {
     createSearchMVTContext,
     fetchNodeFilterConfig,
+    fetchSearchCounts,
     fetchSearchResults,
 } from "@/arches_search/SimpleSearch/api.ts";
 import {
@@ -42,6 +45,7 @@ import type {
     NodeFilterConfigNode,
     ResourceFieldFilter,
     ResourceType,
+    SearchCriteria,
     SearchDefinition,
     SearchRequestTerm,
     SerializedTerm,
@@ -123,6 +127,7 @@ const DEFAULT_SORT: SortSpec[] = [];
 
 function createSearchFilters(): SearchFilters {
     const { $gettext } = useGettext();
+    const toast = useToast();
     const terms = ref<SerializedTerm[]>([]);
     const queries = ref<Map<string, GroupPayload>>(new Map());
     const advancedQuery = ref<GroupPayload | null>(null);
@@ -155,6 +160,7 @@ function createSearchFilters(): SearchFilters {
     const mvtContextId = ref<string | null>(null);
     const sort = ref<SortSpec[]>(DEFAULT_SORT);
     let searchTimeout: ReturnType<typeof setTimeout> | null = null;
+    let latestSearchRequestId = 0;
     let mvtContextParamsKey: string | null = null;
 
     const resultsTileUrl = computed<string | null>(() => {
@@ -546,6 +552,28 @@ function createSearchFilters(): SearchFilters {
         setGraphs(nextGraphs);
     }
 
+    async function loadCounts(
+        countParams: SearchCriteria,
+        requestId: number,
+    ): Promise<void> {
+        try {
+            const counts = await fetchSearchCounts(countParams);
+            if (requestId !== latestSearchRequestId) {
+                return;
+            }
+            searchResults.value = {
+                ...searchResults.value,
+                pagination: {
+                    ...searchResults.value.pagination,
+                    total_results: counts.total_results,
+                },
+                resource_type_counts: counts.resource_type_counts,
+            };
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
     function setIncludeRelated(include: boolean): void {
         includeRelated.value = include;
         currentPage.value = FIRST_SEARCH_PAGE;
@@ -564,6 +592,7 @@ function createSearchFilters(): SearchFilters {
         }
 
         searchTimeout = setTimeout(async () => {
+            const requestId = ++latestSearchRequestId;
             currentPage.value = page;
             isSearching.value = true;
 
@@ -604,13 +633,26 @@ function createSearchFilters(): SearchFilters {
                     );
                 }
                 const [results, context] = await Promise.all([
-                    fetchSearchResults(searchParams),
+                    fetchSearchResults({
+                        ...searchParams,
+                        includeCounts: false,
+                    }),
                     mapContextRequest,
                 ]);
+                if (requestId !== latestSearchRequestId) {
+                    return;
+                }
 
                 if (page > FIRST_SEARCH_PAGE) {
                     searchResults.value = {
                         ...results,
+                        pagination: {
+                            ...results.pagination,
+                            total_results:
+                                searchResults.value.pagination.total_results,
+                        },
+                        resource_type_counts:
+                            searchResults.value.resource_type_counts,
                         resources: [
                             ...searchResults.value.resources,
                             ...results.resources,
@@ -618,6 +660,7 @@ function createSearchFilters(): SearchFilters {
                     };
                 } else {
                     searchResults.value = results;
+                    void loadCounts(mvtParams, requestId);
                 }
 
                 resultsGraphs.value = requestGraphs;
@@ -627,8 +670,24 @@ function createSearchFilters(): SearchFilters {
                 }
             } catch (error) {
                 console.error(error);
+                if (requestId !== latestSearchRequestId) {
+                    return;
+                }
+                if (page === FIRST_SEARCH_PAGE) {
+                    searchResults.value = createEmptySearchResults();
+                    mvtContextId.value = null;
+                    mvtContextParamsKey = null;
+                }
+                toast.add({
+                    severity: "error",
+                    life: 5000,
+                    summary: $gettext("The search could not be completed."),
+                    detail: (error as Error).message,
+                });
             } finally {
-                isSearching.value = false;
+                if (requestId === latestSearchRequestId) {
+                    isSearching.value = false;
+                }
             }
         }, SEARCH_DEBOUNCE_MS);
     }

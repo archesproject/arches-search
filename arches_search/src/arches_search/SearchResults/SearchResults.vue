@@ -3,6 +3,7 @@ import { computed, ref, watch, watchEffect } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
+import ProgressBar from "openvue/progressbar";
 import Skeleton from "openvue/skeleton";
 
 import SearchResultCard from "@/arches_search/SearchResults/SearchResultCard.vue";
@@ -253,6 +254,11 @@ function handleScroll(event: Event): void {
 
 <template>
     <div class="search-results">
+        <ProgressBar
+            v-if="isSearching && results.resources.length > 0"
+            mode="indeterminate"
+            class="search-results-progress"
+        />
         <div
             v-if="pinnedResourceId"
             class="search-results-pinned"
@@ -329,7 +335,10 @@ function handleScroll(event: Event): void {
         </div>
 
         <div
-            v-if="results.resources.length > 0"
+            v-if="
+                results.resources.length > 0 &&
+                results.pagination.total_results !== null
+            "
             class="search-results-footer"
         >
             — {{ endOfResultsText }} —
@@ -349,6 +358,12 @@ function handleScroll(event: Event): void {
 
 .search-results-skeleton {
     block-size: 100%;
+}
+
+.search-results-progress {
+    flex-shrink: 0;
+    block-size: 0.4rem;
+    border-radius: 0;
 }
 
 .search-results-pinned {

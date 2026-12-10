@@ -31,7 +31,7 @@ const {
     // Bulk Data Manager exporters operate on a single resource model.
     hasSingleGraph?: boolean;
     exportState?: ExportState;
-    resultCount: number;
+    resultCount: number | null;
 }>();
 
 const emit = defineEmits<{
@@ -68,6 +68,7 @@ const canExport = computed<boolean>(
         hasSingleGraph &&
         selectedFormat.value !== undefined &&
         !isExporting.value &&
+        resultCount !== null &&
         resultCount > 0 &&
         filename.value.trim() !== "",
 );

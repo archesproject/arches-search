@@ -121,6 +121,11 @@ compute that set once and hash it when it fits in `work_mem`. Below that, it
 falls back to checking every record separately, which is slow on large
 datasets.
 
+Searches, term suggestions, result counts and map tiles stop any query that
+runs longer than `SEARCH_QUERY_TIMEOUT` seconds (default 30) and answer with a
+503 whose `error` asks the user to narrow the search. Set it to `None` to turn
+the limit off. Exports are not limited.
+
 ## Developer Setup (for contributing to the Arches Search project)
 
 1. Download the arches-search repo:
@@ -1271,6 +1276,11 @@ larger page, up to core's `API_MAX_PAGE_SIZE` setting (500 unless your project
 sets it); anything above that is a 400 rather than a query large enough to hurt
 the server.
 
+Counting every match can take longer than finding the first page. With
+`"include_counts": false` the page comes back without them: `total_results`,
+`num_pages` and `resource_type_counts` are `null`, and `has_next` is still
+right. [`POST /api/search-counts`](#counts) returns the exact counts.
+
 ### Permissions
 
 A resource field clause narrows the candidate set and nothing more.
@@ -1349,6 +1359,13 @@ within `pre_filter`.
 
 These share the filtering vocabulary of `POST /api/search`, so anything you can
 express there works here too.
+
+### Counts
+
+`POST /api/search-counts` takes the same filtering payload and returns
+`total_results` and `resource_type_counts`, exactly as a search with counts
+would. Simple Search asks for the page first and the counts after, so results
+show while the counts are still being worked out.
 
 ### Export
 

@@ -64,12 +64,16 @@ class SearchRequest:
     aggregations: Optional[List[Dict[str, Any]]] = None
     page: int = DEFAULT_PAGE
     page_size: int = DEFAULT_PAGE_SIZE
+    include_counts: bool = True
 
     @classmethod
     def from_body(cls, body: Dict[str, Any]) -> "SearchRequest":
         pagination = body.get("pagination", {})
         if not isinstance(pagination, dict):
             raise ValidationError(_("pagination must be an object."))
+        include_counts = body.get("include_counts", True)
+        if not isinstance(include_counts, bool):
+            raise ValidationError(_("include_counts must be true or false."))
 
         return cls(
             payload=SearchPayload.from_body(body),
@@ -78,6 +82,7 @@ class SearchRequest:
             aggregations=body.get("aggregations"),
             page=pagination.get("page", DEFAULT_PAGE),
             page_size=pagination.get("page_size", DEFAULT_PAGE_SIZE),
+            include_counts=include_counts,
         )
 
 

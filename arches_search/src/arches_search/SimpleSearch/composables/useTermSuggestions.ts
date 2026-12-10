@@ -32,18 +32,15 @@ export function useTermSuggestions() {
     const inputText = ref("");
     const suggestions = ref<Array<TermSuggestion>>([]);
     const suggestionsQuery = ref<string | null>(null);
-    const hasSuggestionLoadError = ref(false);
+    const suggestionLoadError = ref<string | null>(null);
     const isOverlayShown = ref(false);
     const typeaheadPanel = ref<TypeaheadPanel>(TYPEAHEAD_PANEL_RECORDS);
 
     let latestSuggestionRequestId = 0;
 
-    const emptySearchMessage = computed(() => {
-        if (hasSuggestionLoadError.value) {
-            return $gettext("Search suggestions are unavailable.");
-        }
-        return undefined;
-    });
+    const emptySearchMessage = computed(
+        () => suggestionLoadError.value ?? undefined,
+    );
 
     const recordSuggestions = computed<Array<TermSuggestion>>(() =>
         suggestions.value.filter(
@@ -110,12 +107,12 @@ export function useTermSuggestions() {
         if (!trimmedQuery) {
             suggestions.value = [];
             suggestionsQuery.value = null;
-            hasSuggestionLoadError.value = false;
+            suggestionLoadError.value = null;
             return;
         }
 
         try {
-            hasSuggestionLoadError.value = false;
+            suggestionLoadError.value = null;
             const results = await fetchSearchTermSuggestions(trimmedQuery);
             if (requestId !== latestSuggestionRequestId) {
                 return;
@@ -129,7 +126,9 @@ export function useTermSuggestions() {
             console.error(error);
             suggestions.value = [];
             suggestionsQuery.value = null;
-            hasSuggestionLoadError.value = true;
+            suggestionLoadError.value =
+                (error as Error).message ||
+                $gettext("Search suggestions are unavailable.");
         }
     }
 
