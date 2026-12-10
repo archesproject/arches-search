@@ -7,6 +7,7 @@ mechanism -- see test_geo_and_date_search_model_clauses.py."""
 
 import json
 import uuid
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
@@ -295,6 +296,49 @@ class SearchCompilerTests(TestCase):
         self.assertTrue(queries.captured_queries)
         for query in queries.captured_queries:
             self.assertNotIn("COUNT(", query["sql"].upper())
+
+    def test_a_payload_over_the_inline_limit_still_combines_with_unfiltered_graphs(
+        self,
+    ):
+        advanced_search_queries = self._search_models_payloads(
+            ["DateSearch", "DateRangeSearch"],
+            "BETWEEN",
+            [
+                {"type": "LITERAL", "value": "1890-01-01"},
+                {"type": "LITERAL", "value": "1910-01-01"},
+            ],
+        )[:1]
+        inlined_ids = self._result_ids(
+            self._search(advanced_search_queries=advanced_search_queries)
+        )
+        with patch("arches_search.utils.sql_expressions.MAX_INLINED_IDS", 0):
+            unioned_ids = self._result_ids(
+                self._search(advanced_search_queries=advanced_search_queries)
+            )
+
+        expected_ids = {
+            self.amber_mineral.resourceinstanceid,
+            self.amber_site.resourceinstanceid,
+        }
+        self.assertEqual(inlined_ids, expected_ids)
+        self.assertEqual(unioned_ids, expected_ids)
+
+    def test_a_payload_matching_nothing_returns_nothing(self):
+        advanced_search_queries = self._search_models_payloads(
+            ["DateSearch", "DateRangeSearch"],
+            "BETWEEN",
+            [
+                {"type": "LITERAL", "value": "1700-01-01"},
+                {"type": "LITERAL", "value": "1710-01-01"},
+            ],
+        )[:1]
+
+        result = self._search(
+            graph_slugs=[self.graph_a.slug],
+            advanced_search_queries=advanced_search_queries,
+        )
+
+        self.assertEqual(self._result_ids(result), set())
 
     def test_text_match_direct_only_max_hops_zero(self):
         result = self._search(term_search={"terms": ["amber"], "max_hops": 0})

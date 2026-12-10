@@ -5,7 +5,7 @@ from arches.app.utils import permission_backend
 from arches_search.indexing.indexing_factory import IndexingFactory
 from arches_search.models.models import TermSearch, UUIDSearch
 from arches_search.utils.readable_nodes import ReadableNodes
-from arches_search.utils.term_search.matching import build_term_match_filter
+from arches_search.utils.term_search.matching import build_suggestion_match_filter
 
 # Matches are bucketed (vocabulary values vs everything else) so a flood of
 # incidental term matches can't crowd the one matching vocabulary row out of
@@ -116,7 +116,7 @@ def build_term_suggestions(query, request):
     if len(query) < MIN_QUERY_LENGTH:
         return []
 
-    term_filter = build_term_match_filter(query)
+    term_filter = build_suggestion_match_filter(query)
     readable_nodes = ReadableNodes(request.user)
     vocabulary_datatypes = IndexingFactory().vocabulary_datatypes()
     vocabulary_rows = _find_distinct_matches(

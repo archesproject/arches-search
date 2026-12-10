@@ -1,16 +1,17 @@
 """
 Compiles a SearchPayload into the resources it matches.
 
-One graph at a time: each is narrowed to the caller's pre_filter and the term
-search, when given, then by the advanced search payload addressing it, and the
-results are unioned. A graph no payload addresses skips that last step.
+All the graphs in one query: a graph no advanced search payload addresses is
+matched by graph alone, and one a payload addresses by what the payload matches.
+The term search, when given, narrows the whole, and so does the caller's
+pre_filter.
 """
 
 from functools import cached_property
 from typing import Any, Dict, Iterable, List, NamedTuple, Optional
 
 from django.core.exceptions import ValidationError
-from django.db.models import Count, QuerySet
+from django.db.models import Count, Q, QuerySet
 from django.utils.translation import gettext as _
 
 from arches.app.models.models import GraphModel, ResourceInstance
@@ -25,7 +26,11 @@ from arches_search.utils.advanced_search.registries.search_model_registry import
 )
 from arches_search.utils.readable_nodes import ReadableNodes
 from arches_search.utils.search.types import SearchPayload, SearchResult
-from arches_search.utils.term_search.matching import get_related_resources_by_terms
+from arches_search.utils.sql_expressions import ValueInArray, ids_to_inline
+from arches_search.utils.term_search.matching import (
+    filter_resources_by_terms,
+    get_related_resources_by_terms,
+)
 from arches_search.utils.term_search.relationship_expansion import (
     get_max_allowed_hops,
 )
@@ -215,47 +220,80 @@ class SearchCompiler:
         return ResourceInstance.objects.all()
 
     def _permitted_matches(self, graphs: List[SearchableGraph]) -> QuerySet:
-        """Each graph's matches, unioned, then narrowed to what the user may see."""
-        per_graph_ids = [
-            self._compile_graph(graph).values_list("resourceinstanceid", flat=True)
-            for graph in graphs
+        """
+        Every graph's matches as one query, narrowed by the term search and to
+        what the user may see.
+
+        A payload's matches are written into the query as ids when there are
+        few of them. More than that are unioned with the rest instead.
+        """
+        unfiltered_graph_ids = [
+            graph.id for graph in graphs if graph.slug not in self.payloads_by_slug
         ]
-        return permission_backend.filter_resource_queryset(
-            self.user,
-            self._base_resources().filter(
-                resourceinstanceid__in=_union_all(per_graph_ids)
-            ),
+        inline_matches = (
+            Q(graph_id__in=unfiltered_graph_ids) if unfiltered_graph_ids else Q()
         )
+
+        match_sets = []
+        for graph in graphs:
+            if graph.slug not in self.payloads_by_slug:
+                continue
+            graph_matches = self._compile_graph(graph).order_by()
+            matched_ids = ids_to_inline(
+                graph_matches.values_list("resourceinstanceid", flat=True)
+            )
+            if matched_ids is None:
+                match_sets.append(graph_matches.values("resourceinstanceid"))
+            elif matched_ids:
+                inline_matches |= Q(
+                    ValueInArray("resourceinstanceid", matched_ids, "uuid")
+                )
+
+        matches = self._base_resources()
+        if match_sets:
+            if inline_matches:
+                match_sets.insert(
+                    0,
+                    ResourceInstance.objects.filter(inline_matches).values(
+                        "resourceinstanceid"
+                    ),
+                )
+            matches = matches.filter(
+                resourceinstanceid__in=(
+                    match_sets[0].union(*match_sets[1:])
+                    if len(match_sets) > 1
+                    else match_sets[0]
+                )
+            )
+        elif inline_matches:
+            matches = matches.filter(inline_matches)
+        else:
+            matches = matches.none()
+
+        matches = self._filter_by_term_search(matches, graphs)
+
+        return permission_backend.filter_resource_queryset(self.user, matches)
 
     def _compile_graph(self, graph: SearchableGraph) -> QuerySet:
         """
-        One graph's contribution to the result set.
-
-        A graph addressed by an advanced search payload is filtered by it; a
-        graph nothing addresses is returned whole, narrowed only by pre_filter
-        and the term search.
+        What the advanced search payload addressing graph matches, within
+        pre_filter when there is one.
         """
-        graph_resources = self._graph_resources(graph.id)
-        advanced_search_payload = self.payloads_by_slug.get(graph.slug)
-
-        if advanced_search_payload is None:
-            return graph_resources
-
         return AdvancedSearchQueryCompiler(
-            advanced_search_payload,
+            self.payloads_by_slug[graph.slug],
             facet_registry=self.facet_registry,
             search_model_registry=self.search_model_registry,
             user=self.user,
             readable_nodes=self.readable_nodes,
-        ).compile(pre_filter=graph_resources)
+        ).compile(pre_filter=self._graph_resources(graph.id))
 
     def _graph_resources(self, graph_id: str) -> QuerySet:
         """
-        This graph's resources, narrowed by pre_filter and the term search when
-        either is given -- the set its advanced search payload compiles over.
+        This graph's resources, narrowed by pre_filter when there is one -- the
+        set its advanced search payload compiles over.
 
-        pre_filter is applied here, per graph, rather than once after the union,
-        so a narrow pre_filter keeps each graph's compile narrow too.
+        pre_filter is applied here, per graph, as well as to the whole, so a
+        narrow pre_filter keeps each graph's compile narrow too.
         """
         resources = ResourceInstance.objects.filter(graph_id=graph_id)
 
@@ -264,26 +302,32 @@ class SearchCompiler:
                 resourceinstanceid__in=self.pre_filter.values("resourceinstanceid")
             )
 
-        term_search_matches = self._term_search_matches(graph_id)
-        if term_search_matches is not None:
-            resources = resources.filter(
-                resourceinstanceid__in=term_search_matches.values("resourceinstanceid")
-            )
-
         return resources
 
-    def _term_search_matches(self, graph_id: str) -> Optional[QuerySet]:
+    def _filter_by_term_search(
+        self, matches: QuerySet, graphs: List[SearchableGraph]
+    ) -> QuerySet:
         """
-        What the term search matches in this graph, or None when there is not
-        one.
+        matches narrowed to what the term search matches, when there is one.
         """
         term_search = self.search_payload.term_search
         if not term_search or not term_search.get("terms"):
-            return None
+            return matches
 
-        return get_related_resources_by_terms(
-            term_search["terms"],
-            graph_id,
-            self.readable_nodes,
-            max_hops=min(term_search.get("max_hops") or 0, get_max_allowed_hops()),
+        max_hops = min(term_search.get("max_hops") or 0, get_max_allowed_hops())
+        if max_hops == 0:
+            return filter_resources_by_terms(
+                matches, term_search["terms"], self.readable_nodes
+            )
+
+        return matches.filter(
+            resourceinstanceid__in=_union_all(
+                get_related_resources_by_terms(
+                    term_search["terms"],
+                    graph.id,
+                    self.readable_nodes,
+                    max_hops=max_hops,
+                ).values_list("resourceinstanceid", flat=True)
+                for graph in graphs
+            )
         )
