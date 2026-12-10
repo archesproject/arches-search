@@ -34,6 +34,7 @@ import type {
     GraphModel,
     GroupPayload,
     QueryBuilderGroup,
+    ResourceTypeCount,
     SearchResults,
 } from "@/arches_search/AdvancedSearch/types.ts";
 import type {
@@ -78,6 +79,9 @@ interface SearchFilters {
     queries: ComputedRef<ReadonlyMap<string, GroupPayload>>;
     resultsTileUrl: ComputedRef<string | null>;
     resultsGraphs: Ref<ResourceType[]>;
+    // How many matches each resource model holds under every filter except the
+    // resource model selection, so unselected models keep their counts.
+    resourceTypeCounts: Ref<ResourceTypeCount[]>;
     savedSearchName: Ref<string | null>;
     searchResults: Ref<SearchResults>;
     singleActiveGraph: ComputedRef<ResourceType | null>;
@@ -150,6 +154,8 @@ function createSearchFilters(): SearchFilters {
     const savedSearchName = ref<string | null>(null);
     const resultsGraphs = ref<ResourceType[]>([]);
     const searchResults = ref<SearchResults>(createEmptySearchResults());
+    const resourceTypeCounts = ref<ResourceTypeCount[]>([]);
+    let resourceTypeCountsParamsKey: string | null = null;
     const isSearching = ref(false);
     const currentPage = ref(FIRST_SEARCH_PAGE);
     const mvtContextId = ref<string | null>(null);
@@ -603,10 +609,33 @@ function createSearchFilters(): SearchFilters {
                         },
                     );
                 }
-                const [results, context] = await Promise.all([
-                    fetchSearchResults(searchParams),
-                    mapContextRequest,
-                ]);
+                const allGraphSlugs = availableGraphs.value.map(
+                    (graph) => graph.slug,
+                );
+                const countParams = {
+                    ...mvtParams,
+                    queries: getRequestQueries(allGraphSlugs),
+                    graphSlugs: allGraphSlugs,
+                };
+                const countParamsKey = JSON.stringify(countParams);
+                const isSearchingAllGraphs = activeGraphs.value.length === 0;
+                let resourceTypeCountsRequest: Promise<
+                    ResourceTypeCount[] | null
+                > = Promise.resolve(null);
+                if (
+                    page === FIRST_SEARCH_PAGE &&
+                    !isSearchingAllGraphs &&
+                    countParamsKey !== resourceTypeCountsParamsKey
+                ) {
+                    resourceTypeCountsRequest =
+                        fetchAllResourceTypeCounts(countParams);
+                }
+                const [results, context, allResourceTypeCounts] =
+                    await Promise.all([
+                        fetchSearchResults(searchParams),
+                        mapContextRequest,
+                        resourceTypeCountsRequest,
+                    ]);
 
                 if (page > FIRST_SEARCH_PAGE) {
                     searchResults.value = {
@@ -621,6 +650,14 @@ function createSearchFilters(): SearchFilters {
                 }
 
                 resultsGraphs.value = requestGraphs;
+                if (page === FIRST_SEARCH_PAGE && isSearchingAllGraphs) {
+                    resourceTypeCounts.value =
+                        results.resource_type_counts ?? [];
+                    resourceTypeCountsParamsKey = countParamsKey;
+                } else if (allResourceTypeCounts !== null) {
+                    resourceTypeCounts.value = allResourceTypeCounts;
+                    resourceTypeCountsParamsKey = countParamsKey;
+                }
                 if (context !== null) {
                     mvtContextId.value = context.context_id;
                     mvtContextParamsKey = mvtParamsKey;
@@ -631,6 +668,26 @@ function createSearchFilters(): SearchFilters {
                 isSearching.value = false;
             }
         }, SEARCH_DEBOUNCE_MS);
+    }
+
+    // A search over every resource model with the same filters, for its counts
+    // alone. On failure the previous counts stay, and the next search retries.
+    async function fetchAllResourceTypeCounts(
+        countParams: Omit<
+            NonNullable<Parameters<typeof fetchSearchResults>[0]>,
+            "page"
+        >,
+    ): Promise<ResourceTypeCount[] | null> {
+        try {
+            const results = await fetchSearchResults({
+                ...countParams,
+                page: FIRST_SEARCH_PAGE,
+            });
+            return results.resource_type_counts ?? [];
+        } catch (error) {
+            console.error(error);
+            return null;
+        }
     }
 
     function setResourceFieldFilter(
@@ -741,6 +798,7 @@ function createSearchFilters(): SearchFilters {
         resourceFieldFilters,
         resultsTileUrl,
         resultsGraphs,
+        resourceTypeCounts,
         savedSearchName,
         search,
         setAdvancedQuery,
