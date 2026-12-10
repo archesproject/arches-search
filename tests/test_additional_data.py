@@ -198,6 +198,40 @@ class AdditionalDataDataTests(TestCase):
         # A resource with no tile still gets the key, with no values.
         self.assertEqual(formatted[str(self.resource_without_value.pk)]["title"], [])
 
+    def test_a_cardinality_n_node_with_no_tile_formats_as_no_values(self):
+        nodegroup = NodeGroup.objects.create(
+            nodegroupid=uuid.uuid4(), cardinality="n", parentnodegroup=None
+        )
+        Node.objects.create(
+            nodeid=nodegroup.nodegroupid,
+            name="notes",
+            alias="notes",
+            datatype="semantic",
+            graph=self.graph,
+            nodegroup=nodegroup,
+            istopnode=False,
+        )
+        Node.objects.create(
+            nodeid=uuid.uuid4(),
+            name="Note",
+            alias="note",
+            datatype="non-localized-string",
+            graph=self.graph,
+            nodegroup=nodegroup,
+            istopnode=False,
+        )
+        nodes_by_key = node_values.resolve(
+            [(self.graph.slug, "note")], ReadableNodes(self.admin)
+        )
+        queryset, annotation_names = node_values.annotate(
+            ResourceInstance.objects.filter(pk=self.resource_without_value.pk),
+            nodes_by_key,
+        )
+        formatted = node_values.format_values(
+            list(queryset), nodes_by_key, annotation_names
+        )
+        self.assertEqual(formatted[str(self.resource_without_value.pk)]["note"], [])
+
     def test_formats_cardinality_one_reference_value(self):
         key = (self.graph.slug, self.reference_node.alias)
         nodes_by_key = node_values.resolve([key], ReadableNodes(self.admin))
@@ -281,8 +315,8 @@ class AdditionalDataDataTests(TestCase):
 
 class NodeSortValueTests(TestCase):
     """
-    What a NODE sort orders by: one value per resource, taken from the first
-    tile a resource shows, and shaped by the node datatype's sort expression.
+    What a NODE sort orders by: one value per resource, its lowest across all
+    of its tiles, shaped by the node datatype's sort expression.
     """
 
     @classmethod
@@ -317,8 +351,7 @@ class NodeSortValueTests(TestCase):
             istopnode=False,
         )
 
-        # Its second tile holds the smallest title of either resource, so
-        # ordering by smallest value rather than first tile would lead.
+        # Its second tile holds the smallest title, so it leads.
         cls.resource_zebra_then_alpha = cls._make_resource(["zebra", "alpha"])
         cls.resource_xylophone = cls._make_resource(["xylophone"])
 
@@ -357,15 +390,15 @@ class NodeSortValueTests(TestCase):
             .values_list("resourceinstanceid", flat=True)
         )
 
-    def test_a_node_with_several_tiles_sorts_by_the_first_one(self):
+    def test_a_node_with_several_tiles_sorts_by_its_lowest_value(self):
         self.assertEqual(
             self._ordered_ids(),
-            [self.resource_xylophone.pk, self.resource_zebra_then_alpha.pk],
+            [self.resource_zebra_then_alpha.pk, self.resource_xylophone.pk],
         )
 
     def test_ordering_ignores_case(self):
         # Folded before comparison, so a capital does not lead.
-        shouting = self._make_resource(["ARRIVAL"])
+        shouting = self._make_resource(["AARDVARK"])
 
         self.assertEqual(
             self._ordered_ids()[0],

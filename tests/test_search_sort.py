@@ -419,7 +419,7 @@ class SortResolverNodeTextTests(TestCase):
 class SortResolverMultiRowNodeTests(TestCase):
     """
     A node in a cardinality-n nodegroup indexes a row per tile, so a resource
-    sorts by its first tile's value (by sortorder), not its lowest.
+    sorts by its lowest value across those tiles, or its highest descending.
     """
 
     @classmethod
@@ -441,11 +441,11 @@ class SortResolverMultiRowNodeTests(TestCase):
         )
 
         cls.id_no_tile = uuid.UUID("00000000-0000-0000-0000-000000000203")
-        cls.id_first_high = uuid.UUID("00000000-0000-0000-0000-000000000202")
-        cls.id_first_low = uuid.UUID("00000000-0000-0000-0000-000000000201")
+        cls.id_lowest_later = uuid.UUID("00000000-0000-0000-0000-000000000202")
+        cls.id_lowest_first = uuid.UUID("00000000-0000-0000-0000-000000000201")
 
-        # first_high holds the lowest value overall, but only as its second tile.
-        rows = {cls.id_first_low: [5, 50], cls.id_first_high: [20, 1]}
+        # lowest_later holds the lowest value overall, but in its second tile.
+        rows = {cls.id_lowest_first: [5, 50], cls.id_lowest_later: [60, 1]}
         for resourceinstanceid, values in rows.items():
             resource = ResourceInstance.objects.create(
                 resourceinstanceid=resourceinstanceid, graph=cls.graph
@@ -473,12 +473,74 @@ class SortResolverMultiRowNodeTests(TestCase):
         )
         return [row.resourceinstanceid for row in ordered]
 
-    def test_orders_by_first_tile_once_per_resource_and_missing_last(self):
+    def test_orders_by_lowest_or_highest_value_once_per_resource_and_missing_last(self):
         self.assertEqual(
             self._ordered_ids(DIRECTION_ASC),
-            [self.id_first_low, self.id_first_high, self.id_no_tile],
+            [self.id_lowest_later, self.id_lowest_first, self.id_no_tile],
         )
         self.assertEqual(
             self._ordered_ids(DIRECTION_DESC),
-            [self.id_first_high, self.id_first_low, self.id_no_tile],
+            [self.id_lowest_later, self.id_lowest_first, self.id_no_tile],
+        )
+
+
+class SortResolverSeveralRowsPerTileTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.graph = GraphModel.objects.create(
+            graphid=uuid.uuid4(), slug="test-node-sort-edtf", isresource=True
+        )
+        cls.nodegroup = NodeGroup.objects.create(
+            nodegroupid=uuid.uuid4(), cardinality="1"
+        )
+        cls.node = Node.objects.create(
+            nodeid=uuid.uuid4(),
+            name="made",
+            alias="made",
+            datatype="edtf",
+            graph=cls.graph,
+            nodegroup=cls.nodegroup,
+            istopnode=True,
+        )
+
+        cls.id_decade = uuid.UUID("00000000-0000-0000-0000-000000000301")
+        cls.id_year = uuid.UUID("00000000-0000-0000-0000-000000000302")
+        cls.id_no_tile = uuid.UUID("00000000-0000-0000-0000-000000000303")
+
+        for resourceinstanceid, value in (
+            (cls.id_decade, "1990/1999"),
+            (cls.id_year, "1995"),
+        ):
+            resource = ResourceInstance.objects.create(
+                resourceinstanceid=resourceinstanceid, graph=cls.graph
+            )
+            TileModel.objects.create(
+                tileid=uuid.uuid4(),
+                nodegroup=cls.nodegroup,
+                resourceinstance=resource,
+                data={str(cls.node.nodeid): value},
+                provisionaledits=None,
+            )
+        ResourceInstance.objects.create(
+            resourceinstanceid=cls.id_no_tile, graph=cls.graph
+        )
+
+        call_command("arches_search", "reindex_database")
+
+    def _ordered_ids(self, direction):
+        queryset = ResourceInstance.objects.filter(graph=self.graph)
+        sort_nodes = {(self.graph.slug, self.node.alias): self.node}
+        ordered = SortResolver([_node_spec(self.graph, "made", direction)]).apply(
+            queryset, sort_nodes=sort_nodes
+        )
+        return [row.resourceinstanceid for row in ordered]
+
+    def test_lists_each_resource_once_by_its_start_or_descending_its_end(self):
+        self.assertEqual(
+            self._ordered_ids(DIRECTION_ASC),
+            [self.id_decade, self.id_year, self.id_no_tile],
+        )
+        self.assertEqual(
+            self._ordered_ids(DIRECTION_DESC),
+            [self.id_decade, self.id_year, self.id_no_tile],
         )

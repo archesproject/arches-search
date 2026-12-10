@@ -4,10 +4,10 @@ from django.core.exceptions import ValidationError
 from django.db.models import (
     F,
     FilteredRelation,
-    OuterRef,
+    Max,
+    Min,
     Q,
     QuerySet,
-    Subquery,
     TextField,
 )
 from django.db.models.fields.json import KeyTextTransform
@@ -58,20 +58,6 @@ def _ordering(field: F, spec: Dict[str, Any], nulls_last: Optional[bool] = None)
     if spec.get("direction", DIRECTION_ASC) == DIRECTION_ASC:
         return field.asc(nulls_last=nulls_last)
     return field.desc(nulls_last=nulls_last)
-
-
-def _node_indexes_several_rows(node: Node) -> bool:
-    """Whether one resource can hold several indexed rows for this node."""
-    if (node.config or {}).get("multiValue"):
-        return True
-
-    nodegroup = node.nodegroup
-    while nodegroup is not None:
-        if nodegroup.cardinality == "n":
-            return True
-        nodegroup = nodegroup.parentnodegroup
-
-    return False
 
 
 def _sort_key(search_model: Any, value_path: str) -> Any:
@@ -204,7 +190,9 @@ class SortResolver:
         sort_nodes: Dict[Any, Node],
     ) -> Tuple[QuerySet, Ordering]:
         """
-        Order by the node's indexed value; joined rather than recomputed per resource.
+        Order by the node's lowest indexed value for each resource across all of
+        its tiles, or its highest when descending. Every indexed row is read in
+        one grouped pass rather than looked up per resource.
         """
         node = sort_nodes.get((spec["graph_slug"], spec["node_alias"]))
         if node is None:
@@ -216,40 +204,31 @@ class SortResolver:
         if search_model is None:
             return queryset, None
 
-        row_filters = _indexed_row_filters(search_model, node)
-        annotation = f"_sort_node_{index}"
-
-        if _node_indexes_several_rows(node):
-            first_tile_value = (
-                search_model.objects.filter(
-                    resourceinstanceid=OuterRef("resourceinstanceid"), **row_filters
-                )
-                .annotate(sort_key=_sort_key(search_model, "value"))
-                # tileid breaks the tie: sortorder is not unique in practice,
-                # and without it the row picked varies between queries.
-                .order_by("tileid__parenttile", "tileid__sortorder", "tileid")
-                .values("sort_key")[:1]
-            )
-            queryset = queryset.annotate(**{annotation: Subquery(first_tile_value)})
-            return queryset, _ordering(F(annotation), spec, nulls_last=True)
-
         relation = search_model._meta.model_name
+        node_rows = f"_sort_node_rows_{index}"
         queryset = queryset.annotate(
             **{
-                annotation: FilteredRelation(
+                node_rows: FilteredRelation(
                     relation,
                     condition=Q(
                         **{
                             f"{relation}__{field}": value
-                            for field, value in row_filters.items()
+                            for field, value in _indexed_row_filters(
+                                search_model, node
+                            ).items()
                         }
                     ),
                 )
             }
         )
-        return queryset, _ordering(
-            _sort_key(search_model, f"{annotation}__value"), spec, nulls_last=True
+
+        sort_key = _sort_key(search_model, f"{node_rows}__value")
+        annotation = f"_sort_node_{index}"
+        aggregate = (
+            Min if spec.get("direction", DIRECTION_ASC) == DIRECTION_ASC else Max
         )
+        queryset = queryset.annotate(**{annotation: aggregate(sort_key)})
+        return queryset, _ordering(F(annotation), spec, nulls_last=True)
 
     def _validate(self, sort_specs: Any) -> None:
         if not isinstance(sort_specs, list):
