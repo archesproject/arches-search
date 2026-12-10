@@ -70,11 +70,15 @@ function onSearchBarSubmit(payload: {
     text: string;
     termKind?: TermKind;
     icon?: string;
+    itemId?: string;
+    datatype?: string;
 }): void {
     usePendingSearchStore().set({
         term: payload.text,
         ...(payload.termKind ? { termKind: payload.termKind } : {}),
         ...(payload.icon ? { termIcon: payload.icon } : {}),
+        ...(payload.itemId ? { termItemId: payload.itemId } : {}),
+        ...(payload.datatype ? { termDatatype: payload.datatype } : {}),
     });
     router.push({ name: routeNames.simpleSearch });
 }
@@ -180,6 +184,7 @@ function onSearchBarSubmit(payload: {
     border-radius: 0.8rem;
     background: var(--arches-search-card-bg);
     box-shadow: var(--arches-search-floating-header-shadow);
+    top: 0.5rem;
 }
 
 .search-landing-tab-panel {

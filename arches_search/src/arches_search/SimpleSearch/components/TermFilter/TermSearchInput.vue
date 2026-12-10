@@ -13,7 +13,10 @@ import { useTermSuggestions } from "@/arches_search/SimpleSearch/composables/use
 import { getTermKind } from "@/arches_search/SimpleSearch/components/TermFilter/suggestion-utils.ts";
 import { toPlainText } from "@/arches_search/SimpleSearch/utils/plain-text.ts";
 
-import { TERM_KIND_RECORD } from "@/arches_search/SimpleSearch/types.ts";
+import {
+    TERM_KIND_CONTROLLED_TERM,
+    TERM_KIND_RECORD,
+} from "@/arches_search/SimpleSearch/types.ts";
 import type {
     TermKind,
     TermSuggestion,
@@ -23,13 +26,18 @@ interface TermSuggestionSelectEvent {
     value: TermSuggestion;
 }
 
+interface TermSearchSubmitEvent {
+    text: string;
+    termKind?: TermKind;
+    icon?: string;
+    itemId?: string;
+    datatype?: string;
+}
+
 const SUBMIT_EVENT = "submit" as const;
 
 const emit = defineEmits<{
-    (
-        event: "submit",
-        payload: { text: string; termKind?: TermKind; icon?: string },
-    ): void;
+    (event: typeof SUBMIT_EVENT, payload: TermSearchSubmitEvent): void;
 }>();
 
 const { $gettext } = useGettext();
@@ -50,12 +58,12 @@ const {
     markSuggestionHandled,
 } = useTermSuggestions();
 
-let stagedSuggestion: TermSuggestion | null = null;
-
+// Choosing a suggestion searches for it straight away, as the term filter on
+// the simple search page does.
 function onSelect(event: TermSuggestionSelectEvent): void {
-    stagedSuggestion = event.value;
     inputText.value = toPlainText(event.value.text);
     markSuggestionHandled();
+    emitSubmit(event.value);
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -67,17 +75,7 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 function submitSearch(): void {
-    const trimmedInputText = inputText.value.trim();
-    let suggestionToSubmit: TermSuggestion | null;
-    if (
-        stagedSuggestion &&
-        toPlainText(stagedSuggestion.text) === trimmedInputText
-    ) {
-        suggestionToSubmit = stagedSuggestion;
-    } else {
-        suggestionToSubmit = resolveSubmitCandidate();
-    }
-
+    const suggestionToSubmit = resolveSubmitCandidate();
     if (!suggestionToSubmit) {
         return;
     }
@@ -88,10 +86,13 @@ function submitSearch(): void {
 function emitSubmit(suggestion: TermSuggestion): void {
     const termKind = getTermKind(suggestion);
     const isRecordTerm = termKind === TERM_KIND_RECORD;
+    const isControlledTerm = termKind === TERM_KIND_CONTROLLED_TERM;
     emit(SUBMIT_EVENT, {
         text: suggestion.text,
         termKind,
         icon: isRecordTerm ? suggestion.graph_icon : undefined,
+        itemId: suggestion.item_id,
+        datatype: isControlledTerm ? suggestion.datatype : undefined,
     });
 }
 </script>
