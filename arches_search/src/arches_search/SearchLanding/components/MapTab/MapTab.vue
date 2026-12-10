@@ -84,7 +84,7 @@ function onSearch(): void {
     inline-size: 35rem;
     max-inline-size: 100%;
     min-block-size: 0;
-    margin-block: 6rem 1.6rem;
+    margin-block: 6.25rem 1.6rem;
     margin-inline-end: 5rem;
 }
 </style>
