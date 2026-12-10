@@ -19,6 +19,7 @@ import {
     buildRequestTerms,
     foldQueriesIntoAdvancedQuery,
 } from "@/arches_search/SimpleSearch/utils/search-definition.ts";
+import { toPlainText } from "@/arches_search/SimpleSearch/utils/plain-text.ts";
 import { TERM_SEARCH_MAX_HOPS } from "@/arches_search/SimpleSearch/utils/search-payload-builder.ts";
 
 import {
@@ -173,7 +174,7 @@ function createSearchFilters(): SearchFilters {
     const activeFilters = computed<ActiveFilter[]>(() => {
         return terms.value.map((term) => ({
             id: term.id,
-            text: term.text,
+            text: toPlainText(term.text),
             clear: () => clearTermFilter(term.id),
             inverted: term.inverted,
             toggleInverted: () =>
