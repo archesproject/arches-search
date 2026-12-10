@@ -10,6 +10,7 @@ import type { ControlledListItem } from "@/arches_controlled_lists/types.ts";
 import type { ReferenceSelectNodeValue } from "@/arches_controlled_lists/datatypes/reference-select/types.ts";
 import type {
     GroupPayload,
+    ResourceTypeCount,
     SearchResults,
 } from "@/arches_search/AdvancedSearch/types.ts";
 import type {
@@ -20,31 +21,35 @@ import type {
     ResourceFieldFilter,
     ResourceFieldMetadata,
     SavedSearch,
+    SearchCriteria,
     SearchDefinition,
     SearchRequestTerm,
     SortSpec,
     TermSuggestion,
 } from "@/arches_search/SimpleSearch/types.ts";
 
-export async function createSearchMVTContext(params: {
-    terms?: SearchRequestTerm[];
-    queries?: GroupPayload[];
-    graphSlugs?: string[];
-    mapFilter?: FeatureCollection | null;
-    dateRange?: DateRangeFilter | null;
-    resourceFieldFilters?: ResourceFieldFilter[] | null;
-    maxHops?: number;
-}): Promise<{ context_id: string }> {
-    const requestPayload = buildSearchApiRequestBody({
-        terms: params.terms ?? [],
-        queries: params.queries,
-        graphSlugs: params.graphSlugs ?? [],
-        mapFilter: params.mapFilter ?? null,
-        dateRange: params.dateRange ?? null,
-        resourceFieldFilters: params.resourceFieldFilters ?? null,
-        maxHops: params.maxHops,
-    });
+async function errorFromResponse(response: Response): Promise<Error> {
+    const errorBody = await response.json().catch(() => null);
+    return new Error(errorBody?.error ?? response.statusText);
+}
 
+function buildSearchCriteriaBody(
+    criteria: SearchCriteria,
+): Record<string, unknown> {
+    return buildSearchApiRequestBody({
+        terms: criteria.terms ?? [],
+        queries: criteria.queries,
+        graphSlugs: criteria.graphSlugs ?? [],
+        mapFilter: criteria.mapFilter ?? null,
+        dateRange: criteria.dateRange ?? null,
+        resourceFieldFilters: criteria.resourceFieldFilters ?? null,
+        maxHops: criteria.maxHops,
+    });
+}
+
+export async function createSearchMVTContext(
+    criteria: SearchCriteria,
+): Promise<{ context_id: string }> {
     const url = generateArchesURL("arches_search:search_mvt_context");
     const response = await fetch(url, {
         method: "POST",
@@ -52,10 +57,10 @@ export async function createSearchMVTContext(params: {
             "Content-Type": "application/json",
             "X-CSRFToken": Cookies.get("csrftoken") || "",
         },
-        body: JSON.stringify(requestPayload),
+        body: JSON.stringify(buildSearchCriteriaBody(criteria)),
     });
     if (!response.ok) {
-        throw new Error(response.statusText);
+        throw await errorFromResponse(response);
     }
     return await response.json();
 }
@@ -70,6 +75,7 @@ export async function fetchSearchResults({
     maxHops,
     page = 1,
     sort,
+    includeCounts = true,
 }: {
     terms?: SearchRequestTerm[];
     queries?: GroupPayload[];
@@ -80,6 +86,7 @@ export async function fetchSearchResults({
     maxHops?: number;
     page?: number;
     sort?: SortSpec[];
+    includeCounts?: boolean;
 } = {}): Promise<SearchResults> {
     const requestPayload = buildSearchApiRequestBody({
         terms,
@@ -92,6 +99,9 @@ export async function fetchSearchResults({
         page,
         sort,
     });
+    if (!includeCounts) {
+        requestPayload.include_counts = false;
+    }
 
     const response = await fetch(generateArchesURL("arches_search:search"), {
         method: "POST",
@@ -103,9 +113,30 @@ export async function fetchSearchResults({
     });
 
     if (!response.ok) {
-        throw new Error(response.statusText);
+        throw await errorFromResponse(response);
     }
 
+    return await response.json();
+}
+
+export async function fetchSearchCounts(criteria: SearchCriteria): Promise<{
+    total_results: number;
+    resource_type_counts: ResourceTypeCount[];
+}> {
+    const response = await fetch(
+        generateArchesURL("arches_search:search_counts"),
+        {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": Cookies.get("csrftoken") || "",
+            },
+            body: JSON.stringify(buildSearchCriteriaBody(criteria)),
+        },
+    );
+    if (!response.ok) {
+        throw await errorFromResponse(response);
+    }
     return await response.json();
 }
 
@@ -161,6 +192,9 @@ export async function fetchSearchTermSuggestions(
             { q: query, lang: "*", flat: "true" },
         ),
     );
+    if (!response.ok) {
+        throw await errorFromResponse(response);
+    }
     const results = await response.json();
     const suggestions = results.results as Array<TermSuggestion>;
 
@@ -336,8 +370,7 @@ export async function startSearchResultsExport({
     );
 
     if (!response.ok) {
-        const errorBody = await response.json().catch(() => null);
-        throw new Error(errorBody?.error ?? response.statusText);
+        throw await errorFromResponse(response);
     }
 }
 

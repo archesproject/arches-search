@@ -34,6 +34,13 @@ vi.mock("openvue/skeleton", () => ({
     default: { name: "SkeletonStub", template: "<div />" },
 }));
 
+vi.mock("openvue/progressbar", () => ({
+    default: {
+        name: "ProgressBarStub",
+        template: "<div class='progress-stub' />",
+    },
+}));
+
 function searchResultsFor(resourceIds: string[]): SearchResultsData {
     return {
         resources: resourceIds.map((resourceId) => ({
@@ -53,7 +60,10 @@ function searchResultsFor(resourceIds: string[]): SearchResultsData {
     };
 }
 
-function mountWithSelection(resourceIds: string[]): {
+function mountWithSelection(
+    resourceIds: string[],
+    isSearching = false,
+): {
     wrapper: ReturnType<typeof mount>;
     selection: ResultsMapSelection;
 } {
@@ -64,7 +74,7 @@ function mountWithSelection(resourceIds: string[]): {
             return () =>
                 h(SearchResults, {
                     results: searchResultsFor(resourceIds),
-                    isSearching: false,
+                    isSearching,
                     graphModels: [],
                 });
         },
@@ -93,5 +103,22 @@ describe("search results with a record pinned from the map", () => {
 
         await wrapper.find(".search-results-unpin").trigger("click");
         expect(cardOrder(wrapper)).toEqual(["first", "second", "third"]);
+    });
+});
+
+describe("search results while a search runs", () => {
+    it("shows progress over the results already listed", async () => {
+        const { wrapper } = mountWithSelection(["first"], true);
+        await flushPromises();
+
+        expect(wrapper.find(".progress-stub").exists()).toBe(true);
+        expect(cardOrder(wrapper)).toEqual(["first"]);
+    });
+
+    it("shows no progress once the search is done", async () => {
+        const { wrapper } = mountWithSelection(["first"]);
+        await flushPromises();
+
+        expect(wrapper.find(".progress-stub").exists()).toBe(false);
     });
 });

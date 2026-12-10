@@ -22,6 +22,7 @@ from arches_search.utils.search import (
     SearchPayload,
     validate_search_payload,
 )
+from arches_search.views.query_time_limit import query_time_limit
 
 MVT_LAYER_NAME = "search-results"
 CONTEXT_CACHE_TIMEOUT = 3600
@@ -77,6 +78,7 @@ class EmptySearchTileAPI(APIBase):
 
 
 class SearchMVTContextAPI(APIBase):
+    @query_time_limit
     def post(self, request):
         body = JSONDeserializer().deserialize(request.body)
 
@@ -99,6 +101,7 @@ class SearchMVTContextAPI(APIBase):
 
 
 class SearchMVTAPI(APIBase):
+    @query_time_limit
     def get(self, request, context_id, zoom, x, y):
         mvt_cache = _get_mvt_cache()
         body = mvt_cache.get(_context_cache_key(context_id))

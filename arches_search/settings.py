@@ -309,6 +309,8 @@ INDEX_BATCH_SIZE = 2000
 
 TERM_SEARCH_MAX_HOPS = 2
 
+SEARCH_QUERY_TIMEOUT = 30  # seconds
+
 DATE_IMPORT_EXPORT_FORMAT = (
     "%Y-%m-%d"  # Custom date format for dates imported from and exported to csv
 )

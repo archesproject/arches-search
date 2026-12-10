@@ -45,6 +45,7 @@ from arches_search.views.api.search_results_export import (
     SearchResultsExportAPI,
 )
 from arches_search.views.api.search import SearchAPI
+from arches_search.views.api.search_counts import SearchCountsAPI
 from arches_search.views.api.relationship_graph import (
     RelationshipGraphAPI,
     RelationshipGraphPathAPI,
@@ -54,6 +55,7 @@ from arches_search.views.api.relationship_graph import (
 
 urlpatterns = [
     path("api/search", SearchAPI.as_view(), name="search"),
+    path("api/search-counts", SearchCountsAPI.as_view(), name="search_counts"),
     path(
         "api/advanced-search/sql",
         AdvancedSearchSQLAPI.as_view(),
