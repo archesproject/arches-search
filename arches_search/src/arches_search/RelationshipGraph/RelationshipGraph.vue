@@ -6,6 +6,7 @@ import Button from "openvue/button";
 
 import CytoscapeCanvas from "@/arches_search/RelationshipGraph/components/CytoscapeCanvas.vue";
 import GraphControls from "@/arches_search/RelationshipGraph/components/GraphControls.vue";
+import GraphLegend from "@/arches_search/RelationshipGraph/components/GraphLegend.vue";
 import ResourcePairSummary from "@/arches_search/RelationshipGraph/components/ResourcePairSummary.vue";
 import ResourceRelationshipSummary from "@/arches_search/RelationshipGraph/components/ResourceRelationshipSummary.vue";
 import { useFullscreen } from "@/arches_search/RelationshipGraph/composables/useFullscreen.ts";
@@ -190,13 +191,19 @@ const truncatedNotice = computed<string>(() =>
                         @click="loadGraph()"
                     />
                 </div>
-                <p
-                    v-if="graphData?.truncated"
-                    class="graph-notice"
-                    role="status"
-                >
-                    {{ truncatedNotice }}
-                </p>
+                <div class="graph-bottom">
+                    <p
+                        v-if="graphData?.truncated"
+                        class="graph-notice"
+                        role="status"
+                    >
+                        {{ truncatedNotice }}
+                    </p>
+                    <GraphLegend
+                        v-if="graphData"
+                        class="graph-legend"
+                    />
+                </div>
                 <GraphControls
                     :is-fullscreen="isFullscreen"
                     :is-fullscreen-supported="isFullscreenSupported"
@@ -384,11 +391,30 @@ const truncatedNotice = computed<string>(() =>
     font-size: 1.4rem;
 }
 
-.relationship-graph .body .graph-stage .graph-notice {
+/* The notice and the legend share the bottom of the stage, the legend at the
+   end; only they, not the space between them, take clicks */
+.relationship-graph .body .graph-stage .graph-bottom {
     position: absolute;
     inset-block-end: 0.8rem;
     inset-inline: 0.8rem;
     z-index: 1;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    gap: 0.8rem;
+    pointer-events: none;
+}
+
+.relationship-graph .body .graph-stage .graph-bottom > * {
+    pointer-events: auto;
+}
+
+.relationship-graph .body .graph-stage .graph-bottom .graph-legend {
+    flex-shrink: 0;
+}
+
+.relationship-graph .body .graph-stage .graph-notice {
+    flex: 1;
     margin: 0;
     padding: 0.6rem 1rem;
     border-radius: 0.4rem;
