@@ -1,4 +1,4 @@
-import { computed, inject, provide, ref, watch } from "vue";
+import { computed, inject, nextTick, provide, ref, watch } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import { generateArchesURL } from "@/arches_vue_components/application";
@@ -61,6 +61,17 @@ interface ExportPayload {
     maxHops: number;
 }
 
+// What switching away from a single resource model removed, kept so the
+// change can be undone.
+export interface DroppedFilters {
+    previousGraphs: ResourceType[];
+    nextGraphCount: number;
+    queries: [string, GroupPayload][];
+    attributeValues: Record<string, unknown>;
+    hasTimeFilter: boolean;
+    attributeFilterCount: number;
+}
+
 interface SearchFilters {
     activeFilters: ComputedRef<ActiveFilter[]>;
     activeGraphs: Ref<ResourceType[]>;
@@ -71,6 +82,7 @@ interface SearchFilters {
     availableGraphs: Ref<ResourceType[]>;
     loadAvailableGraphs(): Promise<void>;
     currentPage: Ref<number>;
+    droppedFilters: Ref<DroppedFilters | null>;
     includeRelated: Ref<boolean>;
     isSearching: Ref<boolean>;
     mapFilter: Ref<FeatureCollection | null>;
@@ -112,6 +124,7 @@ interface SearchFilters {
         filter: ResourceFieldFilter | null,
     ): void;
     clearResourceFieldFilters(): void;
+    restoreDroppedFilters(): Promise<void>;
     setSort(next: SortSpec[]): void;
     setTermFilter(term: SerializedTerm): void;
     toggleGraph(resourceType: ResourceType): void;
@@ -151,6 +164,7 @@ function createSearchFilters(): SearchFilters {
         Record<string, NodeFilterConfigNode[]>
     >({});
     const storedAttributeFilterValues = ref<Record<string, unknown>>({});
+    const droppedFilters = ref<DroppedFilters | null>(null);
     const savedSearchName = ref<string | null>(null);
     const resultsGraphs = ref<ResourceType[]>([]);
     const searchResults = ref<SearchResults>(createEmptySearchResults());
@@ -281,14 +295,60 @@ function createSearchFilters(): SearchFilters {
         ];
 
         const nextQueries = new Map(queries.value);
+        const removedQueries: [string, GroupPayload][] = [];
         for (const filterKey of singleGraphFilterKeys) {
             const query = nextQueries.get(filterKey);
             if (query && query.graph_slug !== nextGraphSlug) {
                 nextQueries.delete(filterKey);
+                removedQueries.push([filterKey, query]);
             }
+        }
+        if (removedQueries.length > 0) {
+            const removedKeys = new Set(
+                removedQueries.map(([filterKey]) => filterKey),
+            );
+            droppedFilters.value = {
+                previousGraphs,
+                nextGraphCount: graphs.length,
+                queries: removedQueries,
+                attributeValues: Object.fromEntries(
+                    Object.entries(storedAttributeFilterValues.value).filter(
+                        ([nodeAlias]) => removedKeys.has(nodeAlias),
+                    ),
+                ),
+                hasTimeFilter: removedKeys.has(TIME_FILTER_QUERY_KEY),
+                attributeFilterCount: removedQueries.filter(
+                    ([filterKey]) => filterKey !== TIME_FILTER_QUERY_KEY,
+                ).length,
+            };
         }
         queries.value = nextQueries;
         storedAttributeFilterValues.value = {};
+    }
+
+    // Selects the single resource model again, then puts back what leaving it
+    // removed: only once the selection change has dropped its own filters,
+    // or that would remove the restored ones.
+    async function restoreDroppedFilters(): Promise<void> {
+        const dropped = droppedFilters.value;
+        if (!dropped) {
+            return;
+        }
+        droppedFilters.value = null;
+        activeGraphs.value = dropped.previousGraphs;
+        await nextTick();
+
+        const nextQueries = new Map(queries.value);
+        for (const [filterKey, query] of dropped.queries) {
+            nextQueries.set(filterKey, query);
+        }
+        queries.value = nextQueries;
+        storedAttributeFilterValues.value = {
+            ...storedAttributeFilterValues.value,
+            ...dropped.attributeValues,
+        };
+        currentPage.value = FIRST_SEARCH_PAGE;
+        search();
     }
 
     function nodeFilterConfigNodesFor(
@@ -788,6 +848,7 @@ function createSearchFilters(): SearchFilters {
         clearQuery,
         clearTermFilter,
         currentPage,
+        droppedFilters,
         getSearchDefinition,
         getExportPayload,
         includeRelated,
@@ -806,6 +867,7 @@ function createSearchFilters(): SearchFilters {
         setAttributeFilter,
         setResourceFieldFilter,
         clearResourceFieldFilters,
+        restoreDroppedFilters,
         searchResults,
         setGraphsBySlug,
         setIncludeRelated,
