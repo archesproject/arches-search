@@ -9,6 +9,11 @@ const MIN_NODE_SIZE = 26;
 const MAX_NODE_SIZE = 50;
 const SIZE_PER_RELATED_COUNT_ROOT = 3;
 
+// The number of relationships at which a node reaches its largest size
+export const MAX_SIZE_RELATED_COUNT = Math.ceil(
+    ((MAX_NODE_SIZE - MIN_NODE_SIZE) / SIZE_PER_RELATED_COUNT_ROOT) ** 2,
+);
+
 export const SEED_CLASS = "seed";
 export const ON_PATH_CLASS = "on-path";
 export const FADED_CLASS = "faded";
