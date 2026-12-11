@@ -12,6 +12,7 @@ import { useFullscreen } from "@/arches_search/RelationshipGraph/composables/use
 import { useRelationshipGraph } from "@/arches_search/RelationshipGraph/composables/useRelationshipGraph.ts";
 import { useRelationshipSummaries } from "@/arches_search/RelationshipGraph/composables/useRelationshipSummaries.ts";
 import { useResourcePath } from "@/arches_search/RelationshipGraph/composables/useResourcePath.ts";
+import { LOADED } from "@/arches_search/RelationshipGraph/utils/load-status.ts";
 
 import type { SelectedResource } from "@/arches_search/RelationshipGraph/types.ts";
 
@@ -42,6 +43,7 @@ const {
     isPathShown,
     shownPathRelationshipIds,
     togglePath,
+    showPath,
     loadPath,
 } = useResourcePath(() => resources.map((resource) => resource.id));
 
@@ -113,6 +115,18 @@ watch(isFullscreen, () => {
     });
 });
 
+function showGraphWithPath(): void {
+    showPath();
+    isGraphVisible.value = true;
+}
+
+// Where the path on show starts, so the graph can point its arrows along it
+const pathFromResourceId = computed<string | null>(() =>
+    isPathShown.value && pathState.value?.status === LOADED
+        ? pathState.value.path.from_resource_id
+        : null,
+);
+
 const truncatedNotice = computed<string>(() =>
     $gettext(
         "The graph is limited to %{nodes} resources and %{edges} relationships. Hide some relationships to see the rest.",
@@ -154,6 +168,7 @@ const truncatedNotice = computed<string>(() =>
                     ref="canvasRef"
                     :nodes="graphData.nodes"
                     :edges="graphData.edges"
+                    :path-from-resource-id="pathFromResourceId"
                 />
                 <div
                     v-if="isGraphLoading"
@@ -194,7 +209,7 @@ const truncatedNotice = computed<string>(() =>
 
             <div class="summaries">
                 <p
-                    v-if="isGraphVisible && graphData"
+                    v-if="isGraphVisible && graphData && resources.length !== 2"
                     class="graph-resource-count"
                 >
                     <i class="pi pi-share-alt" />
@@ -207,7 +222,9 @@ const truncatedNotice = computed<string>(() =>
                     :path-state="pathState"
                     :is-path-shown="isPathShown"
                     :is-graph-visible="isGraphVisible"
+                    :graph-resource-count="graphData?.nodes.length ?? null"
                     @toggle-path="togglePath"
+                    @show-path="showGraphWithPath"
                     @retry="loadPath()"
                 />
                 <ResourceRelationshipSummary
@@ -248,13 +265,17 @@ const truncatedNotice = computed<string>(() =>
     background-color: var(--arches-search-card-bg);
 }
 
+/* Matches SidePanelHeader, which the other filter panels use */
 .relationship-graph .header {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-shrink: 0;
     gap: 1rem;
-    padding: 2rem 2rem 0.75rem;
-    border-bottom: 0.125rem solid var(--p-content-border-color);
+    padding-inline: 1.6rem;
+    min-height: 5.5rem;
+    background: var(--arches-search-page-bg);
+    border-block-end: 0.1rem solid var(--p-content-border-color);
 }
 
 .relationship-graph .header .title {
@@ -262,8 +283,8 @@ const truncatedNotice = computed<string>(() =>
     display: flex;
     align-items: center;
     min-width: 0;
-    font-weight: 700;
-    font-size: 1.5rem;
+    font-size: var(--p-arches-search-font-size);
+    font-weight: 600;
     color: var(--p-text-color);
 }
 
@@ -281,16 +302,18 @@ const truncatedNotice = computed<string>(() =>
 
 .relationship-graph .header .back.p-button {
     flex-shrink: 0;
-    padding: 0.3rem 0.8rem;
+    padding: 0.6rem 1.2rem;
     font-size: 1.2rem;
     font-weight: 500;
-    color: var(--p-text-muted-color);
+    /* Not --p-text-muted-color: on the header background that is 4.44:1, under
+       WCAG AA's 4.5:1 for text this size. */
+    color: var(--arches-search-sec-btn-text);
     border-radius: 0.4rem;
     text-decoration: none;
 }
 
-.relationship-graph .header .back.p-button:hover {
-    background: var(--p-content-hover-background);
+.relationship-graph .header .back.p-button:not(:disabled):hover {
+    background: var(--arches-search-sec-btn-hover-bg);
     color: var(--p-text-color);
 }
 
@@ -310,7 +333,7 @@ const truncatedNotice = computed<string>(() =>
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 2.4rem;
+    gap: 2rem;
     min-block-size: 0;
     padding: 1.6rem 2rem;
     overflow-y: auto;
@@ -327,7 +350,7 @@ const truncatedNotice = computed<string>(() =>
     align-items: center;
     gap: 0.8rem;
     margin: 0;
-    font-size: 1.4rem;
+    font-size: 1.7rem;
     font-weight: 600;
     color: var(--p-text-color);
 }

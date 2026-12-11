@@ -715,7 +715,8 @@ class RelationshipGraphPathAPI(APIBase):
                 "id": "<resourcexid>",
                 "direction": "outgoing" | "incoming",
                 "relationship_type_id": "...",
-                "relationship_type_label": "..."
+                "relationship_type_label": "...",
+                "is_reversed": false
             },
             ...
         ],
@@ -728,7 +729,9 @@ class RelationshipGraphPathAPI(APIBase):
     }
 
     A direct relationship is worded from the `from` resource's side, as a
-    summary row is. `hops` is the number of relationships in a shortest
+    summary row is, except where it points the other way and has no inverse
+    recorded: its type then only reads from the `to` resource's side, so it
+    keeps that wording and `is_reversed` says so. `hops` is the number of relationships in a shortest
     chain, ignoring which way each points; `path_count` is how many chains
     are that short, and `relationship_ids` holds every relationship on any
     of them, in no particular order. When they would hold more than
@@ -801,16 +804,24 @@ def _direct_relationships(readable_nodes, from_id, to_id):
     direct_relationships = []
     for row in rows:
         is_outgoing = row["from_resource_id"] == from_id
+        # An incoming relationship with a type but no inverse can only be
+        # worded the way it was recorded, from the `to` resource's side
+        is_reversed = (
+            not is_outgoing
+            and not row["inverserelationshiptype"]
+            and bool(row["relationshiptype"])
+        )
         relationship_type_id = (
             row["relationshiptype"]
-            if is_outgoing
-            else row["inverserelationshiptype"] or row["relationshiptype"]
+            if is_outgoing or is_reversed
+            else row["inverserelationshiptype"]
         ) or ""
         direct_relationships.append(
             {
                 "id": str(row["resourcexid"]),
                 "direction": OUTGOING if is_outgoing else INCOMING,
                 "relationship_type_id": relationship_type_id,
+                "is_reversed": is_reversed,
             }
         )
 

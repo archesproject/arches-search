@@ -12,16 +12,21 @@ const SIZE_PER_RELATED_COUNT_ROOT = 3;
 export const SEED_CLASS = "seed";
 export const ON_PATH_CLASS = "on-path";
 export const FADED_CLASS = "faded";
+// A path edge recorded against the way the path runs, whose arrow is turned
+// around so the whole path reads from its start to its end
+export const REVERSED_CLASS = "reversed";
 
 function classesOf(
     isSeed: boolean,
     isOnPath: boolean,
     isFaded: boolean,
+    isReversed = false,
 ): string {
     return [
         isSeed ? SEED_CLASS : "",
         isOnPath ? ON_PATH_CLASS : "",
         isFaded ? FADED_CLASS : "",
+        isReversed ? REVERSED_CLASS : "",
     ]
         .filter(Boolean)
         .join(" ");
@@ -59,9 +64,11 @@ export function toNodeElement(
     };
 }
 
+// `isReversed` is whether the edge runs against the path on show
 export function toEdgeElement(
     edge: GraphEdge,
     isPathShown: boolean,
+    isReversed = false,
 ): ElementDefinition {
     return {
         group: "edges",
@@ -71,6 +78,11 @@ export function toEdgeElement(
             target: edge.target,
             label: edge.relationship_type_label,
         },
-        classes: classesOf(false, edge.on_path, isPathShown && !edge.on_path),
+        classes: classesOf(
+            false,
+            edge.on_path,
+            isPathShown && !edge.on_path,
+            edge.on_path && isReversed,
+        ),
     };
 }

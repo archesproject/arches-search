@@ -1,6 +1,7 @@
 import {
     FADED_CLASS,
     ON_PATH_CLASS,
+    REVERSED_CLASS,
     SEED_CLASS,
 } from "@/arches_search/RelationshipGraph/utils/graph-elements.ts";
 
@@ -132,6 +133,15 @@ export function buildGraphStylesheet(theme: GraphTheme): StylesheetJson {
                 "line-color": theme.path,
                 "target-arrow-color": theme.path,
                 "z-index": 9,
+            },
+        },
+        // The arrow moves to the other end, so it points along the path
+        {
+            selector: `edge.${ON_PATH_CLASS}.${REVERSED_CLASS}`,
+            style: {
+                "target-arrow-shape": "none",
+                "source-arrow-shape": "triangle",
+                "source-arrow-color": theme.path,
             },
         },
         // The element whose details are on show wears a halo, which keeps it

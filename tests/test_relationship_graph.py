@@ -519,6 +519,25 @@ class RelationshipGraphTest(TestCase):
         self.assertTrue(limited)
         self.assertIn("LIMIT 2", queries[0]["sql"])
 
+    def test_direct_relationships_without_an_inverse_keep_their_wording(self):
+        direct, _limited = graph_api._direct_relationships(
+            ReadableNodes(None), self.seed.pk, self.related.pk
+        )
+        by_id = {relationship["id"]: relationship for relationship in direct}
+        expected = (
+            (self.forward, "outgoing", "forward", False),
+            (self.inverse, "incoming", "inverse", False),
+            (self.fallback, "incoming", "forward", True),
+            (self.blank, "incoming", "", False),
+            (self.empty, "incoming", "", False),
+        )
+        for relation, direction, type_id, is_reversed in expected:
+            with self.subTest(relation=relation.relationshiptype):
+                relationship = by_id[str(relation.pk)]
+                self.assertEqual(relationship["direction"], direction)
+                self.assertEqual(relationship["relationship_type_id"], type_id)
+                self.assertEqual(relationship["is_reversed"], is_reversed)
+
     def test_descriptors_omit_unreadable_resources(self):
         request = RequestFactory().get(
             "/descriptors", {"ids": [str(self.seed.pk), str(self.denied.pk)]}
