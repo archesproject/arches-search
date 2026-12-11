@@ -41,7 +41,7 @@ const RANGE_VALUE_COUNT = 2;
 const PICKER_DATE_FORMAT = "yy-mm-dd";
 const EDTF_DATATYPE = "edtf";
 // Shown under the inputs of an EDTF field as a reminder of the syntax.
-const EDTF_EXAMPLES = ["1940", "1940-08", "194X", "1940?", "1940/1945"];
+const EDTF_EXAMPLES = ["1940", "1940-08", "1940?", "1940/1945"];
 
 type DateBoundsResult = {
     sliderBounds: [Date, Date] | null;

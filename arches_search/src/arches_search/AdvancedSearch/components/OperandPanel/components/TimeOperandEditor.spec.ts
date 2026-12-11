@@ -243,7 +243,7 @@ describe("TimeOperandEditor EDTF examples", () => {
             wrapper
                 .findAll(".time-operand-editor-examples code")
                 .map((example) => example.text()),
-        ).toEqual(["1940", "1940-08", "194X", "1940?", "1940/1945"]);
+        ).toEqual(["1940", "1940-08", "1940?", "1940/1945"]);
     });
 
     it("does not show EDTF examples for a plain date field", async () => {

@@ -260,6 +260,9 @@ function previewOperator(operator: string): void {
    every part explicitly instead of relying on source order. */
 :global(.p-select-overlay.operator-select-overlay) {
     display: grid;
+    /* Every page that opens it, not only Advanced Search, whose own global
+       rule sets its overlays to this size. */
+    font-size: 1.2rem;
     grid-template-columns: minmax(11rem, auto) 19rem;
     grid-template-rows: auto auto;
     max-inline-size: calc(100vw - 3.2rem);
@@ -353,7 +356,7 @@ function previewOperator(operator: string): void {
 
 .operator-select-explanation .operator-select-explanation-label {
     color: var(--p-primary-color);
-    font-size: 1.05rem;
+    font-size: 1.2rem;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
