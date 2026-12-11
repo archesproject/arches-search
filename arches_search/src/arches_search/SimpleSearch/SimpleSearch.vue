@@ -3,6 +3,7 @@ import {
     computed,
     defineAsyncComponent,
     onMounted,
+    provide,
     ref,
     watch,
     watchEffect,
@@ -28,11 +29,16 @@ import MapFilterPanel from "@/arches_search/SimpleSearch/components/MapFilterPan
 import TimeFilter from "@/arches_search/SimpleSearch/components/TimeFilter/TimeFilter.vue";
 
 import { useToast } from "openvue/usetoast";
-import { getGraphs } from "@/arches_search/AdvancedSearch/api.ts";
+import {
+    getAdvancedSearchFacets,
+    getGraphs,
+} from "@/arches_search/AdvancedSearch/api.ts";
 import {
     GraphScopeToken,
     LogicToken,
 } from "@/arches_search/AdvancedSearch/types.ts";
+import { groupFacetsByDatatype } from "@/arches_search/AdvancedSearch/utils/facets.ts";
+import { operatorDisplayLabel } from "@/arches_search/AdvancedSearch/utils/operator-explanations.ts";
 import { routeNames } from "@/arches_search/routes.ts";
 import { formatAttributeFilterValue } from "@/arches_search/SimpleSearch/components/attribute-filters/registry.ts";
 import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
@@ -61,6 +67,7 @@ import { parseStoredDate } from "@/arches_search/SimpleSearch/components/TimeFil
 
 import type { FeatureCollection } from "geojson";
 import type {
+    AdvancedSearchFacet,
     GraphModel,
     LiteralClause,
 } from "@/arches_search/AdvancedSearch/types.ts";
@@ -82,6 +89,10 @@ const RelationshipGraph = defineAsyncComponent(
 const INITIAL_RESULTS_PAGE = 1;
 const RESULTS_PANEL_MIN_SIZE = 20;
 const UNREPRESENTED_QUERIES_FILTER_ID = "unrepresentedQueries";
+const TIME_FILTER_OPERATOR_RANGE = "BETWEEN";
+// EDTF fields offer every date operator, so its labels cover both.
+const TIME_FILTER_LABEL_DATATYPE = "edtf";
+const TIME_FILTER_CHIP_DATE_FORMAT = "MMM D, YYYY";
 
 const { $gettext } = useGettext();
 const toast = useToast();
@@ -157,6 +168,11 @@ const { exportState, exportResults } = useResultsExport();
 provideResultsMapSelection({ openMap: openMapFilter });
 
 const graphModels = ref<GraphModel[]>([]);
+// The time filter's operators, provided under the key Advanced Search uses.
+const datatypesToAdvancedSearchFacets = ref<
+    Record<string, AdvancedSearchFacet[]>
+>({});
+provide("datatypesToAdvancedSearchFacets", datatypesToAdvancedSearchFacets);
 
 const searchDefinition = computed<SearchDefinition>(() =>
     getSearchDefinition(),
@@ -392,6 +408,10 @@ watchEffect(() => {
     void initializeSearch();
 });
 
+watchEffect(() => {
+    void fetchOperatorFacets();
+});
+
 onMounted(() => {
     const pendingSearch = usePendingSearchStore().consume();
     if (pendingSearch) {
@@ -474,20 +494,57 @@ function onRemoveMapFilter(): void {
     clearMapFilter();
 }
 
+// Without them the time filter offers only its date range, which needs no
+// list, so a failure is not reported.
+async function fetchOperatorFacets(): Promise<void> {
+    try {
+        datatypesToAdvancedSearchFacets.value = groupFacetsByDatatype(
+            await getAdvancedSearchFacets(),
+        );
+    } catch {
+        datatypesToAdvancedSearchFacets.value = {};
+    }
+}
+
+// A date as "Jan 1, 2025"; EDTF a date parser cannot read ("1940?") as typed.
+function formatTimeFilterValue(value: unknown): string {
+    const date = parseStoredDate(value);
+    if (date && /^-?\d{4}-\d{2}-\d{2}$/.test(String(value))) {
+        return dayjs(date).format(TIME_FILTER_CHIP_DATE_FORMAT);
+    }
+    return String(value ?? "");
+}
+
+function formatTimeFilterValues(clause: LiteralClause): string {
+    const [fromValue, toValue] = clause.operands.map((operand) =>
+        formatTimeFilterValue(operand.value),
+    );
+    if (toValue === undefined || toValue === fromValue) {
+        return fromValue ?? "";
+    }
+    return `${fromValue} – ${toValue}`;
+}
+
+// The range reads as its dates alone; any other operator leads with its
+// label: "is before Jan 1, 1950", "has any value".
 function formatTimeFilterLabel(clause: LiteralClause): string {
-    const from = parseStoredDate(clause.operands[0]?.value);
-    const to = parseStoredDate(clause.operands[1]?.value);
-
-    if (!from || !to) {
-        return $gettext("Custom range");
+    const valuesText = formatTimeFilterValues(clause);
+    if (!clause.operator || clause.operator === TIME_FILTER_OPERATOR_RANGE) {
+        return valuesText;
     }
-
-    const fromText = dayjs(from).format("MMM D, YYYY");
-    if (dayjs(from).isSame(to, "day")) {
-        return fromText;
+    const operatorLabel = operatorDisplayLabel(
+        TIME_FILTER_LABEL_DATATYPE,
+        datatypesToAdvancedSearchFacets.value[TIME_FILTER_LABEL_DATATYPE] ?? [],
+        clause.operator,
+        $gettext,
+    );
+    if (!valuesText) {
+        return operatorLabel;
     }
-
-    return `${fromText} – ${dayjs(to).format("MMM D, YYYY")}`;
+    return $gettext("%{operator} %{dates}", {
+        operator: operatorLabel,
+        dates: valuesText,
+    });
 }
 
 function openAdvancedSearch(): void {
