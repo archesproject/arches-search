@@ -87,6 +87,12 @@ function focusOnResource(): void {
         >
             {{ description }}
         </p>
+        <p
+            v-else
+            class="description description-missing"
+        >
+            {{ $gettext("No description specified") }}
+        </p>
 
         <p class="related-count">{{ relatedCountLabel }}</p>
 
@@ -162,6 +168,10 @@ function focusOnResource(): void {
     overflow-wrap: anywhere;
 }
 
+.node-details-popup .description.description-missing {
+    color: var(--p-text-muted-color);
+}
+
 .node-details-popup .description-loading {
     block-size: 3.6rem;
 }
@@ -176,5 +186,14 @@ function focusOnResource(): void {
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
+}
+
+.node-details-popup .actions .p-button {
+    font-size: 1.3rem;
+}
+
+/* The icon takes its size from the theme, not from the button */
+.node-details-popup .actions .p-button :deep(.p-button-icon) {
+    font-size: 1.3rem;
 }
 </style>

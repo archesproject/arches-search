@@ -100,14 +100,30 @@ function measure(): void {
     max-inline-size: 30rem;
     padding: 1.2rem 1.4rem;
     border: 0.0625rem solid var(--p-content-border-color);
-    border-radius: 0.8rem;
+    border-radius: 0.2rem;
     background: var(--arches-search-card-bg);
     box-shadow: var(--arches-search-card-shadow-hover);
 }
 
-.graph-popup .close {
+/* Clear of the corner, and in the secondary button color rather than the
+   theme's faint small text button, so it is easy to find */
+.graph-popup .close.p-button {
     position: absolute;
-    inset-block-start: 0.4rem;
-    inset-inline-end: 0.4rem;
+    inset-block-start: 0.8rem;
+    inset-inline-end: 0.8rem;
+    inline-size: 2.8rem;
+    block-size: 2.8rem;
+    border-radius: 0.2rem;
+    color: var(--arches-search-sec-btn-text);
+}
+
+.graph-popup .close.p-button:not(:disabled):hover {
+    background: var(--arches-search-sec-btn-hover-bg);
+    color: var(--p-text-color);
+}
+
+/* The icon takes its size from the theme, not from the button */
+.graph-popup .close.p-button :deep(.p-button-icon) {
+    font-size: 1.4rem;
 }
 </style>
