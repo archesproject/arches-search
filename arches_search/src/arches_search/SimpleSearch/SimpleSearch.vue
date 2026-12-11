@@ -12,6 +12,7 @@ import dayjs from "dayjs";
 import { useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
+import Button from "openvue/button";
 import Splitter from "openvue/splitter";
 import SplitterPanel from "openvue/splitterpanel";
 import Toast from "openvue/toast";
@@ -79,6 +80,7 @@ import type {
     ResultsSortField,
     SearchDefinition,
 } from "@/arches_search/SimpleSearch/types.ts";
+import type { DroppedFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
 
 // Kept out of the search page's own code, as most visits never open it and it
 // brings a graph library with it
@@ -93,8 +95,12 @@ const TIME_FILTER_OPERATOR_RANGE = "BETWEEN";
 // EDTF fields offer every date operator, so its labels cover both.
 const TIME_FILTER_LABEL_DATATYPE = "edtf";
 const TIME_FILTER_CHIP_DATE_FORMAT = "MMM D, YYYY";
+const DROPPED_FILTERS_TOAST_GROUP = "dropped-filters";
+// Long enough to read the explanation and reach Undo. The toast also pauses
+// while the pointer is over it.
+const DROPPED_FILTERS_TOAST_LIFE_MS = 10000;
 
-const { $gettext } = useGettext();
+const { $gettext, $ngettext } = useGettext();
 const toast = useToast();
 const router = useRouter();
 
@@ -127,6 +133,8 @@ const {
     singleActiveGraph,
     sort,
     toggleGraph,
+    droppedFilters,
+    restoreDroppedFilters,
     unrepresentedQueryKeys,
 } = useSearchFilters();
 
@@ -395,6 +403,20 @@ watch(isExportResultsOpen, (isOpen) => {
 
 // Attribute and time filters are single-graph features, so their panels
 // close once more or fewer than one resource model is selected.
+watch(droppedFilters, (dropped) => {
+    toast.removeGroup(DROPPED_FILTERS_TOAST_GROUP);
+    if (!dropped) {
+        return;
+    }
+    toast.add({
+        group: DROPPED_FILTERS_TOAST_GROUP,
+        severity: "info",
+        life: DROPPED_FILTERS_TOAST_LIFE_MS,
+        summary: droppedFiltersSummary(dropped),
+        detail: droppedFiltersExplanation(dropped),
+    });
+});
+
 watch(singleActiveGraph, (graph) => {
     if (graph) {
         return;
@@ -545,6 +567,44 @@ function formatTimeFilterLabel(clause: LiteralClause): string {
         operator: operatorLabel,
         dates: valuesText,
     });
+}
+
+function droppedFiltersSummary(dropped: DroppedFilters): string {
+    if (dropped.hasTimeFilter && dropped.attributeFilterCount > 0) {
+        return $gettext("Date and attribute filters removed");
+    }
+    if (dropped.hasTimeFilter) {
+        return $gettext("Date filter removed");
+    }
+    return $ngettext(
+        "Attribute filter removed",
+        "%{count} attribute filters removed",
+        dropped.attributeFilterCount,
+        { count: String(dropped.attributeFilterCount) },
+    );
+}
+
+// Why the filters went: each resource type has its own date and attribute
+// fields, so these filters can only work within one type.
+function droppedFiltersExplanation(dropped: DroppedFilters): string {
+    if (dropped.nextGraphCount > 1) {
+        return $gettext(
+            "Date and attribute filters work within one resource type, because each type has its own fields. They were removed when you added another type to the results.",
+        );
+    }
+    if (dropped.nextGraphCount === 0) {
+        return $gettext(
+            "Date and attribute filters work within one resource type, because each type has its own fields. They were removed when you selected all types.",
+        );
+    }
+    return $gettext(
+        "Date and attribute filters work within one resource type, because each type has its own fields. They were removed when you switched to another type.",
+    );
+}
+
+function onUndoDroppedFilters(): void {
+    toast.removeGroup(DROPPED_FILTERS_TOAST_GROUP);
+    void restoreDroppedFilters();
 }
 
 function openAdvancedSearch(): void {
@@ -704,9 +764,66 @@ async function applySavedSearch(
     </div>
 
     <Toast />
+    <Toast
+        class="dropped-filters-toast"
+        :group="DROPPED_FILTERS_TOAST_GROUP"
+    >
+        <template #message="{ message }">
+            <div class="dropped-filters-toast-content">
+                <span class="dropped-filters-toast-summary">
+                    {{ message.summary }}
+                </span>
+                <p class="dropped-filters-toast-detail">
+                    {{ message.detail }}
+                </p>
+                <Button
+                    class="dropped-filters-toast-undo"
+                    icon="pi pi-undo"
+                    :label="$gettext('Undo')"
+                    @click="onUndoDroppedFilters"
+                />
+            </div>
+        </template>
+    </Toast>
 </template>
 
 <style scoped>
+.dropped-filters-toast-content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.6rem;
+}
+
+.dropped-filters-toast-content .dropped-filters-toast-summary {
+    font-size: 1.4rem;
+    font-weight: 600;
+}
+
+.dropped-filters-toast-content .dropped-filters-toast-detail {
+    margin: 0;
+    font-size: 1.2rem;
+    line-height: 1.45;
+}
+
+/* The page's primary button, so the one action stands out on the toast. */
+.dropped-filters-toast-content .dropped-filters-toast-undo {
+    margin-block-start: 0.4rem;
+    padding-block: 0.6rem;
+    padding-inline: 1.6rem;
+    font-size: 1.3rem;
+    font-weight: 600;
+    border-radius: 0.2rem;
+}
+
+/* Wider than the theme's 25rem, so the explanation reads in a few lines.
+   The toast is rendered outside this component, so it is reached by class. */
+:global(.p-toast.dropped-filters-toast) {
+    inline-size: 40rem;
+    max-inline-size: calc(100vw - 3.2rem);
+}
+
 .simple-search {
     display: flex;
     flex-direction: column;
