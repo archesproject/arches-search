@@ -3,11 +3,9 @@ import { ref, toValue, watch } from "vue";
 import arches from "arches";
 
 import { fetchResourceDescriptors } from "@/arches_search/SearchResults/api.ts";
+import { cleanDescription } from "@/arches_search/utils/resource-description.ts";
 
 import type { MaybeRefOrGetter } from "vue";
-
-// What Arches sends in place of a description its template had nothing for
-const MISSING_DESCRIPTION = "undefined";
 
 // The description a resource's model configures for it, in the active
 // language.
@@ -44,10 +42,4 @@ export function useResourceDescription(resourceId: MaybeRefOrGetter<string>) {
     }
 
     return { description, isLoading, hasFailed };
-}
-
-// No description at all, or Arches' stand-in for one, comes back empty
-function cleanDescription(description: string | null | undefined): string {
-    const trimmed = description?.trim() ?? "";
-    return trimmed.toLowerCase() === MISSING_DESCRIPTION ? "" : trimmed;
 }
