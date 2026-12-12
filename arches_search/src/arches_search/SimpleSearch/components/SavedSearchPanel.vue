@@ -543,7 +543,7 @@ function queryTypeLabel(search: SavedSearch): string {
 
 :deep(.filter-input .p-inputtext),
 :deep(.filter-input) {
-    font-size: var(--p-arches-search-font-size);
+    font-size: 1.2rem;
 }
 
 .sort-row {
@@ -553,7 +553,7 @@ function queryTypeLabel(search: SavedSearch): string {
 }
 
 :deep(.sort-select .p-select-label) {
-    font-size: var(--p-arches-search-font-size);
+    font-size: 1.2rem;
 }
 
 :deep(.sort-select) {
