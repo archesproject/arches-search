@@ -116,9 +116,8 @@ function componentFor(node: NodeFilterConfigNode): Component | null {
 .attribute-filters-empty-state {
     display: block;
     padding: 1rem;
-    border: 0.125rem solid var(--p-content-border-color);
     border-radius: 0.5rem;
-    font-size: 1rem;
+    font-size: 1.2rem;
     color: var(--p-text-muted-color);
     line-height: 1.5;
 }
