@@ -27,8 +27,10 @@ const REMOVE_EVENT = "remove" as const;
 const CLOSE_EVENT = "close" as const;
 const SEARCH_RESULTS_FEATURE_ID_PROPERTY = "resourceinstanceid";
 
-const { modelValue } = defineProps<{
+const { modelValue, isVisible, openToolsOnShow } = defineProps<{
     modelValue: FeatureCollection | null;
+    isVisible: boolean;
+    openToolsOnShow: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -36,6 +38,7 @@ const emit = defineEmits<{
     (event: typeof REMOVE_EVENT): void;
     (event: typeof CLOSE_EVENT): void;
 }>();
+defineExpose({ openMapTools });
 
 const { resultsTileUrl } = useSearchFilters();
 const { $gettext } = useGettext();
@@ -53,6 +56,15 @@ const { addResultsHoverLayers, listenForResultsHover } =
 useResultsMapFocus(mapComponentRef, isMapReady);
 
 watch(resultsTileUrl, setSearchTiles);
+
+watch(
+    () => isVisible,
+    (visible) => {
+        if (visible) {
+            applyMapToolsState();
+        }
+    },
+);
 
 watch(
     () => modelValue,
@@ -83,14 +95,34 @@ watch(
 );
 
 function onMapReady(): void {
-    if (mapToolsTool) {
-        mapComponentRef.value?.openPanel(mapToolsTool.name);
-    }
     if (modelValue && modelValue.features.length > 0) {
         mapComponentRef.value?.context?.addFeatures(modelValue.features);
     }
     listenForResultsHover();
     isMapReady.value = true;
+    if (isVisible) {
+        applyMapToolsState();
+    }
+}
+
+function openMapTools(): void {
+    if (mapToolsTool) {
+        mapComponentRef.value?.openPanel(mapToolsTool.name);
+    }
+}
+
+// The panel stays mounted while hidden, so Map Tools is set each time it is
+// shown rather than once when the map loads.
+function applyMapToolsState(): void {
+    const mapComponent = mapComponentRef.value;
+    if (!isMapReady.value || !mapComponent || !mapToolsTool) {
+        return;
+    }
+    if (openToolsOnShow) {
+        openMapTools();
+    } else if (mapComponent.activeToolName === mapToolsTool.name) {
+        mapComponent.activeToolName = null;
+    }
 }
 
 function onOverlaysUpdated(): void {

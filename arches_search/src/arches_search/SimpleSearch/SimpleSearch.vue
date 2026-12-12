@@ -5,6 +5,7 @@ import {
     onMounted,
     provide,
     ref,
+    useTemplateRef,
     watch,
     watchEffect,
 } from "vue";
@@ -173,9 +174,14 @@ const {
     onSplitterResizeEnd,
 } = useSidePanel();
 const { exportState, exportResults } = useResultsExport();
-provideResultsMapSelection({ openMap: openMapFilter });
+const mapFilterPanel =
+    useTemplateRef<InstanceType<typeof MapFilterPanel>>("mapFilterPanel");
+provideResultsMapSelection({ openMap: openMapToView });
 
 const graphModels = ref<GraphModel[]>([]);
+// Set each time the map opens: Map Tools opens with it when the user opened
+// the map to draw a filter, and stays closed when they opened it to look.
+const shouldOpenMapTools = ref(false);
 // The time filter's operators, provided under the key Advanced Search uses.
 const datatypesToAdvancedSearchFacets = ref<
     Record<string, AdvancedSearchFacet[]>
@@ -291,7 +297,7 @@ const mapActiveFilter = computed<ActiveFilter | null>(() => {
         kind: ACTIVE_FILTER_KIND_MAP,
         category: $gettext("Area"),
         icon: "pi pi-map",
-        onEdit: openMapFilter,
+        onEdit: openMapToFilter,
     };
 });
 
@@ -440,7 +446,7 @@ onMounted(() => {
         applyPendingSearch(pendingSearch, {
             applySearchDefinition: applySavedSearch,
             clearAll,
-            openMapFilter,
+            openMapFilter: openMapToView,
             setGraphsBySlug,
             setMapFilter,
             setTermFilter,
@@ -506,6 +512,29 @@ function onTimeFilterUpdate(clauses: LiteralClause[]): void {
 function onRemoveTimeFilter(): void {
     closeSidePanel();
     clearQuery(TIME_FILTER_QUERY_KEY);
+}
+
+// The toolbar's Map button and the idle Map tile: with no area drawn yet the
+// user is most likely about to draw one.
+function onToggleMap(): void {
+    shouldOpenMapTools.value = mapFilter.value === null;
+    onToggleMapFilter();
+}
+
+function openMapToFilter(): void {
+    shouldOpenMapTools.value = true;
+    if (isMapFilterActive.value) {
+        mapFilterPanel.value?.openMapTools();
+        return;
+    }
+    openMapFilter();
+}
+
+// "Show on map" and saved searches with an area: the user wants to see
+// results, so Map Tools stays out of the way.
+function openMapToView(): void {
+    shouldOpenMapTools.value = false;
+    openMapFilter();
 }
 
 function onMapFilterUpdate(featureCollection: FeatureCollection): void {
@@ -675,7 +704,7 @@ async function applySavedSearch(
                         @update:sort-field="onSortFieldUpdate"
                         @update:sort-direction="onSortDirectionUpdate"
                         @toggle-filters="onToggleAttributeFilters"
-                        @toggle-map="onToggleMapFilter"
+                        @toggle-map="onToggleMap"
                         @toggle-time="onToggleTimeFilter"
                         @toggle-saved-searches="onToggleSavedSearches"
                         @toggle-export-results="onToggleExportResults"
@@ -700,7 +729,10 @@ async function applySavedSearch(
                     >
                         <MapFilterPanel
                             v-show="isMapFilterActive"
+                            ref="mapFilterPanel"
                             :model-value="mapFilter"
+                            :is-visible="isMapFilterActive"
+                            :open-tools-on-show="shouldOpenMapTools"
                             @update:model-value="onMapFilterUpdate"
                             @remove="onRemoveMapFilter"
                             @close="closeSidePanel()"
@@ -752,7 +784,7 @@ async function applySavedSearch(
                             :hide-filters="!isSingleGraphSelected"
                             :hide-time="!isSingleGraphSelected"
                             @open-filters="onToggleAttributeFilters"
-                            @open-map="onToggleMapFilter"
+                            @open-map="onToggleMap"
                             @open-time="onToggleTimeFilter"
                             @open-saved-searches="onToggleSavedSearches"
                             @open-export-results="onToggleExportResults"
