@@ -213,4 +213,16 @@ function onMapUpdate(updatedValue: FeatureCollection): void {
     font-size: 1rem;
     line-height: 1.45;
 }
+
+/* Map Tools buffer controls come from core's GeometryRow; restyle them for
+   search only. The units dropdown renders its options inside itself
+   (append-to="self"), so these reach the option list too. */
+.search-map-filter-panel :deep(.geometry-buffer-distance .p-inputnumber-input),
+.search-map-filter-panel :deep(.geometry-buffer-units) {
+    border-radius: 0.2rem;
+}
+
+.search-map-filter-panel :deep(.geometry-buffer-units .p-select-option) {
+    font-size: 1.2rem;
+}
 </style>
