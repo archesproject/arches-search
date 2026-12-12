@@ -301,6 +301,7 @@ function queryTypeLabel(search: SavedSearch): string {
             </div>
             <div class="save-form-actions">
                 <Button
+                    class="save-btn"
                     icon="pi pi-check"
                     :label="$gettext('Save')"
                     :loading="isSaving"
@@ -465,7 +466,10 @@ function queryTypeLabel(search: SavedSearch): string {
     display: flex;
     flex-shrink: 0;
     padding: 0.3125rem 0.75rem;
-    border-block-end: 0.0625rem solid var(--p-content-border-color);
+}
+
+.panel-tabs button {
+    font-size: 1.4rem;
 }
 
 .panel-tab {
@@ -473,7 +477,10 @@ function queryTypeLabel(search: SavedSearch): string {
     min-inline-size: 0;
     padding: 0.5rem 0.625rem;
     overflow: hidden;
-    border-block-end: 0.125rem solid transparent;
+    /* Only an underline, the same width on every tab, so the active one is no
+       bigger than the rest */
+    border: 0;
+    border-block-end: 0.2rem solid transparent;
     border-radius: 0;
     font-size: 1.2rem;
     font-weight: 500;
@@ -495,6 +502,17 @@ function queryTypeLabel(search: SavedSearch): string {
 .panel-tab:hover:not(.active) {
     background-color: var(--p-content-hover-background);
     color: var(--p-text-color);
+}
+
+/* PrimeVue's button hover sets the whole border, 1px all round, which would
+   resize a tab under the pointer; the tab keeps its own border instead */
+.panel-tab.p-button:not(:disabled):hover {
+    border: 0;
+    border-block-end: 0.2rem solid transparent;
+}
+
+.panel-tab.active.p-button:not(:disabled):hover {
+    border-block-end-color: var(--p-primary-color);
 }
 
 .save-form {
@@ -537,6 +555,18 @@ function queryTypeLabel(search: SavedSearch): string {
     gap: 0.8rem;
 }
 
+.save-form-actions .save-btn.p-button {
+    font-size: 1.2rem;
+    border-radius: 0.2rem;
+}
+
+/* Every text box and dropdown in the panel */
+.save-form-input,
+.filter-input,
+:deep(.sort-select) {
+    border-radius: 0.2rem;
+}
+
 .panel-controls {
     display: flex;
     align-items: center;
@@ -553,7 +583,7 @@ function queryTypeLabel(search: SavedSearch): string {
 
 :deep(.filter-input .p-inputtext),
 :deep(.filter-input) {
-    font-size: var(--p-arches-search-font-size);
+    font-size: 1.2rem;
 }
 
 .sort-row {
@@ -563,7 +593,7 @@ function queryTypeLabel(search: SavedSearch): string {
 }
 
 :deep(.sort-select .p-select-label) {
-    font-size: var(--p-arches-search-font-size);
+    font-size: 1.2rem;
 }
 
 :deep(.sort-select) {
@@ -593,10 +623,9 @@ function queryTypeLabel(search: SavedSearch): string {
     border: 0.15rem solid var(--p-content-border-color);
     border-radius: 0.5rem;
     padding: 0.625rem 0.75rem;
-    background: var(--arches-search-page-bg);
+    background: var(--arches-search-query-builder-bg);
     display: flex;
     flex-direction: column;
-    gap: 0.375rem;
     transition:
         border-color 0.12s,
         box-shadow 0.12s;
@@ -640,6 +669,7 @@ function queryTypeLabel(search: SavedSearch): string {
 
 .item-name {
     font-weight: 600;
+    font-size: 1.4rem;
     color: var(--p-text-color);
     flex: 1;
     min-width: 0;
@@ -658,11 +688,13 @@ function queryTypeLabel(search: SavedSearch): string {
 
 .item-description {
     margin: 0.2rem 0 0.4rem;
+    font-size: 1.3rem;
     color: var(--p-text-muted-color);
 }
 
 .item-no-description {
     font-style: italic;
+    font-size: 1.3rem;
     color: var(--p-text-muted-color);
 }
 
@@ -673,11 +705,11 @@ function queryTypeLabel(search: SavedSearch): string {
 }
 
 .action-btn {
-    font-size: 1.36rem;
+    font-size: 1.3rem;
     padding: 0.3rem 0.9rem;
     background: var(--p-content-background);
     border: 0.1rem solid var(--p-content-border-color);
-    border-radius: 0.5rem;
+    border-radius: 0.2rem;
     color: var(--p-text-muted-color);
     transition:
         background-color 0.12s,
