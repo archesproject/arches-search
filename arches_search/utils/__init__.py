@@ -9,8 +9,7 @@ can be asked to filter by:
     advanced_search/        the clause DSL. One payload per graph, carrying
                             clauses whose subjects address tile values (NODE,
                             SEARCH_MODELS) or resource columns (RESOURCE_FIELD).
-    term_search/            matching terms anywhere on a resource, then
-                            expanding across relationships. The only filter that
+    term_search/            matching terms anywhere on a resource. The only filter that
                             reaches outside the graph being searched, which is
                             why it is a payload key rather than a clause.
     resource_field_search/  which columns on ResourceInstance are queryable, and

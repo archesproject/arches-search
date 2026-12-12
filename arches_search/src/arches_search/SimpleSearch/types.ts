@@ -18,7 +18,6 @@ export interface SearchDefinition {
     graphSlugs: string[];
     mapFilter: FeatureCollection | null;
     sort: SortSpec[];
-    includeRelated: boolean;
 }
 
 export const TIME_FILTER_QUERY_KEY = "timeFilter";

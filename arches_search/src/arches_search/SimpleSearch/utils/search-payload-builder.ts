@@ -19,9 +19,6 @@ import type {
     SortSpec,
 } from "@/arches_search/SimpleSearch/types.ts";
 
-// The server lowers this to its own TERM_SEARCH_MAX_HOPS setting.
-export const TERM_SEARCH_MAX_HOPS = 2;
-
 // A string matches any datatype; an object may name one datatype.
 interface TermSearchObject {
     text: string;
@@ -34,7 +31,6 @@ type TermSearchTerm = string | TermSearchObject;
 
 interface TermSearch {
     terms: TermSearchTerm[];
-    max_hops: number;
 }
 
 interface ClauseOperand {
@@ -78,17 +74,11 @@ function buildTermSearchTerm(term: SearchRequestTerm): TermSearchTerm {
     return term.text;
 }
 
-function buildTermSearch(
-    terms: SearchRequestTerm[],
-    maxHops: number,
-): TermSearch | null {
+function buildTermSearch(terms: SearchRequestTerm[]): TermSearch | null {
     if (terms.length === 0) {
         return null;
     }
-    return {
-        terms: terms.map(buildTermSearchTerm),
-        max_hops: maxHops,
-    };
+    return { terms: terms.map(buildTermSearchTerm) };
 }
 
 function hasDrawnArea(mapFilter: FeatureCollection | null): boolean {
@@ -206,7 +196,6 @@ export function buildSearchApiRequestBody({
     mapFilter,
     dateRange,
     resourceFieldFilters,
-    maxHops = TERM_SEARCH_MAX_HOPS,
     page,
     sort,
 }: {
@@ -218,7 +207,6 @@ export function buildSearchApiRequestBody({
     mapFilter: FeatureCollection | null;
     dateRange?: DateRangeFilter | null;
     resourceFieldFilters?: ResourceFieldFilter[] | null;
-    maxHops?: number;
     page?: number;
     sort?: SortSpec[];
 }): Record<string, unknown> {
@@ -229,7 +217,7 @@ export function buildSearchApiRequestBody({
 
     const requestPayload: Record<string, unknown> = {
         graph_slugs: graphSlugs.length > 0 ? graphSlugs : null,
-        term_search: buildTermSearch(terms, maxHops),
+        term_search: buildTermSearch(terms),
         advanced_search_queries: buildAdvancedSearchQueries(
             baseQueries,
             resourceFieldFilters,
