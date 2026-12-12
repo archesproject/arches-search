@@ -231,7 +231,8 @@ class SearchCompiler:
         what the user may see.
 
         A payload's matches are written into the query as ids when there are
-        few of them. More than that are unioned with the rest instead.
+        few of them. More than that are unioned with the rest instead, unless
+        they are all there is, when they are the matches themselves.
         """
         unfiltered_graph_ids = [
             graph.id for graph in graphs if graph.slug not in self.payloads_by_slug
@@ -240,7 +241,7 @@ class SearchCompiler:
             Q(graph_id__in=unfiltered_graph_ids) if unfiltered_graph_ids else Q()
         )
 
-        match_sets = []
+        broad_graph_matches = []
         for graph in graphs:
             if graph.slug not in self.payloads_by_slug:
                 continue
@@ -249,14 +250,24 @@ class SearchCompiler:
                 graph_matches.values_list("resourceinstanceid", flat=True)
             )
             if matched_ids is None:
-                match_sets.append(graph_matches.values("resourceinstanceid"))
+                broad_graph_matches.append(graph_matches)
             elif matched_ids:
                 inline_matches |= Q(
                     ValueInArray("resourceinstanceid", matched_ids, "uuid")
                 )
 
+        match_sets = [
+            graph_matches.values("resourceinstanceid")
+            for graph_matches in broad_graph_matches
+        ]
         matches = self._base_resources()
-        if match_sets:
+        if (
+            len(broad_graph_matches) == 1
+            and not inline_matches
+            and self.pre_filter is None
+        ):
+            matches = broad_graph_matches[0]
+        elif match_sets:
             if inline_matches:
                 match_sets.insert(
                     0,
