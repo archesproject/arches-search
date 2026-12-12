@@ -27,6 +27,19 @@ MVT_LAYER_NAME = "search-results"
 CONTEXT_CACHE_TIMEOUT = 3600
 MVT_GZIP_LEVEL = 6
 
+# A line or polygon narrower than this many screen pixels at a tile's zoom is
+# sent as a point (with collapsed = true), so it is drawn as a marker instead
+# of disappearing. Below about one pixel, ST_AsMVTGeom drops it entirely.
+MIN_VISIBLE_FEATURE_PIXELS = 6
+TILE_SIZE_PIXELS = 256
+WEB_MERCATOR_WORLD_WIDTH_METERS = 40075016.68557849
+
+# Takes one parameter: the collapse threshold in EPSG:3857 meters.
+IS_COLLAPSED_SQL = """(
+    GeometryType(geom) NOT IN ('POINT', 'MULTIPOINT')
+    AND GREATEST(ST_XMax(geom) - ST_XMin(geom), ST_YMax(geom) - ST_YMin(geom)) < %s
+)"""
+
 logger = logging.getLogger(__name__)
 
 
@@ -46,6 +59,12 @@ def _get_mvt_cache():
         except Exception:
             continue
     return _locmem_fallback()
+
+
+def collapse_threshold_meters(zoom):
+    """Width in EPSG:3857 meters of MIN_VISIBLE_FEATURE_PIXELS at a zoom level."""
+    meters_per_pixel = WEB_MERCATOR_WORLD_WIDTH_METERS / (TILE_SIZE_PIXELS * 2**zoom)
+    return MIN_VISIBLE_FEATURE_PIXELS * meters_per_pixel
 
 
 def _context_cache_key(context_id):
@@ -164,17 +183,31 @@ class SearchMVTAPI(APIBase):
                         id,
                         resourceinstanceid,
                         nodeid,
+                        collapsed,
                         ST_AsMVTGeom(
-                            geom,
+                            CASE WHEN collapsed
+                                THEN ST_PointOnSurface(geom)
+                                ELSE geom
+                            END,
                             TileBBox(%s, %s, %s, 3857),
                             4096,
                             256,
                             false
                         ) AS geom
-                    FROM geojson_geometries
-                    WHERE resourceinstanceid IN ({sub_sql})
-                    AND nodeid IN ({node_sql})
-                    AND geom && ST_TileEnvelope(%s, %s, %s, margin => (64.0 / 4096))
+                    FROM (
+                        SELECT
+                            id,
+                            resourceinstanceid,
+                            nodeid,
+                            geom,
+                            {IS_COLLAPSED_SQL} AS collapsed
+                        FROM geojson_geometries
+                        WHERE resourceinstanceid IN ({sub_sql})
+                        AND nodeid IN ({node_sql})
+                        AND geom && ST_TileEnvelope(
+                            %s, %s, %s, margin => (64.0 / 4096)
+                        )
+                    ) AS candidates
                 ) AS tile
                 """,
                 [
@@ -182,6 +215,7 @@ class SearchMVTAPI(APIBase):
                     zoom,
                     x,
                     y,
+                    collapse_threshold_meters(zoom),
                     *sub_params,
                     *node_params,
                     zoom,
