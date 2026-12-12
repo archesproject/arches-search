@@ -583,10 +583,9 @@ function queryTypeLabel(search: SavedSearch): string {
     border: 0.15rem solid var(--p-content-border-color);
     border-radius: 0.5rem;
     padding: 0.625rem 0.75rem;
-    background: var(--arches-search-page-bg);
+    background: var(--arches-search-query-builder-bg);
     display: flex;
     flex-direction: column;
-    gap: 0.375rem;
     transition:
         border-color 0.12s,
         box-shadow 0.12s;
@@ -648,11 +647,13 @@ function queryTypeLabel(search: SavedSearch): string {
 
 .item-description {
     margin: 0.2rem 0 0.4rem;
+    font-size: 1.3rem;
     color: var(--p-text-muted-color);
 }
 
 .item-no-description {
     font-style: italic;
+    font-size: 1.3rem;
     color: var(--p-text-muted-color);
 }
 
@@ -663,7 +664,7 @@ function queryTypeLabel(search: SavedSearch): string {
 }
 
 .action-btn {
-    font-size: 1.36rem;
+    font-size: 1.3rem;
     padding: 0.3rem 0.9rem;
     background: var(--p-content-background);
     border: 0.1rem solid var(--p-content-border-color);
