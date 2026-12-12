@@ -640,13 +640,19 @@ function createSearchFilters(): SearchFilters {
                     mvtParamsKey !== mvtContextParamsKey
                 ) {
                     if (isMapShown.value) {
-                        mapContextRequest = createSearchMVTContext(
-                            mvtParams,
-                        ).catch((error) => {
-                            throw new Error(
-                                `Failed to create MVT context: ${error.message}`,
-                            );
-                        });
+                        mapContextRequest = createSearchMVTContext(mvtParams)
+                            .then((context) => {
+                                if (requestId === latestSearchRequestId) {
+                                    mvtContextId.value = context.context_id;
+                                    mvtContextParamsKey = mvtParamsKey;
+                                }
+                                return context;
+                            })
+                            .catch((error) => {
+                                throw new Error(
+                                    `Failed to create MVT context: ${error.message}`,
+                                );
+                            });
                     } else {
                         mvtContextId.value = null;
                         mvtContextParamsKey = null;
