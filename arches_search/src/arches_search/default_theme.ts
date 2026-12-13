@@ -161,6 +161,14 @@ const cssOverrides = {
         "--arches-search-saved-search-match-bg": "var(--p-yellow-200)",
         "--arches-search-saved-search-delete-bg": "var(--p-red-50)",
         "--arches-search-saved-search-delete-text": "var(--p-red-600)",
+
+        // Search landing page footer: dark in both themes, like the hero
+        "--arches-search-footer-bg": "#0c1520",
+        "--arches-search-footer-border": "rgba(255, 255, 255, 0.09)",
+        "--arches-search-footer-heading": "#ffffff",
+        "--arches-search-footer-text": "rgba(255, 255, 255, 0.72)",
+        "--arches-search-footer-muted": "rgba(255, 255, 255, 0.52)",
+        "--arches-search-footer-link-hover": "#ffffff",
     },
     ".p-theme-dark": {
         "--arches-search-page-bg": "var(--p-surface-950)",
@@ -186,6 +194,8 @@ const cssOverrides = {
         "--arches-search-saved-search-delete-bg":
             "color-mix(in srgb, var(--p-red-500) 14%, transparent)",
         "--arches-search-saved-search-delete-text": "var(--p-red-400)",
+
+        "--arches-search-footer-bg": "#000814",
 
         "--arches-search-filter-resource-type-bg": "var(--p-primary-950)",
         "--arches-search-filter-resource-type-border": "var(--p-primary-700)",
