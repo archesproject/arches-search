@@ -629,6 +629,7 @@ function queryTypeLabel(search: SavedSearch): string {
 
 .item-name {
     font-weight: 600;
+    font-size: 1.4rem;
     color: var(--p-text-color);
     flex: 1;
     min-width: 0;

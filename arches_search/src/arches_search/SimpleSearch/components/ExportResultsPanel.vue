@@ -383,6 +383,7 @@ function onExport(): void {
 .concepts-options {
     display: flex;
     gap: 2rem;
+    font-size: 1.3rem;
 }
 
 .concepts-option {
