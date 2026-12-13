@@ -1,6 +1,7 @@
 from itertools import islice
 
 from django.contrib.postgres.expressions import ArraySubquery
+from django.core.exceptions import EmptyResultSet
 from django.db import connection
 from django.db.models import OuterRef, Q, Subquery
 from django.db.models.functions import Collate
@@ -122,11 +123,11 @@ def _matching_value_ids(query, vocabulary_datatypes):
         offset += batch_size
 
 
-def _find_record_rows(query, vocabulary_datatypes, user, readable_nodes, limit):
+def _find_record_row_ids(query, vocabulary_datatypes, user, readable_nodes, limit):
     """
     The first `limit` record values matching query that the user may see, in
-    alphabetical order, each as one of the user's rows holding it. None when the
-    user can see too few of them for this to beat _find_distinct_matches.
+    alphabetical order, each as the id of one of the user's rows holding it. None
+    when the user can see too few of them for this to beat _find_distinct_match_ids.
     """
     matching_value_ids = _matching_value_ids(query, vocabulary_datatypes)
     rows_holding_value = _rows_holding_value(readable_nodes)
@@ -168,40 +169,36 @@ def _find_record_rows(query, vocabulary_datatypes, user, readable_nodes, limit):
         offset += window
         window *= 2
 
-    row_ids = row_ids[:limit]
-    rows_by_id = {
-        row["id"]: row
-        for row in TermSearch.objects.filter(pk__in=row_ids).values(
-            "id", "datatype", "value", "resourceinstanceid", "graph_slug"
-        )
-    }
-    return [rows_by_id[row_id] for row_id in row_ids]
+    return row_ids[:limit]
 
 
-def _find_distinct_matches(term_filter, user, readable_nodes, limit):
+def _find_distinct_match_ids(term_filter, user, readable_nodes, limit):
     """
-    The first `limit` distinct (value, datatype) rows matching term_filter
-    that the user may see, in alphabetical order.
+    The ids of the first `limit` distinct (value, datatype) rows matching
+    term_filter that the user may see, in alphabetical order.
     """
-    visible_rows = permission_backend.filter_resource_queryset(
-        user,
-        readable_nodes.exclude_unreadable_rows(TermSearch.objects.filter(term_filter)),
-    )
-    return list(
-        visible_rows.annotate(value_prefix=value_prefix("value"))
-        .values(
-            "id",
-            "datatype",
-            "value",
-            "value_prefix",
-            "node_alias",
-            "tileid",
-            "resourceinstanceid",
-            "graph_slug",
+    visible_rows = (
+        permission_backend.filter_resource_queryset(
+            user,
+            readable_nodes.exclude_unreadable_rows(
+                TermSearch.objects.filter(term_filter)
+            ),
         )
-        .distinct("value_prefix", "value", "datatype")
-        .order_by("value_prefix", "value", "datatype", "id")[:limit]
+        .annotate(value_prefix=value_prefix("value"))
+        .values("id", "value_prefix", "value", "datatype")
     )
+    try:
+        sql, params = visible_rows.query.sql_with_params()
+    except EmptyResultSet:
+        return []
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"WITH visible AS MATERIALIZED ({sql}) "
+            "SELECT DISTINCT ON (value_prefix, value, datatype) id FROM visible "
+            "ORDER BY value_prefix, value, datatype, id LIMIT %s",
+            [*params, limit],
+        )
+        return [row_id for (row_id,) in cursor.fetchall()]
 
 
 def _used_items(datatype, matching_items, user, readable_nodes):
@@ -266,17 +263,24 @@ def build_term_suggestions(query, request):
 
     readable_nodes = ReadableNodes(request.user)
     vocabulary_datatypes = IndexingFactory().vocabulary_datatypes()
-    record_rows = _find_record_rows(
+    record_row_ids = _find_record_row_ids(
         query, vocabulary_datatypes, request.user, readable_nodes, MAX_RESULTS
     )
-    if record_rows is None:
-        record_rows = _find_distinct_matches(
+    if record_row_ids is None:
+        record_row_ids = _find_distinct_match_ids(
             build_suggestion_match_filter(query)
             & ~Q(datatype__in=vocabulary_datatypes),
             request.user,
             readable_nodes,
             MAX_RESULTS,
         )
+    rows_by_id = {
+        row["id"]: row
+        for row in TermSearch.objects.filter(pk__in=record_row_ids).values(
+            "id", "datatype", "value", "resourceinstanceid", "graph_slug"
+        )
+    }
+    record_rows = [rows_by_id[row_id] for row_id in record_row_ids]
 
     vocabulary_items = _vocabulary_items(
         query, vocabulary_datatypes, request.user, readable_nodes
