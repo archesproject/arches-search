@@ -19,6 +19,7 @@ import AdvancedSearchHelp from "@/arches_search/AdvancedSearch/components/Advanc
 import OperandPanel from "@/arches_search/AdvancedSearch/components/OperandPanel/OperandPanel.vue";
 import PayloadAnalyzer from "@/arches_search/AdvancedSearch/components/PayloadAnalyzer/PayloadAnalyzer.vue";
 import QueryBuilder from "@/arches_search/AdvancedSearch/components/QueryBuilder/QueryBuilder.vue";
+import ResourceTypeChooser from "@/arches_search/AdvancedSearch/components/ResourceTypeChooser/ResourceTypeChooser.vue";
 import SearchResults from "@/arches_search/SearchResults/SearchResults.vue";
 import ExportResultsPanel from "@/arches_search/SimpleSearch/components/ExportResultsPanel.vue";
 import ResultsToolbar from "@/arches_search/SimpleSearch/components/ResultsToolbar.vue";
@@ -66,11 +67,19 @@ import type {
     SearchDefinition,
     SortSpec,
 } from "@/arches_search/SimpleSearch/types.ts";
+import type { SelectResourceTypeEvent } from "@/arches_search/components/ResourceTypeGrid/ResourceTypeGrid.vue";
 
 // Kept out of the search page's own code, as most visits never open it and it
 // brings a graph library with it
 const RelationshipGraph = defineAsyncComponent(
     () => import("@/arches_search/RelationshipGraph/RelationshipGraph.vue"),
+);
+// Draws with the same graph library, so it is kept out the same way
+const ModelRelationshipsPanel = defineAsyncComponent(
+    () =>
+        import(
+            "@/arches_search/AdvancedSearch/components/ModelRelationshipsPanel/ModelRelationshipsPanel.vue"
+        ),
 );
 
 const FIRST_RESULTS_PAGE = 1;
@@ -124,6 +133,9 @@ const searchError = ref<Error | null>(null);
 const searchedGraphSlug = ref<string | null>(null);
 const sortSpecs = ref<SortSpec[]>([]);
 const isDescribeVisible = ref(false);
+// Whether the idle side panel shows the help instead of the relationships of
+// the chosen model
+const isHelpRequested = ref(false);
 
 provide("datatypesToAdvancedSearchFacets", datatypesToAdvancedSearchFacets);
 provide("graphs", graphs);
@@ -131,13 +143,18 @@ provide("getNodesForGraphId", getNodesForGraphId);
 provide("getRelatableNodesTreeForGraphId", getRelatableNodesTreeForGraphId);
 provide("getRelatableNodesTreeForGraphPair", getRelatableNodesTreeForGraphPair);
 
-const { root, prunedPayload, panelRowId, clearQuery, closeRowPanel } =
+const { root, prunedPayload, panelRowId, startQuery, closeRowPanel } =
     provideQueryBuilder({
         graphs,
         datatypesToAdvancedSearchFacets,
         operandComponents,
         getNodesForGraphId,
     });
+
+// The models a query can start from, as the query builder offers them
+const searchableGraphs = computed<GraphModel[]>(() =>
+    graphs.value.filter((graph) => graph.isresource && graph.is_active),
+);
 
 const sortField = computed<ResultsSortField>(() =>
     sortFieldForSpecs(sortSpecs.value),
@@ -289,8 +306,26 @@ function onSearch(): void {
     void performSearch(FIRST_RESULTS_PAGE);
 }
 
+// A query with no conditions finds every record of its model, so the first
+// page of them is shown straight away, before any condition is added
+function onSelectResourceType({ graphSlug }: SelectResourceTypeEvent): void {
+    isHelpRequested.value = false;
+    startQuery(graphSlug);
+    searchNewModel();
+}
+
+// A sort chosen for the previous model may not apply to the new one
+function searchNewModel(): void {
+    sortSpecs.value = [];
+    onSearch();
+}
+
+// Clears the conditions but keeps the model, as going back to the choice of
+// model is a change of model, which the query builder offers on its own
 function onClearAll(): void {
-    clearQuery();
+    if (root.value) {
+        startQuery(root.value.graphSlug);
+    }
     applyAdvancedQuery(null);
     searchedGraphSlug.value = null;
     searchResults.value = null;
@@ -323,6 +358,7 @@ async function onRunSavedQuery(
     queryDefinition: Record<string, unknown>,
     searchName: string,
 ): Promise<void> {
+    isHelpRequested.value = false;
     const definition = parseSearchDefinition(queryDefinition);
     try {
         await applySearchDefinition(definition, searchName);
@@ -372,6 +408,15 @@ function onExportResults(exportRequest: ExportRequest): void {
             {{ loadError.message }}
         </Message>
 
+        <ResourceTypeChooser
+            v-else-if="!root"
+            :resource-types="searchableGraphs"
+            @select-resource-type="onSelectResourceType"
+            @run-saved-search="
+                onRunSavedQuery($event.queryDefinition, $event.searchName)
+            "
+        />
+
         <Splitter
             v-else
             class="advanced-search-splitter"
@@ -389,6 +434,7 @@ function onExportResults(exportRequest: ExportRequest): void {
                     @search="onSearch"
                     @describe="isDescribeVisible = true"
                     @clear-all="onClearAll"
+                    @change-model="searchNewModel"
                 />
                 <ResultsToolbar
                     :total-results="resultCount"
@@ -424,11 +470,7 @@ function onExportResults(exportRequest: ExportRequest): void {
                     v-else
                     class="advanced-search-empty"
                 >
-                    {{
-                        $gettext(
-                            "Choose a resource model, add conditions and click Search.",
-                        )
-                    }}
+                    {{ $gettext("Add conditions and click Search.") }}
                 </span>
             </SplitterPanel>
 
@@ -455,6 +497,7 @@ function onExportResults(exportRequest: ExportRequest): void {
                     <SavedSearchPanel
                         v-else-if="isSavedSearchesOpen"
                         :definition-to-save="definitionToSave"
+                        :only-advanced-queries="true"
                         @run-query="onRunSavedQuery"
                         @close="closeSidePanel()"
                     />
@@ -465,7 +508,16 @@ function onExportResults(exportRequest: ExportRequest): void {
                         @export="onExportResults"
                         @close="closeSidePanel()"
                     />
-                    <AdvancedSearchHelp v-else />
+                    <AdvancedSearchHelp
+                        v-else-if="isHelpRequested"
+                        :can-go-back="true"
+                        @back="isHelpRequested = false"
+                    />
+                    <ModelRelationshipsPanel
+                        v-else
+                        :graph-slug="root.graphSlug"
+                        @open-help="isHelpRequested = true"
+                    />
                 </div>
             </SplitterPanel>
         </Splitter>
@@ -504,6 +556,12 @@ body:has(.advanced-search)
     )
     .p-inputtext {
     border-radius: 0.2rem;
+    font-size: 1.2rem;
+}
+
+/* Toasts are teleported too, and the theme sizes their summary and detail
+   on their own */
+body:has(.advanced-search) :is(.p-toast-summary, .p-toast-detail) {
     font-size: 1.2rem;
 }
 </style>
