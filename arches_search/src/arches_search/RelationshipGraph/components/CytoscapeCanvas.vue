@@ -44,9 +44,16 @@ const LAYOUT_NODE_SPACING = 16;
 const LAYOUT_MAX_SIMULATION_MS = 2500;
 const POPUP_GAP = 8;
 
-const { nodes, edges } = defineProps<{
+// `showsDetails` is off where the nodes are not resources (a diagram of
+// models), as the details popup looks a node up as a resource.
+const {
+    nodes,
+    edges,
+    showsDetails = true,
+} = defineProps<{
     nodes: GraphNode[];
     edges: GraphEdge[];
+    showsDetails?: boolean;
 }>();
 
 defineExpose({ fitToGraph });
@@ -103,7 +110,9 @@ onMounted(() => {
         wheelSensitivity: WHEEL_SENSITIVITY,
     });
 
-    cy.on("tap", "node, edge", (event) => selectElement(event.target.id()));
+    cy.on("tap", "node, edge", (event) => {
+        if (showsDetails) selectElement(event.target.id());
+    });
     cy.on("tap", (event) => {
         if (event.target === cy) closePopup();
     });

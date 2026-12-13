@@ -23,6 +23,7 @@ import type {
 const SEARCH_EVENT = "search" as const;
 const DESCRIBE_EVENT = "describe" as const;
 const CLEAR_ALL_EVENT = "clear-all" as const;
+const CHANGE_MODEL_EVENT = "change-model" as const;
 
 const { isSearching } = defineProps<{
     isSearching: boolean;
@@ -32,6 +33,7 @@ const emit = defineEmits<{
     (event: typeof SEARCH_EVENT): void;
     (event: typeof DESCRIBE_EVENT): void;
     (event: typeof CLEAR_ALL_EVENT): void;
+    (event: typeof CHANGE_MODEL_EVENT): void;
 }>();
 
 const graphs = inject<Ref<GraphModel[]>>("graphs")!;
@@ -75,14 +77,21 @@ function onSelectGraph(graphSlug: string): void {
         pendingGraphSlug.value = graphSlug;
         return;
     }
-    queryBuilder.startQuery(graphSlug);
+    changeModel(graphSlug);
 }
 
 function onConfirmGraphChange(): void {
     if (pendingGraphSlug.value) {
-        queryBuilder.startQuery(pendingGraphSlug.value);
+        changeModel(pendingGraphSlug.value);
     }
     pendingGraphSlug.value = null;
+}
+
+// The page searches the new model straight away, as it does for the model
+// picked when it opens
+function changeModel(graphSlug: string): void {
+    queryBuilder.startQuery(graphSlug);
+    emit(CHANGE_MODEL_EVENT);
 }
 
 function onCancelGraphChange(): void {

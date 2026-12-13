@@ -5,12 +5,32 @@ import Accordion from "openvue/accordion";
 import AccordionContent from "openvue/accordioncontent";
 import AccordionHeader from "openvue/accordionheader";
 import AccordionPanel from "openvue/accordionpanel";
+import Button from "openvue/button";
+
+const BACK_EVENT = "back" as const;
+
+// The help can be opened from another side panel, which it then goes back to
+const { canGoBack = false } = defineProps<{
+    canGoBack?: boolean;
+}>();
+
+const emit = defineEmits<{
+    (event: typeof BACK_EVENT): void;
+}>();
 
 const { $gettext } = useGettext();
 </script>
 
 <template>
     <div class="advanced-search-help">
+        <Button
+            v-if="canGoBack"
+            class="advanced-search-help-back"
+            icon="pi pi-arrow-left"
+            variant="link"
+            :label="$gettext('Back to relationships')"
+            @click="emit(BACK_EVENT)"
+        />
         <h3 class="advanced-search-help-title">
             <i
                 aria-hidden="true"
@@ -29,7 +49,7 @@ const { $gettext } = useGettext();
                         <p>
                             {{
                                 $gettext(
-                                    "Every advanced search looks for one resource model. Choose it in the sentence at the top before adding conditions.",
+                                    "Every advanced search looks for one resource model, chosen when the page opens. To switch, pick another in the sentence at the top.",
                                 )
                             }}
                         </p>
@@ -174,6 +194,19 @@ const { $gettext } = useGettext();
     flex-direction: column;
     gap: 1.2rem;
     padding: 2rem;
+}
+
+.advanced-search-help .advanced-search-help-back.p-button {
+    align-self: flex-start;
+    padding: 0;
+    color: var(--arches-search-sec-btn-text);
+    font-size: 1.2rem;
+    font-weight: 500;
+    text-decoration: none;
+}
+
+.advanced-search-help .advanced-search-help-back.p-button:not(:disabled):hover {
+    color: var(--p-text-color);
 }
 
 .advanced-search-help .advanced-search-help-title {
