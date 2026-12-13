@@ -137,6 +137,12 @@ const cssOverrides = {
         "--arches-search-query-negate-border": "#fca5a5",
         "--arches-search-query-negate-text": "#b91c1c",
         "--arches-search-query-model-pill-bg": "#e2e8f0",
+        // Saved search cards on the search landing page
+        "--arches-search-saved-search-dynamic-icon-bg": "var(--p-green-600)",
+        "--arches-search-saved-search-snapshot-icon-bg": "var(--p-surface-500)",
+        "--arches-search-saved-search-match-bg": "var(--p-yellow-200)",
+        "--arches-search-saved-search-delete-bg": "var(--p-red-50)",
+        "--arches-search-saved-search-delete-text": "var(--p-red-600)",
     },
     ".p-theme-dark": {
         "--arches-search-page-bg": "#0a0a0a",
@@ -155,6 +161,13 @@ const cssOverrides = {
         "--arches-search-filter-resource-type-bg": "#042f2e",
         "--arches-search-filter-resource-type-border": "#0d9488",
         "--arches-search-filter-resource-type-text": "#34d399",
+
+        "--arches-search-saved-search-dynamic-icon-bg": "var(--p-green-700)",
+        "--arches-search-saved-search-snapshot-icon-bg": "var(--p-surface-600)",
+        "--arches-search-saved-search-match-bg": "var(--p-yellow-800)",
+        "--arches-search-saved-search-delete-bg":
+            "color-mix(in srgb, var(--p-red-500) 14%, transparent)",
+        "--arches-search-saved-search-delete-text": "var(--p-red-400)",
 
         "--arches-search-filter-time-bg": "#2d1f07",
         "--arches-search-filter-time-border": "#a16207",
