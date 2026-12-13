@@ -678,6 +678,13 @@ class NodePermissionFilteringTest(AdvancedSearchSetupMixin, TestCase):
             "the unreadable value is suggested to a user who can read it"
         ):
             self.assertIn("CHILD", suggestions_as(self.admin, "CHILD"))
+        with self.subTest("users who see few values skip unreadable values too"):
+            with mock.patch(
+                "arches_search.utils.term_search.suggestions._find_record_row_ids",
+                return_value=None,
+            ):
+                self.assertNotIn("CHILD", suggestions_as(self.restricted, "CHILD"))
+                self.assertIn("ALPHA", suggestions_as(self.restricted, "ALPHA"))
 
     # --- what the search reports about nodes ---
 
