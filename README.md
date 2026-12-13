@@ -708,6 +708,11 @@ not find "painting") or the beginning of a word that is not last ("bron bowl"
 does not find "bronze bowl"), the same as Arches' Elasticsearch search. All of
 a term's words must be in one value.
 
+Words are split at spaces, so text in a language written without them, such as
+Chinese, Japanese or Thai, is one long word: "東京" finds
+"東京国立博物館の赤色の花瓶" but "花瓶" does not. `LIKE` clauses match inside
+values and do find it, as do term suggestions from three characters on.
+
 A term can instead be an object, which may name the one indexed datatype it
 matches. That is how a controlled term picked from the term suggestions matches
 only `reference` (or `concept`) values, rather than any text that happens to
@@ -1424,7 +1429,8 @@ or `advancedQuery` existed still load.
 
 `GET /api/term-suggestions?q=<text>` — the typeahead behind the search bar,
 returning the indexed terms a query prefix matches.
-Queries shorter than three characters return nothing. Values of datatypes with
+Queries shorter than three characters return nothing, including one- and
+two-character words in Chinese and Japanese. Values of datatypes with
 a [vocabulary hierarchy](#vocabulary-hierarchy) come back flagged
 `controlled_term`, and those naming an item come back once per vocabulary item,
 with its `item_id` and its path: from the list down to a list item, or from the
