@@ -3,7 +3,7 @@ import uuid
 from django.contrib.gis.db.models import GeometryField
 from django.db import models
 from django.db.models import F
-from django.db.models.functions import Upper
+from django.db.models.functions import MD5, Upper
 from django.contrib.postgres.indexes import GinIndex, GistIndex, OpClass
 from django.contrib.postgres.search import SearchVectorField
 from django.contrib.contenttypes.models import ContentType
@@ -11,6 +11,7 @@ from django.utils.translation import gettext_lazy as _
 from arches.app.models.fields.i18n import I18n_TextField
 from django.contrib.postgres.search import SearchVector
 from django.conf import settings
+from arches_search.utils.sql_expressions import value_prefix
 
 
 class SearchFacet(models.Model):
@@ -271,6 +272,34 @@ class TermSearch(models.Model):
             GinIndex(
                 name="term_value_trgm", fields=["value"], opclasses=["gin_trgm_ops"]
             ),
+            models.Index(value_prefix("value"), name="term_value_prefix"),
+        ]
+
+
+class TermValue(models.Model):
+    """Each distinct value of TermSearch, so suggestions read one row per value."""
+
+    id = models.AutoField(primary_key=True)
+    value = models.TextField()
+    datatype = models.TextField()
+    search_vector = models.GeneratedField(
+        expression=SearchVector("value", config="arches_search_words"),
+        output_field=SearchVectorField(),
+        db_persist=True,
+    )
+
+    class Meta:
+        managed = True
+        db_table = "arches_search_term_values"
+        constraints = [
+            models.UniqueConstraint(
+                MD5("value"), F("datatype"), name="term_value_unique"
+            ),
+        ]
+        indexes = [
+            models.Index(value_prefix("value"), name="term_value_order"),
+            GinIndex(OpClass("value", name="gin_trgm_ops"), name="term_value_trigram"),
+            GinIndex(fields=["search_vector"], name="term_value_vector"),
         ]
 
 

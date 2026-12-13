@@ -21,6 +21,8 @@ from arches.app.models.models import (
 )
 
 from arches.extensions.controlled_lists.models import List, ListItem, ListItemValue
+from arches_search.indexing.term_values import refresh_term_values
+from arches_search.models.models import TermSearch
 from arches_search.utils.readable_nodes import ReadableNodes
 from arches_search.utils.term_search.matching import get_related_resources_by_terms
 
@@ -178,6 +180,81 @@ class TermSuggestionViewTests(TestCase):
         self.assertEqual(match["additional_info"], {})
         self.assertEqual(match["graph_icon"], "fa fa-flask")
         self.assertEqual(match["graph_name"], "Term Suggestion Test Graph")
+
+    def test_suggestions_sort_in_unicode_order(self):
+        resource = ResourceInstance.objects.create(
+            resourceinstanceid=uuid.uuid4(), graph=self.graph
+        )
+        tile = TileModel.objects.create(
+            tileid=uuid.uuid4(),
+            nodegroup=self.string_nodegroup,
+            resourceinstance=resource,
+            data={},
+            provisionaledits=None,
+        )
+        for value in ["나전 red bowl", "Covered jar", "Zebra red", "Red vase"]:
+            TermSearch.objects.create(
+                tileid=tile,
+                resourceinstanceid=resource,
+                graph_slug=self.graph.slug,
+                node_alias=self.string_node.alias,
+                language="en",
+                datatype="string",
+                value=value,
+            )
+        refresh_term_values()
+
+        response = self.client.get(reverse("term_suggestion_search"), {"q": "red"})
+
+        self.assertEqual(
+            [
+                result["text"]
+                for result in response.json()["results"]
+                if result["text"]
+                in {"나전 red bowl", "Covered jar", "Zebra red", "Red vase"}
+            ],
+            ["Covered jar", "Red vase", "Zebra red", "나전 red bowl"],
+        )
+
+    def test_a_value_is_suggested_from_its_lowest_row_id(self):
+        rows = [
+            TermSearch.objects.create(
+                tileid=self.string_tile,
+                resourceinstanceid=self.string_resource,
+                graph_slug=self.graph.slug,
+                node_alias=self.string_node.alias,
+                language="en",
+                datatype="string",
+                value="Amber glaze",
+            )
+            for _ in range(2)
+        ]
+        # Rewriting the lower row stores it after the other one.
+        TermSearch.objects.filter(pk=rows[0].pk).update(language="en")
+        refresh_term_values()
+
+        response = self.client.get(reverse("term_suggestion_search"), {"q": "amber"})
+
+        self.assertEqual(
+            [
+                result["id"]
+                for result in response.json()["results"]
+                if result["text"] == "Amber glaze"
+            ],
+            [rows[0].pk],
+        )
+
+    def test_a_value_no_row_holds_any_more_is_not_suggested(self):
+        self._reindex()
+        TermSearch.objects.filter(value="zephyrblue mineral sample").update(
+            value="mineral sample"
+        )
+
+        response = self.client.get(
+            reverse("term_suggestion_search"), {"q": "zephyrblue"}
+        )
+
+        self.assertEqual(response.json()["results"], [])
 
     def test_reference_datatype_match_includes_item_path(self):
         self._reindex()
