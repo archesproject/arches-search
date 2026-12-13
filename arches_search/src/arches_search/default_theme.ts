@@ -154,6 +154,13 @@ const cssOverrides = {
         // Aura's warn message text (yellow 600) is 2.8:1 on its own amber
         // background; yellow 800 reaches 6.6:1 (WCAG 2.2 AA needs 4.5:1).
         "--arches-search-warn-message-text": "var(--p-yellow-800)",
+
+        // Saved search cards on the search landing page
+        "--arches-search-saved-search-dynamic-icon-bg": "var(--p-green-600)",
+        "--arches-search-saved-search-snapshot-icon-bg": "var(--p-surface-500)",
+        "--arches-search-saved-search-match-bg": "var(--p-yellow-200)",
+        "--arches-search-saved-search-delete-bg": "var(--p-red-50)",
+        "--arches-search-saved-search-delete-text": "var(--p-red-600)",
     },
     ".p-theme-dark": {
         "--arches-search-page-bg": "var(--p-surface-950)",
@@ -172,6 +179,13 @@ const cssOverrides = {
 
         "--arches-search-live-bg": "#052e16",
         "--arches-search-live-text": "#4ade80",
+
+        "--arches-search-saved-search-dynamic-icon-bg": "var(--p-green-700)",
+        "--arches-search-saved-search-snapshot-icon-bg": "var(--p-surface-600)",
+        "--arches-search-saved-search-match-bg": "var(--p-yellow-800)",
+        "--arches-search-saved-search-delete-bg":
+            "color-mix(in srgb, var(--p-red-500) 14%, transparent)",
+        "--arches-search-saved-search-delete-text": "var(--p-red-400)",
 
         "--arches-search-filter-resource-type-bg": "var(--p-primary-950)",
         "--arches-search-filter-resource-type-border": "var(--p-primary-700)",
