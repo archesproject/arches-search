@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch, watchEffect } from "vue";
+import { computed, nextTick, ref, watch, watchEffect } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
+import Checkbox from "openvue/checkbox";
 import InputText from "openvue/inputtext";
 import Select from "openvue/select";
 import Textarea from "openvue/textarea";
@@ -14,13 +15,14 @@ import {
     createSavedSearch,
     getSavedSearches,
     deleteSavedSearch,
-    updateSavedSearchQuery,
+    updateSavedSearch,
 } from "@/arches_search/SimpleSearch/api.ts";
 import { hasAdvancedQuery } from "@/arches_search/SearchLanding/saved-searches.ts";
 import { ADVANCED_QUERY_KEY } from "@/arches_search/SimpleSearch/types.ts";
 
 import type {
     SavedSearch,
+    SavedSearchChanges,
     SearchDefinition,
     SortOption,
 } from "@/arches_search/SimpleSearch/types.ts";
@@ -36,6 +38,9 @@ const SORT_OLDEST = "oldest" as const;
 
 const RUN_QUERY_EVENT = "run-query" as const;
 const CLOSE_EVENT = "close" as const;
+
+const EDIT_NAME_ID_PREFIX = "saved-search-edit-name-";
+const EDIT_BUTTON_ID_PREFIX = "saved-search-edit-button-";
 
 type SavedSearchSortValue =
     | typeof SORT_A_TO_Z
@@ -81,19 +86,52 @@ const isLoading = ref(false);
 const saveSearchName = ref("");
 const saveSearchDescription = ref("");
 const isSaving = ref(false);
-const confirmingUpdateId = ref<string | null>(null);
-const updatingId = ref<string | null>(null);
+const editingId = ref<string | null>(null);
+const editName = ref("");
+const editDescription = ref("");
+const replacesQuery = ref(false);
+const isSavingEdit = ref(false);
 
-// Advanced Search lists only advanced searches, so an update there must keep
-// one: with no conditions there is no advanced query to save.
-const needsConditionsToUpdate = computed<boolean>(
+// Advanced Search lists only advanced searches, so replacing a query there
+// must keep one: with no conditions there is no advanced query to save.
+const needsConditionsToReplaceQuery = computed<boolean>(
     () =>
         onlyAdvancedQueries &&
         definitionToSave !== null &&
         !(ADVANCED_QUERY_KEY in definitionToSave.queries),
 );
-const isUpdateDisabled = computed<boolean>(
-    () => definitionToSave === null || needsConditionsToUpdate.value,
+const canReplaceQuery = computed<boolean>(
+    () => definitionToSave !== null && !needsConditionsToReplaceQuery.value,
+);
+const editedSearch = computed<SavedSearch | undefined>(() =>
+    searches.value.find(
+        (savedSearch) => savedSearch.savedsearchid === editingId.value,
+    ),
+);
+const editChanges = computed<SavedSearchChanges>(() => {
+    const search = editedSearch.value;
+    const changes: SavedSearchChanges = {};
+    if (!search) {
+        return changes;
+    }
+    const name = editName.value.trim();
+    const description = editDescription.value.trim();
+    if (name !== search.name) {
+        changes.name = name;
+    }
+    if (description !== (search.description ?? "")) {
+        changes.description = description;
+    }
+    if (replacesQuery.value && canReplaceQuery.value && definitionToSave) {
+        changes.query_definition = definitionToSave;
+    }
+    return changes;
+});
+const isEditSaveDisabled = computed<boolean>(
+    () =>
+        isSavingEdit.value ||
+        editName.value.trim() === "" ||
+        Object.keys(editChanges.value).length === 0,
 );
 
 const isSaveDisabled = computed<boolean>(
@@ -199,30 +237,53 @@ function sortSearches(items: SavedSearch[]): SavedSearch[] {
     return sorted;
 }
 
-async function onConfirmUpdate(search: SavedSearch): Promise<void> {
-    if (!definitionToSave) {
+function startEditing(search: SavedSearch): void {
+    editingId.value = search.savedsearchid;
+    editName.value = search.name;
+    editDescription.value = search.description ?? "";
+    replacesQuery.value = false;
+    void nextTick(() => {
+        document
+            .getElementById(`${EDIT_NAME_ID_PREFIX}${search.savedsearchid}`)
+            ?.focus();
+    });
+}
+
+function stopEditing(): void {
+    const savedsearchid = editingId.value;
+    editingId.value = null;
+    // The form is gone, so return focus to the Edit button that opened it
+    void nextTick(() => {
+        document
+            .getElementById(`${EDIT_BUTTON_ID_PREFIX}${savedsearchid}`)
+            ?.focus();
+    });
+}
+
+async function onSaveEdit(): Promise<void> {
+    const search = editedSearch.value;
+    if (!search || isEditSaveDisabled.value) {
         return;
     }
-    updatingId.value = search.savedsearchid;
+    isSavingEdit.value = true;
     try {
-        const updatedSearch = await updateSavedSearchQuery(
+        const updatedSearch = await updateSavedSearch(
             search.savedsearchid,
-            definitionToSave,
+            editChanges.value,
         );
         searches.value = searches.value.map((savedSearch) =>
             savedSearch.savedsearchid === search.savedsearchid
                 ? { ...savedSearch, ...updatedSearch }
                 : savedSearch,
         );
-        confirmingUpdateId.value = null;
+        stopEditing();
         toast.add({
             severity: "success",
             life: 3000,
-            summary: $gettext("Search updated"),
-            detail: interpolate(
-                $gettext("“%{name}” now uses the current search."),
-                { name: search.name },
-            ),
+            summary: $gettext("Saved search updated"),
+            detail: interpolate($gettext("“%{name}” was saved."), {
+                name: updatedSearch.name,
+            }),
         });
     } catch (error) {
         toast.add({
@@ -232,7 +293,7 @@ async function onConfirmUpdate(search: SavedSearch): Promise<void> {
             detail: (error as Error).message,
         });
     } finally {
-        updatingId.value = null;
+        isSavingEdit.value = false;
     }
 }
 
@@ -384,17 +445,6 @@ function queryTypeLabel(search: SavedSearch): string {
                 </div>
             </div>
 
-            <p
-                v-if="activeTab === MINE_TAB && needsConditionsToUpdate"
-                class="panel-hint"
-            >
-                {{
-                    $gettext(
-                        "Add conditions to the current search to update a saved search with it.",
-                    )
-                }}
-            </p>
-
             <div class="panel-list">
                 <div
                     v-if="isLoading"
@@ -453,40 +503,108 @@ function queryTypeLabel(search: SavedSearch): string {
                     >
                         {{ $gettext("No description provided") }}
                     </p>
-                    <div
-                        v-if="confirmingUpdateId === search.savedsearchid"
-                        class="item-confirm"
-                        role="alert"
+                    <form
+                        v-if="editingId === search.savedsearchid"
+                        class="item-edit"
+                        :aria-label="
+                            interpolate($gettext('Edit %{name}'), {
+                                name: search.name,
+                            })
+                        "
+                        @submit.prevent="onSaveEdit"
+                        @keydown.esc="stopEditing"
                     >
-                        <span class="item-confirm-text">
-                            {{
-                                interpolate(
+                        <div class="save-form-field">
+                            <label
+                                class="save-form-label"
+                                :for="`${EDIT_NAME_ID_PREFIX}${search.savedsearchid}`"
+                            >
+                                {{ $gettext("Search name") }}
+                            </label>
+                            <InputText
+                                :id="`${EDIT_NAME_ID_PREFIX}${search.savedsearchid}`"
+                                v-model="editName"
+                                class="save-form-input"
+                                :fluid="true"
+                                :invalid="editName.trim() === ''"
+                            />
+                        </div>
+                        <div class="save-form-field">
+                            <label
+                                class="save-form-label"
+                                :for="`saved-search-edit-description-${search.savedsearchid}`"
+                            >
+                                {{ $gettext("Description") }}
+                            </label>
+                            <Textarea
+                                :id="`saved-search-edit-description-${search.savedsearchid}`"
+                                v-model="editDescription"
+                                class="save-form-input"
+                                rows="3"
+                                :fluid="true"
+                            />
+                        </div>
+                        <div
+                            v-if="isDynamicQuery(search)"
+                            class="item-edit-replace"
+                        >
+                            <Checkbox
+                                v-model="replacesQuery"
+                                :input-id="`saved-search-edit-replace-${search.savedsearchid}`"
+                                :binary="true"
+                                :disabled="!canReplaceQuery"
+                                :aria-describedby="
+                                    needsConditionsToReplaceQuery
+                                        ? `saved-search-edit-replace-hint-${search.savedsearchid}`
+                                        : undefined
+                                "
+                            />
+                            <label
+                                class="item-edit-replace-label"
+                                :for="`saved-search-edit-replace-${search.savedsearchid}`"
+                            >
+                                {{
                                     $gettext(
-                                        "Replace the query saved in “%{name}” with the current search?",
-                                    ),
-                                    { name: search.name },
+                                        "Replace the saved query with the current search",
+                                    )
+                                }}
+                            </label>
+                        </div>
+                        <p
+                            v-if="
+                                isDynamicQuery(search) &&
+                                needsConditionsToReplaceQuery
+                            "
+                            :id="`saved-search-edit-replace-hint-${search.savedsearchid}`"
+                            class="item-edit-hint"
+                        >
+                            {{
+                                $gettext(
+                                    "Add conditions to the current search to save it here.",
                                 )
                             }}
-                        </span>
-                        <div class="item-confirm-actions">
+                        </p>
+                        <div class="item-edit-actions">
                             <Button
                                 size="small"
                                 class="action-btn"
+                                type="button"
                                 :label="$gettext('Cancel')"
                                 :text="true"
-                                :disabled="updatingId === search.savedsearchid"
-                                @click="confirmingUpdateId = null"
+                                :disabled="isSavingEdit"
+                                @click="stopEditing"
                             />
                             <Button
                                 icon="pi pi-check"
                                 size="small"
-                                class="action-btn action-update-confirm"
-                                :label="$gettext('Update')"
-                                :loading="updatingId === search.savedsearchid"
-                                @click="onConfirmUpdate(search)"
+                                class="action-btn action-save-edit"
+                                type="submit"
+                                :label="$gettext('Save')"
+                                :loading="isSavingEdit"
+                                :disabled="isEditSaveDisabled"
                             />
                         </div>
-                    </div>
+                    </form>
                     <div
                         v-else
                         class="item-actions"
@@ -518,25 +636,20 @@ function queryTypeLabel(search: SavedSearch): string {
                             :disabled="true"
                         />
                         <Button
-                            v-if="
-                                activeTab === MINE_TAB && isDynamicQuery(search)
-                            "
-                            icon="pi pi-refresh"
+                            v-if="activeTab === MINE_TAB"
+                            :id="`${EDIT_BUTTON_ID_PREFIX}${search.savedsearchid}`"
+                            icon="pi pi-pencil"
                             icon-pos="left"
                             size="small"
                             class="action-btn"
-                            :label="$gettext('Update')"
+                            :label="$gettext('Edit')"
                             :aria-label="
-                                interpolate(
-                                    $gettext(
-                                        'Update %{name} with the current search',
-                                    ),
-                                    { name: search.name },
-                                )
+                                interpolate($gettext('Edit %{name}'), {
+                                    name: search.name,
+                                })
                             "
                             :text="true"
-                            :disabled="isUpdateDisabled"
-                            @click="confirmingUpdateId = search.savedsearchid"
+                            @click="startEditing(search)"
                         />
                         <Button
                             v-if="activeTab === MINE_TAB"
@@ -715,14 +828,6 @@ function queryTypeLabel(search: SavedSearch): string {
     gap: 0.5rem;
 }
 
-.panel-hint {
-    margin: 0;
-    padding-block: 0.8rem;
-    padding-inline: 1.6rem;
-    font-size: 1.3rem;
-    color: var(--p-text-muted-color);
-}
-
 .panel-empty {
     padding: 1.6rem;
     font-size: 1.3rem;
@@ -856,34 +961,48 @@ function queryTypeLabel(search: SavedSearch): string {
     color: var(--p-red-500);
 }
 
-.item-confirm {
+.item-edit {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    gap: 1rem;
     margin-block-start: 0.2rem;
-    padding: 0.8rem;
+    padding: 1rem;
     border: 0.1rem solid var(--p-content-border-color);
     border-radius: 0.2rem;
     background: var(--p-content-background);
 }
 
-.item-confirm-text {
+.item-edit .item-edit-replace {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+}
+
+.item-edit .item-edit-replace-label {
+    margin: 0;
     font-size: 1.3rem;
+    font-weight: 400;
     color: var(--p-text-color);
 }
 
-.item-confirm-actions {
+.item-edit .item-edit-hint {
+    margin: 0;
+    font-size: 1.2rem;
+    color: var(--p-text-muted-color);
+}
+
+.item-edit .item-edit-actions {
     display: flex;
     gap: 0.4rem;
 }
 
-.action-btn.action-update-confirm {
+.action-btn.action-save-edit {
     border: 0.1rem solid var(--p-primary-color);
     background: var(--p-primary-color);
     color: var(--p-primary-contrast-color);
 }
 
-.action-btn.action-update-confirm:not(:disabled):hover {
+.action-btn.action-save-edit:not(:disabled):hover {
     border: 0.1rem solid var(--p-primary-hover-color);
     background: var(--p-primary-hover-color);
     color: var(--p-primary-contrast-color);

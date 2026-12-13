@@ -5,7 +5,7 @@ import SavedSearchPanel from "@/arches_search/SimpleSearch/components/SavedSearc
 
 import {
     getSavedSearches,
-    updateSavedSearchQuery,
+    updateSavedSearch,
 } from "@/arches_search/SimpleSearch/api.ts";
 
 import type {
@@ -27,7 +27,7 @@ vi.mock("@/arches_search/SimpleSearch/api.ts", () => ({
     createSavedSearch: vi.fn(),
     getSavedSearches: vi.fn(),
     deleteSavedSearch: vi.fn(),
-    updateSavedSearchQuery: vi.fn(),
+    updateSavedSearch: vi.fn(),
 }));
 
 vi.mock("openvue/usetoast", () => ({
@@ -38,15 +38,38 @@ vi.mock("openvue/usetoast", () => ({
 vi.mock("openvue/button", () => ({
     default: {
         name: "ButtonStub",
-        props: { label: { type: String, default: "" } },
+        props: {
+            label: { type: String, default: "" },
+            type: { type: String, default: "button" },
+        },
         emits: ["click"],
         template:
-            "<button type='button' @click=\"$emit('click', $event)\">{{ label }}</button>",
+            "<button :type='type' @click=\"$emit('click', $event)\">{{ label }}</button>",
     },
 }));
 
 vi.mock("openvue/inputtext", () => ({
-    default: { name: "InputTextStub", template: "<input type='text' />" },
+    default: {
+        name: "InputTextStub",
+        props: { modelValue: { type: String, default: "" } },
+        emits: ["update:modelValue"],
+        template:
+            "<input type='text' :value='modelValue' @input=\"$emit('update:modelValue', $event.target.value)\" />",
+    },
+}));
+
+vi.mock("openvue/checkbox", () => ({
+    default: {
+        name: "CheckboxStub",
+        props: {
+            modelValue: { type: Boolean, default: false },
+            inputId: { type: String, default: "" },
+            disabled: { type: Boolean, default: false },
+        },
+        emits: ["update:modelValue"],
+        template:
+            "<input type='checkbox' :id='inputId' :checked='modelValue' :disabled='disabled' @change=\"$emit('update:modelValue', $event.target.checked)\" />",
+    },
 }));
 
 vi.mock("openvue/select", () => ({
@@ -54,7 +77,13 @@ vi.mock("openvue/select", () => ({
 }));
 
 vi.mock("openvue/textarea", () => ({
-    default: { name: "TextareaStub", template: "<textarea />" },
+    default: {
+        name: "TextareaStub",
+        props: { modelValue: { type: String, default: "" } },
+        emits: ["update:modelValue"],
+        template:
+            "<textarea :value='modelValue' @input=\"$emit('update:modelValue', $event.target.value)\" />",
+    },
 }));
 
 vi.mock("@/arches_search/SimpleSearch/components/SidePanelHeader.vue", () => ({
@@ -127,7 +156,7 @@ describe("SavedSearchPanel", () => {
     beforeEach(() => {
         vi.mocked(getSavedSearches).mockReset();
         vi.mocked(getSavedSearches).mockResolvedValue(SEARCHES);
-        vi.mocked(updateSavedSearchQuery).mockReset();
+        vi.mocked(updateSavedSearch).mockReset();
         mocks.addToast.mockReset();
     });
 
@@ -159,22 +188,128 @@ describe("SavedSearchPanel", () => {
         expect(wrapper.text()).toContain("No saved advanced searches found");
     });
 
-    describe("Update", () => {
-        it("offers Update on my searches, but not on shared ones", async () => {
+    describe("Edit", () => {
+        async function openEditor(
+            wrapper: PanelWrapper,
+            name: string,
+        ): Promise<ReturnType<PanelWrapper["find"]>> {
+            const item = itemNamed(wrapper, name);
+            await buttonLabelled(item, "Edit")!.trigger("click");
+            return item;
+        }
+
+        it("offers Edit on my searches, but not on shared ones", async () => {
             const wrapper = await mountPanel({
                 definitionToSave: CURRENT_DEFINITION,
             });
 
             expect(
-                buttonLabelled(itemNamed(wrapper, "stone"), "Update"),
+                buttonLabelled(itemNamed(wrapper, "stone"), "Edit"),
             ).toBeDefined();
+            expect(buttonLabelled(wrapper, "Update")).toBeUndefined();
 
             await buttonLabelled(wrapper, "Shared Searches")!.trigger("click");
             await flushPromises();
-            expect(buttonLabelled(wrapper, "Update")).toBeUndefined();
+            expect(buttonLabelled(wrapper, "Edit")).toBeUndefined();
         });
 
-        it("does not offer Update on saved results", async () => {
+        it("opens a form filled with the name and description", async () => {
+            vi.mocked(getSavedSearches).mockResolvedValue([
+                { ...SEARCHES[0], description: "Rock chips" },
+            ]);
+            const wrapper = await mountPanel({
+                definitionToSave: CURRENT_DEFINITION,
+            });
+
+            const item = await openEditor(wrapper, "stone");
+
+            expect(
+                (
+                    item.find(".item-edit input[type=text]")
+                        .element as HTMLInputElement
+                ).value,
+            ).toBe("stone");
+            expect(
+                (
+                    item.find(".item-edit textarea")
+                        .element as HTMLTextAreaElement
+                ).value,
+            ).toBe("Rock chips");
+            expect(
+                (
+                    item.find(".item-edit input[type=checkbox]")
+                        .element as HTMLInputElement
+                ).checked,
+            ).toBe(false);
+            expect(item.find(".item-actions").exists()).toBe(false);
+        });
+
+        it("keeps Save disabled until something changes, and while the name is blank", async () => {
+            const wrapper = await mountPanel({
+                definitionToSave: CURRENT_DEFINITION,
+            });
+            const item = await openEditor(wrapper, "stone");
+            const saveButton = () => buttonLabelled(item, "Save")!;
+
+            expect(saveButton().attributes()).toHaveProperty("disabled");
+
+            await item.find(".item-edit textarea").setValue("Notes");
+            expect(saveButton().attributes()).not.toHaveProperty("disabled");
+
+            await item.find(".item-edit input[type=text]").setValue("   ");
+            expect(saveButton().attributes()).toHaveProperty("disabled");
+        });
+
+        it("saves only the name and description when the query is not replaced", async () => {
+            vi.mocked(updateSavedSearch).mockResolvedValue({
+                ...SEARCHES[0],
+                name: "Stone tools",
+                description: "Flint",
+            });
+            const wrapper = await mountPanel({
+                definitionToSave: CURRENT_DEFINITION,
+            });
+            const item = await openEditor(wrapper, "stone");
+
+            await item
+                .find(".item-edit input[type=text]")
+                .setValue(" Stone tools ");
+            await item.find(".item-edit textarea").setValue("Flint");
+            await item.find(".item-edit").trigger("submit");
+            await flushPromises();
+
+            expect(updateSavedSearch).toHaveBeenCalledWith("id-stone", {
+                name: "Stone tools",
+                description: "Flint",
+            });
+            expect(itemNames(wrapper)).toContain("Stone tools");
+            expect(wrapper.find(".item-edit").exists()).toBe(false);
+            expect(mocks.addToast).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    severity: "success",
+                    summary: "Saved search updated",
+                    detail: "“Stone tools” was saved.",
+                }),
+            );
+        });
+
+        it("replaces the saved query with the current search when asked to", async () => {
+            vi.mocked(updateSavedSearch).mockResolvedValue(SEARCHES[0]);
+            const wrapper = await mountPanel({
+                definitionToSave: CURRENT_DEFINITION,
+            });
+            const item = await openEditor(wrapper, "stone");
+
+            await item.find(".item-edit input[type=checkbox]").setValue(true);
+            await item.find(".item-edit").trigger("submit");
+            await flushPromises();
+
+            expect(updateSavedSearch).toHaveBeenCalledWith("id-stone", {
+                query_definition: CURRENT_DEFINITION,
+            });
+        });
+
+        it("does not offer to replace the query of saved results", async () => {
             vi.mocked(getSavedSearches).mockResolvedValue([
                 makeSearch("wood", { resourceids: [] }, "2026-08-02T09:00:00Z"),
             ]);
@@ -182,21 +317,15 @@ describe("SavedSearchPanel", () => {
                 definitionToSave: CURRENT_DEFINITION,
             });
 
-            expect(buttonLabelled(wrapper, "Update")).toBeUndefined();
+            const item = await openEditor(wrapper, "wood");
+
+            expect(item.find(".item-edit").exists()).toBe(true);
+            expect(item.find(".item-edit input[type=checkbox]").exists()).toBe(
+                false,
+            );
         });
 
-        it("is disabled when there is no current search to save", async () => {
-            const wrapper = await mountPanel({ definitionToSave: null });
-
-            expect(
-                buttonLabelled(
-                    itemNamed(wrapper, "stone"),
-                    "Update",
-                )!.attributes(),
-            ).toHaveProperty("disabled");
-        });
-
-        it("needs conditions to update in Advanced Search", async () => {
+        it("needs conditions to replace the query in Advanced Search", async () => {
             vi.mocked(getSavedSearches).mockResolvedValue([SEARCHES[1]]);
             const emptyAdvancedDefinition = {
                 terms: [],
@@ -207,11 +336,12 @@ describe("SavedSearchPanel", () => {
                 onlyAdvancedQueries: true,
                 definitionToSave: emptyAdvancedDefinition,
             });
+            const item = await openEditor(wrapper, "Iron samples");
 
             expect(
-                buttonLabelled(wrapper, "Update")!.attributes(),
+                item.find(".item-edit input[type=checkbox]").attributes(),
             ).toHaveProperty("disabled");
-            expect(wrapper.find(".panel-hint").text()).toContain(
+            expect(item.find(".item-edit-hint").text()).toContain(
                 "Add conditions to the current search",
             );
 
@@ -222,78 +352,51 @@ describe("SavedSearchPanel", () => {
                 } as unknown as SearchDefinition,
             });
             expect(
-                buttonLabelled(wrapper, "Update")!.attributes(),
+                item.find(".item-edit input[type=checkbox]").attributes(),
             ).not.toHaveProperty("disabled");
-            expect(wrapper.find(".panel-hint").exists()).toBe(false);
+            expect(item.find(".item-edit-hint").exists()).toBe(false);
         });
 
-        it("asks first, and Cancel leaves the search as it was", async () => {
+        it("Cancel closes the form without saving", async () => {
             const wrapper = await mountPanel({
                 definitionToSave: CURRENT_DEFINITION,
             });
-            const stoneItem = itemNamed(wrapper, "stone");
+            const item = await openEditor(wrapper, "stone");
 
-            await buttonLabelled(stoneItem, "Update")!.trigger("click");
-            expect(stoneItem.find(".item-confirm").text()).toContain(
-                "Replace the query saved in “stone” with the current search?",
-            );
+            await item.find(".item-edit input[type=text]").setValue("Changed");
+            await buttonLabelled(item, "Cancel")!.trigger("click");
 
-            await buttonLabelled(stoneItem, "Cancel")!.trigger("click");
-            expect(stoneItem.find(".item-confirm").exists()).toBe(false);
-            expect(updateSavedSearchQuery).not.toHaveBeenCalled();
+            expect(item.find(".item-edit").exists()).toBe(false);
+            expect(itemNames(wrapper)).toContain("stone");
+            expect(updateSavedSearch).not.toHaveBeenCalled();
         });
 
-        it("replaces the saved query with the current search once confirmed", async () => {
-            vi.mocked(updateSavedSearchQuery).mockResolvedValue({
-                ...SEARCHES[0],
-                query_definition: CURRENT_DEFINITION as unknown as Record<
-                    string,
-                    unknown
-                >,
-            });
+        it("Escape closes the form without saving", async () => {
             const wrapper = await mountPanel({
                 definitionToSave: CURRENT_DEFINITION,
             });
-            const stoneItem = itemNamed(wrapper, "stone");
+            const item = await openEditor(wrapper, "stone");
 
-            await buttonLabelled(stoneItem, "Update")!.trigger("click");
-            await buttonLabelled(
-                stoneItem.find(".item-confirm"),
-                "Update",
-            )!.trigger("click");
-            await flushPromises();
+            await item.find(".item-edit").trigger("keydown", { key: "Escape" });
 
-            expect(updateSavedSearchQuery).toHaveBeenCalledWith(
-                "id-stone",
-                CURRENT_DEFINITION,
-            );
-            expect(stoneItem.find(".item-confirm").exists()).toBe(false);
-            expect(mocks.addToast).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    severity: "success",
-                    summary: "Search updated",
-                    detail: "“stone” now uses the current search.",
-                }),
-            );
+            expect(item.find(".item-edit").exists()).toBe(false);
+            expect(updateSavedSearch).not.toHaveBeenCalled();
         });
 
-        it("keeps the confirmation open and shows an error when it fails", async () => {
-            vi.mocked(updateSavedSearchQuery).mockRejectedValue(
+        it("keeps the form open and shows an error when saving fails", async () => {
+            vi.mocked(updateSavedSearch).mockRejectedValue(
                 new Error("Forbidden"),
             );
             const wrapper = await mountPanel({
                 definitionToSave: CURRENT_DEFINITION,
             });
-            const stoneItem = itemNamed(wrapper, "stone");
+            const item = await openEditor(wrapper, "stone");
 
-            await buttonLabelled(stoneItem, "Update")!.trigger("click");
-            await buttonLabelled(
-                stoneItem.find(".item-confirm"),
-                "Update",
-            )!.trigger("click");
+            await item.find(".item-edit textarea").setValue("Notes");
+            await item.find(".item-edit").trigger("submit");
             await flushPromises();
 
-            expect(stoneItem.find(".item-confirm").exists()).toBe(true);
+            expect(item.find(".item-edit").exists()).toBe(true);
             expect(mocks.addToast).toHaveBeenCalledWith(
                 expect.objectContaining({
                     severity: "error",
