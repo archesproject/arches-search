@@ -295,7 +295,7 @@ function handleScroll(event: Event): void {
 
         <Skeleton
             v-if="isSearching && results.resources.length === 0"
-            class="search-results-skeleton"
+            height="100%"
         />
 
         <div
@@ -354,10 +354,6 @@ function handleScroll(event: Event): void {
     inline-size: 100%;
     flex: 1;
     overflow: hidden;
-}
-
-.search-results-skeleton {
-    block-size: 100%;
 }
 
 .search-results-progress {

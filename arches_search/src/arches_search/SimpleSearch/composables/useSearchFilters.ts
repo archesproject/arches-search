@@ -154,7 +154,9 @@ function createSearchFilters(): SearchFilters {
     const storedAttributeFilterValues = ref<Record<string, unknown>>({});
     const savedSearchName = ref<string | null>(null);
     const resultsGraphs = ref<ResourceType[]>([]);
-    const searchResults = ref<SearchResults>(createEmptySearchResults());
+    const searchResults = ref<SearchResults>(
+        withUncountedTotals(createEmptySearchResults()),
+    );
     const isSearching = ref(false);
     const currentPage = ref(FIRST_SEARCH_PAGE);
     const mvtContextId = ref<string | null>(null);
@@ -595,6 +597,9 @@ function createSearchFilters(): SearchFilters {
             const requestId = ++latestSearchRequestId;
             currentPage.value = page;
             isSearching.value = true;
+            if (page === FIRST_SEARCH_PAGE) {
+                searchResults.value = withUncountedTotals(searchResults.value);
+            }
 
             try {
                 await loadAvailableGraphs();
@@ -842,6 +847,14 @@ function serializeTerm(term: SerializedTerm): SerializedTerm {
         serializedTerm.options = term.options;
     }
     return serializedTerm;
+}
+
+function withUncountedTotals(results: SearchResults): SearchResults {
+    return {
+        ...results,
+        pagination: { ...results.pagination, total_results: null },
+        resource_type_counts: [],
+    };
 }
 
 function createEmptySearchResults(): SearchResults {

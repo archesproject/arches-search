@@ -86,9 +86,7 @@ def _counts_by_graph_id(matches: QuerySet) -> Dict[str, int]:
     # split each graph's count across rows.
     return {
         str(row["graph_id"]): row["count"]
-        for row in matches.order_by()
-        .values("graph_id")
-        .annotate(count=Count("resourceinstanceid"))
+        for row in matches.order_by().values("graph_id").annotate(count=Count("*"))
     }
 
 
