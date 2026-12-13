@@ -213,6 +213,28 @@ export async function createSavedSearch(
     return response.json();
 }
 
+/** Replaces the query of one of the user's own saved searches. */
+export async function updateSavedSearchQuery(
+    savedsearchid: string,
+    queryDefinition: SearchDefinition,
+): Promise<SavedSearch> {
+    const response = await fetch(
+        generateArchesURL("arches_search:saved_search", { savedsearchid }),
+        {
+            method: "PATCH",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": Cookies.get("csrftoken") || "",
+            },
+            body: JSON.stringify({ query_definition: queryDefinition }),
+        },
+    );
+    if (!response.ok) {
+        throw new Error(response.statusText);
+    }
+    return response.json();
+}
+
 export async function deleteSavedSearch(savedsearchid: string): Promise<void> {
     const response = await fetch(
         generateArchesURL("arches_search:saved_search", { savedsearchid }),

@@ -55,6 +55,9 @@ const cssOverrides = {
 
         "--arches-search-sec-btn-hover-bg": "#e2e8f0",
         "--arches-search-sec-btn-text": "#475569",
+        // The edge of an icon-only button on a card: at least 3:1 against the
+        // card, as WCAG 2.2 asks of the parts that show a control is there
+        "--arches-search-icon-btn-border": "var(--p-surface-500)",
         // A step lighter than --p-text-color (surface 700), for a title that
         // sits under a more prominent line of text.
         "--arches-search-subdued-title-text": "var(--p-surface-600)",
@@ -227,6 +230,7 @@ const cssOverrides = {
         "--arches-search-sec-btn-hover-bg": "var(--p-surface-700)",
 
         "--arches-search-sec-btn-text": "var(--p-surface-400)",
+        "--arches-search-icon-btn-border": "var(--p-surface-500)",
         // A step dimmer than --p-text-color (surface 0)
         "--arches-search-subdued-title-text": "var(--p-surface-300)",
 

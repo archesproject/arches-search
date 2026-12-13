@@ -1,3 +1,5 @@
+import { ADVANCED_QUERY_KEY } from "@/arches_search/SimpleSearch/types.ts";
+
 import type { SavedSearch } from "@/arches_search/SimpleSearch/types.ts";
 
 export const SORT_A_TO_Z = "aToZ" as const;
@@ -22,6 +24,16 @@ export function isDynamicQuery(search: SavedSearch): boolean {
     return (
         queryDefinition != null &&
         ("groups" in queryDefinition || "terms" in queryDefinition)
+    );
+}
+
+/** Whether Advanced Search can open it: it holds an advanced query. */
+export function hasAdvancedQuery(search: SavedSearch): boolean {
+    const queries = search.query_definition?.queries;
+    return (
+        queries != null &&
+        typeof queries === "object" &&
+        ADVANCED_QUERY_KEY in queries
     );
 }
 

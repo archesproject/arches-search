@@ -25,6 +25,7 @@ import {
     SORT_OLDEST,
     SORT_Z_TO_A,
     filterSavedSearches,
+    hasAdvancedQuery,
     isDynamicQuery,
     sortSavedSearches,
 } from "@/arches_search/SearchLanding/saved-searches.ts";
@@ -34,6 +35,7 @@ import type { SavedSearchScope } from "@/arches_search/SearchLanding/composables
 import type { SavedSearchSortValue } from "@/arches_search/SearchLanding/saved-searches.ts";
 import type { SavedSearch } from "@/arches_search/SimpleSearch/types.ts";
 
+const RUN_SEARCH_EVENT = "run-search" as const;
 const PLACEHOLDER_CARD_COUNT = 8;
 const ERROR_TOAST_LIFE_MILLISECONDS = 5000;
 
@@ -48,6 +50,22 @@ interface SortOption {
     label: string;
 }
 
+export interface RunSearchEvent {
+    queryDefinition: Record<string, unknown>;
+    searchName: string;
+}
+
+// On Search Home a search runs in Simple Search. Advanced Search shows only
+// the searches it can open, and runs them itself.
+const { onlyAdvancedQueries = false, navigatesOnRun = true } = defineProps<{
+    onlyAdvancedQueries?: boolean;
+    navigatesOnRun?: boolean;
+}>();
+
+const emit = defineEmits<{
+    (event: typeof RUN_SEARCH_EVENT, payload: RunSearchEvent): void;
+}>();
+
 const { $gettext, $ngettext, interpolate } = useGettext();
 const router = useRouter();
 const toast = useToast();
@@ -56,7 +74,7 @@ const { searchesByScope, isLoading, hasLoadError, removeSearch } =
 
 const activeScope = ref<SavedSearchScope>(MINE_SCOPE);
 const filterText = ref("");
-const sortValue = ref<SavedSearchSortValue>(SORT_A_TO_Z);
+const sortValue = ref<SavedSearchSortValue>(SORT_NEWEST);
 
 const scopeOptions: ScopeOption[] = [
     { value: MINE_SCOPE, label: $gettext("My searches"), icon: "pi pi-user" },
@@ -74,8 +92,22 @@ const sortOptions: SortOption[] = [
     { value: SORT_OLDEST, label: $gettext("Oldest first") },
 ];
 
+const searchesInScope = computed<Record<SavedSearchScope, SavedSearch[]>>(
+    () => {
+        if (!onlyAdvancedQueries) {
+            return searchesByScope.value;
+        }
+        return {
+            [MINE_SCOPE]:
+                searchesByScope.value[MINE_SCOPE].filter(hasAdvancedQuery),
+            [SHARED_SCOPE]:
+                searchesByScope.value[SHARED_SCOPE].filter(hasAdvancedQuery),
+        };
+    },
+);
+
 const scopeSearches = computed<SavedSearch[]>(
-    () => searchesByScope.value[activeScope.value],
+    () => searchesInScope.value[activeScope.value],
 );
 
 const visibleSearches = computed<SavedSearch[]>(() =>
@@ -115,7 +147,7 @@ const otherScopeLabel = computed<string>(() =>
 );
 
 function scopeCount(scope: SavedSearchScope): number {
-    return searchesByScope.value[scope].length;
+    return searchesInScope.value[scope].length;
 }
 
 function clearFilter(): void {
@@ -123,6 +155,13 @@ function clearFilter(): void {
 }
 
 function onRunSearch(search: SavedSearch): void {
+    if (!navigatesOnRun) {
+        emit(RUN_SEARCH_EVENT, {
+            queryDefinition: search.query_definition,
+            searchName: search.name,
+        });
+        return;
+    }
     usePendingSearchStore().set({
         searchDefinition: search.query_definition,
         searchName: search.name,
@@ -309,13 +348,23 @@ async function onDeleteSearch(search: SavedSearch): Promise<void> {
         >
             <i class="pi pi-bookmark" />
             <h3 class="saved-searches-empty-title">
-                {{ $gettext("You haven't saved any searches yet") }}
+                {{
+                    onlyAdvancedQueries
+                        ? $gettext(
+                              "You haven't saved any advanced searches yet",
+                          )
+                        : $gettext("You haven't saved any searches yet")
+                }}
             </h3>
             <p class="saved-searches-empty-text">
                 {{
-                    $gettext(
-                        "Run a search, then save it from the results toolbar. Saved searches show up here so you can run them again in one click.",
-                    )
+                    onlyAdvancedQueries
+                        ? $gettext(
+                              "Build a query, run it, then save it from the results toolbar. Searches saved from Simple Search without an advanced query open from Search Home.",
+                          )
+                        : $gettext(
+                              "Run a search, then save it from the results toolbar. Saved searches show up here so you can run them again in one click.",
+                          )
                 }}
             </p>
         </div>
