@@ -310,6 +310,7 @@ const attributeActiveFilters = computed<ActiveFilter[]>(() => {
         const text = formatAttributeFilterValue(
             node,
             attributeFilterValues.value[node.node_alias],
+            $gettext,
         );
         if (!text) {
             return [];
