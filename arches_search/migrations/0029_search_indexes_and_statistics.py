@@ -78,11 +78,13 @@ class Migration(migrations.Migration):
                 "ALTER TABLE arches_search_uuid ALTER COLUMN value SET STATISTICS -1",
             ],
         ),
-        # Values are used by few nodes, so node and value can't be estimated apart.
+        # Values are used by few nodes, and a node's values share a language, so
+        # node, language and value can't be estimated apart.
         migrations.RunSQL(
             [
                 "CREATE STATISTICS IF NOT EXISTS term_node_value_upper (mcv) "
-                "ON graph_slug, node_alias, (upper(value)) FROM arches_search_terms",
+                "ON graph_slug, node_alias, language, (upper(value)) "
+                "FROM arches_search_terms",
                 "ALTER STATISTICS term_node_value_upper SET STATISTICS 1000",
                 "CREATE STATISTICS IF NOT EXISTS uuid_node_value (mcv) "
                 "ON graph_slug, node_alias, value FROM arches_search_uuid",

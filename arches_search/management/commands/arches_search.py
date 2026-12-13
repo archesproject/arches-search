@@ -200,7 +200,17 @@ class Command(BaseCommand):
                     f"Rebuilt {len(dropped_indexes)} postgres index(es) in "
                     f"{datetime.datetime.now() - rebuild_start}"
                 )
+        self.stdout.write("Vacuuming and analyzing the search tables...")
+        self._vacuum_search_tables()
         self.stdout.write(f"Indexing took {datetime.datetime.now() - indexing_start}")
+
+    def _vacuum_search_tables(self):
+        operation = "ANALYZE" if connection.in_atomic_block else "VACUUM (ANALYZE)"
+        with connection.cursor() as cursor:
+            for model in SEARCH_MODELS:
+                cursor.execute(
+                    f"{operation} {connection.ops.quote_name(model._meta.db_table)}"
+                )
 
     def _reindex_singleprocess(self):
         batch_size = settings.INDEX_BATCH_SIZE
