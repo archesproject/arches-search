@@ -113,6 +113,10 @@ function componentFor(node: NodeFilterConfigNode): Component | null {
     min-inline-size: 0;
 }
 
+.attribute-filters :deep(.p-accordionheader) {
+    font-size: 1.4rem;
+}
+
 .attribute-filters-empty-state {
     display: block;
     padding: 1rem;
