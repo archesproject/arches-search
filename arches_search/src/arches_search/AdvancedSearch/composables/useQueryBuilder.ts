@@ -39,6 +39,7 @@ import type {
     QueryBuilderItem,
     QueryBuilderLookups,
     QueryBuilderRow,
+    RelatedGroupLink,
     RelationshipBlock,
 } from "@/arches_search/AdvancedSearch/types.ts";
 
@@ -56,7 +57,8 @@ interface QueryBuilderContext {
     clearQuery(): void;
     addRow(containerId: string): void;
     addGroup(containerId: string): void;
-    addRelatedGroup(containerId: string): void;
+    // Returns the new filter's id
+    addRelatedGroup(containerId: string, link?: RelatedGroupLink): string;
     removeItem(itemId: string): void;
     toggleGroupLogic(containerId: string): void;
     setGroupLabel(containerId: string, label: string): void;
@@ -228,8 +230,15 @@ function createQueryBuilder({
         updateRoot((currentRoot) => addGroup(currentRoot, containerId));
     }
 
-    function addRelatedGroupToContainer(containerId: string): void {
-        updateRoot((currentRoot) => addRelatedGroup(currentRoot, containerId));
+    function addRelatedGroupToContainer(
+        containerId: string,
+        link?: RelatedGroupLink,
+    ): string {
+        const groupId = crypto.randomUUID();
+        updateRoot((currentRoot) =>
+            addRelatedGroup(currentRoot, containerId, link ?? null, groupId),
+        );
+        return groupId;
     }
 
     function startSelecting(): void {

@@ -292,4 +292,53 @@ describe("buildPrunedPayload", () => {
             ),
         );
     });
+
+    it("adds a related group with its link already chosen, as the editor would", () => {
+        const emptyRoot = createQueryBuilderRoot(SAMPLE);
+        const withEmptyRelated = addRelatedGroup(emptyRoot, emptyRoot.id);
+        const emptyRelatedId = lastItemId(withEmptyRelated);
+        const pickedInEditor = setRelatedRelationship(
+            setRelatedTarget(withEmptyRelated, emptyRelatedId, PERSON),
+            emptyRelatedId,
+            relationship("creator"),
+        );
+        const added = addRelatedGroup(
+            emptyRoot,
+            emptyRoot.id,
+            {
+                targetGraphSlug: PERSON,
+                nodeGraphSlug: SAMPLE,
+                nodeAlias: "creator",
+                isInverse: false,
+            },
+            "new-group",
+        );
+
+        expect(lastItemId(added)).toBe("new-group");
+        expect(buildPrunedPayload(added, LOOKUPS)).toEqual(
+            buildPrunedPayload(pickedInEditor, LOOKUPS),
+        );
+    });
+
+    it("keeps the direction of a link followed backwards", () => {
+        const emptyRoot = createQueryBuilderRoot(SAMPLE);
+        const added = addRelatedGroup(emptyRoot, emptyRoot.id, {
+            targetGraphSlug: PERSON,
+            nodeGraphSlug: PERSON,
+            nodeAlias: "works",
+            isInverse: true,
+        });
+
+        expect(
+            buildPrunedPayload(added, LOOKUPS)?.groups[0].relationship,
+        ).toEqual({
+            path: {
+                type: ClauseSubjectTypeToken.NODE,
+                graph_slug: PERSON,
+                node_alias: "works",
+            },
+            is_inverse: true,
+            traversal_quantifier: "ANY",
+        });
+    });
 });

@@ -28,6 +28,7 @@ import type {
     QueryBuilderLookups,
     QueryBuilderRelatedGroup,
     QueryBuilderRow,
+    RelatedGroupLink,
     RelationshipBlock,
 } from "@/arches_search/AdvancedSearch/types.ts";
 
@@ -241,26 +242,30 @@ export function addGroup(
     }));
 }
 
+// With a link, the filter starts with its model and field chosen, as if the
+// user had picked them in the Relationship editor.
 export function addRelatedGroup(
     root: QueryBuilderGroup,
     containerId: string,
+    link: RelatedGroupLink | null = null,
+    groupId: string = crypto.randomUUID(),
 ): QueryBuilderGroup {
     return updateContainer(root, containerId, (container) => ({
         ...container,
         items: [
             ...container.items,
             {
-                id: crypto.randomUUID(),
+                id: groupId,
                 itemType: QUERY_BUILDER_ITEM_RELATED_GROUP,
                 anchorGraphSlug: itemsGraphSlug(container),
-                targetGraphSlug: "",
+                targetGraphSlug: link?.targetGraphSlug ?? "",
                 relationship: {
                     path: {
                         type: ClauseSubjectTypeToken.NODE,
-                        graph_slug: "",
-                        node_alias: "",
+                        graph_slug: link?.nodeGraphSlug ?? "",
+                        node_alias: link?.nodeAlias ?? "",
                     },
-                    is_inverse: false,
+                    is_inverse: link?.isInverse ?? false,
                     traversal_quantifier: QUANTIFIER_ANY,
                 },
                 logic: LogicToken.AND,

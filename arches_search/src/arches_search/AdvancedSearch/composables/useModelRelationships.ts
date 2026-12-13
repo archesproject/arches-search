@@ -63,7 +63,7 @@ export function useModelRelationships(
                     ).then((response) =>
                         collectModelLinks(
                             anchorGraph.graphid,
-                            relatableGraph.graph_id,
+                            relatableGraph,
                             response.options,
                         ),
                     ),

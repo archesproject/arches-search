@@ -10,22 +10,42 @@ import type {
 } from "@/arches_search/RelationshipGraph/types.ts";
 
 const LINK_DATATYPES = new Set(["resource-instance", "resource-instance-list"]);
-const EDGE_ID_SEPARATOR = "->";
+const OUTGOING_ID_PREFIX = "out:";
+const INCOMING_ID_PREFIX = "in:";
 
-// One link field between two models, pointing the way its records point
-export interface ModelLink {
+// One link field, followed one way: what a Relationship filter needs to name
+// it (the field's model, its alias and the direction) and how to draw it.
+export interface ModelLinkField {
     nodeId: string;
-    sourceGraphId: string;
-    targetGraphId: string;
     label: string;
+    nodeGraphSlug: string;
+    nodeAlias: string;
+    // True when the field belongs to the other model and points at the
+    // chosen one, so it is followed backwards
+    isInverse: boolean;
 }
 
-// The links of every field drawn as one arrow per direction and model pair
+export interface ModelLink extends ModelLinkField {
+    sourceGraphId: string;
+    targetGraphId: string;
+    relatedGraphId: string;
+    relatedGraphSlug: string;
+}
+
+// The fields that link the chosen model to one other model in one direction
 export interface ModelLinkSummary {
     id: string;
     sourceGraphId: string;
     targetGraphId: string;
-    fieldLabels: string[];
+    isOutgoing: boolean;
+    relatedGraphId: string;
+    relatedGraphSlug: string;
+    fields: ModelLinkField[];
+}
+
+export interface RelatedGraph {
+    graph_id: string;
+    slug: string;
 }
 
 export interface ModelRelationshipDiagram {
@@ -47,31 +67,39 @@ function collectLinkNodes(
     return found;
 }
 
-// The pair endpoint lists the link fields of both models: those of the chosen
-// model point out of it, those of the other model point into it. A model
-// linked to itself comes back twice (as "outer" and "inner"), so only the
-// first copy is read.
+// The pair endpoint lists the link fields of both models, each with the
+// direction a Relationship filter follows it: those of the chosen model point
+// out of it, those of the other model point into it. A model linked to itself
+// comes back twice, as "outer" (records it links to) and "inner" (records
+// that link to it), so each self link is read in both directions.
 export function collectModelLinks(
     anchorGraphId: string,
-    otherGraphId: string,
+    relatedGraph: RelatedGraph,
     pairOptions: RelatableGraphOption[],
 ): ModelLink[] {
-    const isSelfLink = anchorGraphId === otherGraphId;
-    const graphOptions = isSelfLink ? pairOptions.slice(0, 1) : pairOptions;
-    const linksByNodeId = new Map<string, ModelLink>();
+    const linksByKey = new Map<string, ModelLink>();
 
-    for (const graphOption of graphOptions) {
+    for (const graphOption of pairOptions) {
         for (const linkNode of collectLinkNodes(graphOption.children, [])) {
-            const isOutgoing = linkNode.data.graph_id === anchorGraphId;
-            linksByNodeId.set(linkNode.data.id, {
+            const isInverse = linkNode.data.is_inverse;
+            linksByKey.set(`${linkNode.data.id}:${isInverse}`, {
                 nodeId: linkNode.data.id,
-                sourceGraphId: isOutgoing ? anchorGraphId : otherGraphId,
-                targetGraphId: isOutgoing ? otherGraphId : anchorGraphId,
                 label: linkNode.label || linkNode.data.name,
+                nodeGraphSlug: graphOption.data.slug,
+                nodeAlias: linkNode.data.alias,
+                isInverse,
+                sourceGraphId: isInverse
+                    ? relatedGraph.graph_id
+                    : anchorGraphId,
+                targetGraphId: isInverse
+                    ? anchorGraphId
+                    : relatedGraph.graph_id,
+                relatedGraphId: relatedGraph.graph_id,
+                relatedGraphSlug: relatedGraph.slug,
             });
         }
     }
-    return [...linksByNodeId.values()];
+    return [...linksByKey.values()];
 }
 
 export function toResourceModel(graph: GraphModel): ResourceModel {
@@ -87,15 +115,25 @@ export function summarizeModelLinks(links: ModelLink[]): ModelLinkSummary[] {
     const summariesById = new Map<string, ModelLinkSummary>();
 
     for (const link of links) {
-        const id = `${link.sourceGraphId}${EDGE_ID_SEPARATOR}${link.targetGraphId}`;
+        const isOutgoing = !link.isInverse;
+        const id = `${isOutgoing ? OUTGOING_ID_PREFIX : INCOMING_ID_PREFIX}${link.relatedGraphId}`;
         const summary = summariesById.get(id) ?? {
             id,
             sourceGraphId: link.sourceGraphId,
             targetGraphId: link.targetGraphId,
-            fieldLabels: [],
+            isOutgoing,
+            relatedGraphId: link.relatedGraphId,
+            relatedGraphSlug: link.relatedGraphSlug,
+            fields: [],
         };
-        if (!summary.fieldLabels.includes(link.label)) {
-            summary.fieldLabels.push(link.label);
+        if (!summary.fields.some((field) => field.nodeId === link.nodeId)) {
+            summary.fields.push({
+                nodeId: link.nodeId,
+                label: link.label,
+                nodeGraphSlug: link.nodeGraphSlug,
+                nodeAlias: link.nodeAlias,
+                isInverse: link.isInverse,
+            });
         }
         summariesById.set(id, summary);
     }
@@ -110,17 +148,20 @@ export function buildModelRelationshipDiagram(
     links: ModelLink[],
 ): ModelRelationshipDiagram {
     const summaries = summarizeModelLinks(links);
-    const linkCountByGraphId = new Map<string, number>();
+    // A self link is listed both ways but is still one field
+    const nodeIdsByGraphId = new Map<string, Set<string>>();
     for (const link of links) {
-        const otherGraphId =
-            link.sourceGraphId === anchorGraph.graphid
-                ? link.targetGraphId
-                : link.sourceGraphId;
-        linkCountByGraphId.set(
-            otherGraphId,
-            (linkCountByGraphId.get(otherGraphId) ?? 0) + 1,
-        );
+        const nodeIds = nodeIdsByGraphId.get(link.relatedGraphId) ?? new Set();
+        nodeIds.add(link.nodeId);
+        nodeIdsByGraphId.set(link.relatedGraphId, nodeIds);
     }
+    const linkCountByGraphId = new Map(
+        [...nodeIdsByGraphId].map(([graphId, nodeIds]) => [
+            graphId,
+            nodeIds.size,
+        ]),
+    );
+    const fieldCount = new Set(links.map((link) => link.nodeId)).size;
 
     const linkedGraphs = relatedGraphs.filter(
         (graph) =>
@@ -134,7 +175,7 @@ export function buildModelRelationshipDiagram(
             name: anchorGraph.name,
             model: toResourceModel(anchorGraph),
             is_seed: true,
-            related_count: links.length,
+            related_count: fieldCount,
             on_path: false,
         },
         ...linkedGraphs.map((graph) => ({
@@ -147,12 +188,20 @@ export function buildModelRelationshipDiagram(
         })),
     ];
 
-    const edges: GraphEdge[] = summaries.map((summary) => ({
+    // A self link read backwards is the same loop, so it is drawn once
+    const drawnSummaries = summaries.filter(
+        (summary) =>
+            summary.isOutgoing ||
+            summary.relatedGraphId !== anchorGraph.graphid,
+    );
+    const edges: GraphEdge[] = drawnSummaries.map((summary) => ({
         id: summary.id,
         source: summary.sourceGraphId,
         target: summary.targetGraphId,
         relationship_type_id: summary.id,
-        relationship_type_label: summary.fieldLabels.join(", "),
+        relationship_type_label: summary.fields
+            .map((field) => field.label)
+            .join(", "),
         inverse_relationship_type_id: "",
         inverse_relationship_type_label: "",
         notes: "",
