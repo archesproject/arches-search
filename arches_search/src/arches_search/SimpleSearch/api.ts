@@ -20,6 +20,7 @@ import type {
     ResourceFieldFilter,
     ResourceFieldMetadata,
     SavedSearch,
+    SavedSearchChanges,
     SearchDefinition,
     SearchRequestTerm,
     SortSpec,
@@ -213,10 +214,10 @@ export async function createSavedSearch(
     return response.json();
 }
 
-/** Replaces the query of one of the user's own saved searches. */
-export async function updateSavedSearchQuery(
+/** Changes one of the user's own saved searches. */
+export async function updateSavedSearch(
     savedsearchid: string,
-    queryDefinition: SearchDefinition,
+    changes: SavedSearchChanges,
 ): Promise<SavedSearch> {
     const response = await fetch(
         generateArchesURL("arches_search:saved_search", { savedsearchid }),
@@ -226,7 +227,7 @@ export async function updateSavedSearchQuery(
                 "Content-Type": "application/json",
                 "X-CSRFToken": Cookies.get("csrftoken") || "",
             },
-            body: JSON.stringify({ query_definition: queryDefinition }),
+            body: JSON.stringify(changes),
         },
     );
     if (!response.ok) {
