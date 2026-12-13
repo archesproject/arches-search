@@ -279,7 +279,7 @@ export type SearchResults = {
     pagination: {
         page: number;
         page_size: number;
-        total_results: number;
+        total_results: number | null;
         total_pages: number;
         has_next: boolean;
         has_previous: boolean;

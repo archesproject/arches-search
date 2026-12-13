@@ -41,7 +41,7 @@ const {
     showTime = false,
     hasTimeFilter = false,
 } = defineProps<{
-    totalResults: number;
+    totalResults: number | null;
     sortField: ResultsSortField | null;
     sortDirection: ResultsSortDirection;
     sortableNodes?: NodeFilterConfigNode[];
@@ -77,9 +77,12 @@ const emit = defineEmits<{
 const { $gettext } = useGettext();
 const { includeRelated, setIncludeRelated } = useSearchFilters();
 
-const resultsLabelText = computed<string>(() =>
-    $gettext("%{count} results", { count: String(totalResults) }),
-);
+const resultsLabelText = computed<string>(() => {
+    if (totalResults === null) {
+        return $gettext("Counting results...");
+    }
+    return $gettext("%{count} results", { count: String(totalResults) });
+});
 
 const sortFieldOptions = computed<SortOption[]>(() => {
     const options: SortOption[] = [
