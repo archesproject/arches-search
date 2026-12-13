@@ -245,6 +245,7 @@ function createSearchFilters(): SearchFilters {
             const formattedValue = formatAttributeFilterValue(
                 node,
                 attributeFilterValues.value[node.node_alias],
+                $gettext,
             );
             if (queries.value.has(node.node_alias) && formattedValue) {
                 representedKeys.add(node.node_alias);
