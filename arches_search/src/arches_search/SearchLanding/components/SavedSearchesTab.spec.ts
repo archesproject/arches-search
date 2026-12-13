@@ -130,11 +130,18 @@ function makeSearch(
     };
 }
 
+// Listed newest first, which is the default sort
 const MINE = [
-    makeSearch("stone", { description: "Rock chips" }),
-    makeSearch("artificial_stone"),
-    makeSearch("glass"),
-    makeSearch("wood", { query_definition: { resourceids: [] } }),
+    makeSearch("stone", {
+        description: "Rock chips",
+        created_at: "2026-11-04T09:00:00Z",
+    }),
+    makeSearch("artificial_stone", { created_at: "2026-10-12T09:00:00Z" }),
+    makeSearch("glass", { created_at: "2026-09-21T17:09:50Z" }),
+    makeSearch("wood", {
+        query_definition: { resourceids: [] },
+        created_at: "2026-08-02T09:00:00Z",
+    }),
 ];
 const SHARED = [
     makeSearch("Pigments with lead", {
@@ -192,13 +199,13 @@ describe("SavedSearchesTab", () => {
         expect(wrapper.findAll(".saved-search-placeholder")).toHaveLength(8);
     });
 
-    it("shows my searches as cards sorted A to Z, with counts for both lists", async () => {
+    it("shows my searches as cards, newest first, with counts for both lists", async () => {
         const wrapper = await mountTab();
 
         expect(cardNames(wrapper)).toEqual([
+            "stone",
             "artificial_stone",
             "glass",
-            "stone",
             "wood",
         ]);
         expect(scopeTab(wrapper, "My searches").text()).toContain("4");
@@ -211,8 +218,15 @@ describe("SavedSearchesTab", () => {
     it("re-sorts when the sort changes", async () => {
         const wrapper = await mountTab();
 
-        await wrapper.find("select").setValue("zToA");
+        await wrapper.find("select").setValue("aToZ");
+        expect(cardNames(wrapper)).toEqual([
+            "artificial_stone",
+            "glass",
+            "stone",
+            "wood",
+        ]);
 
+        await wrapper.find("select").setValue("zToA");
         expect(cardNames(wrapper)[0]).toBe("wood");
     });
 
@@ -221,7 +235,7 @@ describe("SavedSearchesTab", () => {
 
         await wrapper.find("input").setValue("STONE");
 
-        expect(cardNames(wrapper)).toEqual(["artificial_stone", "stone"]);
+        expect(cardNames(wrapper)).toEqual(["stone", "artificial_stone"]);
         expect(wrapper.find(".saved-searches-summary").text()).toBe(
             "2 of 4 searches match",
         );
@@ -294,7 +308,7 @@ describe("SavedSearchesTab", () => {
 
         expect(mocks.setPendingSearch).toHaveBeenCalledWith({
             searchDefinition: { groups: [] },
-            searchName: "artificial_stone",
+            searchName: "stone",
         });
         expect(mocks.routerPush).toHaveBeenCalledWith({
             name: "simple-search",
@@ -315,7 +329,7 @@ describe("SavedSearchesTab", () => {
     it("deletes one of my searches after it is confirmed", async () => {
         vi.mocked(deleteSavedSearch).mockResolvedValue();
         const wrapper = await mountTab();
-        const glassCard = wrapper.findAll(".saved-search-card").at(1)!;
+        const glassCard = wrapper.findAll(".saved-search-card").at(2)!;
 
         await buttonLabelled(glassCard, "Delete").trigger("click");
         expect(deleteSavedSearch).not.toHaveBeenCalled();
@@ -337,7 +351,7 @@ describe("SavedSearchesTab", () => {
     it("keeps the search and shows an error when deleting fails", async () => {
         vi.mocked(deleteSavedSearch).mockRejectedValue(new Error("Forbidden"));
         const wrapper = await mountTab();
-        const glassCard = wrapper.findAll(".saved-search-card").at(1)!;
+        const glassCard = wrapper.findAll(".saved-search-card").at(2)!;
 
         await buttonLabelled(glassCard, "Delete").trigger("click");
         await buttonLabelled(
@@ -357,7 +371,7 @@ describe("SavedSearchesTab", () => {
 
     it("cancelling the confirmation keeps the search", async () => {
         const wrapper = await mountTab();
-        const glassCard = wrapper.findAll(".saved-search-card").at(1)!;
+        const glassCard = wrapper.findAll(".saved-search-card").at(2)!;
 
         await buttonLabelled(glassCard, "Delete").trigger("click");
         await buttonLabelled(glassCard, "Cancel").trigger("click");
@@ -366,5 +380,67 @@ describe("SavedSearchesTab", () => {
             false,
         );
         expect(deleteSavedSearch).not.toHaveBeenCalled();
+    });
+    describe("in Advanced Search", () => {
+        const ADVANCED_DEFINITION = {
+            terms: [],
+            queries: { advancedQuery: { graph_slug: "item" } },
+        };
+
+        beforeEach(() => {
+            respondWith(
+                [
+                    ...MINE,
+                    makeSearch("Iron samples", {
+                        query_definition: ADVANCED_DEFINITION,
+                    }),
+                ],
+                SHARED,
+            );
+        });
+
+        it("shows only searches with an advanced query, and counts those", async () => {
+            const wrapper = mount(SavedSearchesTab, {
+                props: { onlyAdvancedQueries: true, navigatesOnRun: false },
+            });
+            await flushPromises();
+
+            expect(cardNames(wrapper)).toEqual(["Iron samples"]);
+            expect(scopeTab(wrapper, "Shared with me").text()).toContain("0");
+        });
+
+        it("emits the search to run instead of going to Simple Search", async () => {
+            const wrapper = mount(SavedSearchesTab, {
+                props: { onlyAdvancedQueries: true, navigatesOnRun: false },
+            });
+            await flushPromises();
+
+            await wrapper
+                .find(".saved-search-card-run-target")
+                .trigger("click");
+
+            expect(wrapper.emitted("run-search")).toEqual([
+                [
+                    {
+                        queryDefinition: ADVANCED_DEFINITION,
+                        searchName: "Iron samples",
+                    },
+                ],
+            ]);
+            expect(mocks.routerPush).not.toHaveBeenCalled();
+            expect(mocks.setPendingSearch).not.toHaveBeenCalled();
+        });
+
+        it("explains an empty list in terms of advanced searches", async () => {
+            respondWith(MINE, SHARED);
+            const wrapper = mount(SavedSearchesTab, {
+                props: { onlyAdvancedQueries: true },
+            });
+            await flushPromises();
+
+            expect(wrapper.text()).toContain(
+                "You haven't saved any advanced searches yet",
+            );
+        });
     });
 });

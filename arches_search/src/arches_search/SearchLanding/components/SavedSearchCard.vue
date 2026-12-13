@@ -45,6 +45,7 @@ const { $gettext, interpolate } = useGettext();
 const actionsMenu = useTemplateRef("actionsMenu");
 
 const isConfirmingDelete = ref(false);
+const isActionsMenuOpen = ref(false);
 
 const nameSegments = computed<TextSegment[]>(() =>
     splitByMatch(name, filterText),
@@ -154,6 +155,7 @@ function confirmDelete(): void {
                 type="button"
                 variant="text"
                 aria-haspopup="true"
+                :aria-expanded="isActionsMenuOpen"
                 :aria-label="
                     interpolate($gettext('More actions for %{name}'), { name })
                 "
@@ -163,6 +165,8 @@ function confirmDelete(): void {
                 ref="actionsMenu"
                 :model="menuItems"
                 :popup="true"
+                @show="isActionsMenuOpen = true"
+                @hide="isActionsMenuOpen = false"
             />
         </template>
 
@@ -277,7 +281,9 @@ function confirmDelete(): void {
     display: flex;
     align-items: center;
     gap: 1.2rem;
-    padding-inline-end: 2.4rem;
+    /* Keeps the title clear of the actions button: its 2.5rem, less the
+       card's 1.8rem padding, plus its 1.2rem inset and 0.8rem to spare */
+    padding-inline-end: 2.7rem;
 }
 
 .saved-search-card .saved-search-card-icon {
@@ -345,19 +351,63 @@ function confirmDelete(): void {
     font-size: 1.15rem;
 }
 
-.saved-search-card .saved-search-card-menu-button {
+/* Always on show, so it can be found without a mouse to hover with, and
+   outlined, so it reads as a button and not as part of the card's text.
+   2.5rem (25px at this page's 10px root) clears the 24px minimum target of
+   WCAG 2.2's 2.5.8; it should not go smaller. */
+.saved-search-card .saved-search-card-menu-button.p-button {
     position: absolute;
     inset-block-start: 1.2rem;
     inset-inline-end: 1.2rem;
     z-index: 1;
-    opacity: 0;
-    transition: opacity 0.15s;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    padding: 0;
+    border: 0.1rem solid var(--arches-search-icon-btn-border);
+    border-radius: 0.4rem;
+    background: var(--arches-search-card-bg);
+    color: var(--arches-search-sec-btn-text);
+    transition:
+        background-color 0.15s,
+        border-color 0.15s,
+        color 0.15s;
 }
 
-.saved-search-card:hover .saved-search-card-menu-button,
-.saved-search-card:focus-within .saved-search-card-menu-button,
-.saved-search-card .saved-search-card-menu-button[aria-expanded="true"] {
-    opacity: 1;
+.saved-search-card
+    .saved-search-card-menu-button.p-button
+    :deep(.p-button-icon) {
+    font-size: 1.4rem;
+}
+
+/* The full border, not just its color: the theme's hover rule sets the border
+   shorthand to 1px, which would otherwise resize the button */
+.saved-search-card
+    .saved-search-card-menu-button.p-button:not(:disabled):hover {
+    border: 0.1rem solid var(--p-text-color);
+    background: var(--arches-search-sec-btn-hover-bg);
+    color: var(--p-text-color);
+}
+
+/* Open wins over hover, as the pointer is usually still on the button */
+.saved-search-card
+    .saved-search-card-menu-button.p-button[aria-expanded="true"],
+.saved-search-card
+    .saved-search-card-menu-button.p-button[aria-expanded="true"]:not(
+        :disabled
+    ):hover {
+    border: 0.1rem solid var(--p-primary-color);
+    background: var(--arches-search-primary-muted-bg);
+    color: var(--p-primary-color);
+}
+
+/* Arches core draws every button's focus ring as a fixed 2px #005ecc inset,
+   with !important. On the dark theme's card that is 2.95:1, under the 3:1
+   WCAG 2.2 asks of a focus indicator, so this ring has to be !important too.
+   The primary color is at least 7:1 against the card in both themes. */
+.saved-search-card .saved-search-card-menu-button.p-button:focus-visible {
+    outline: 0.2rem solid var(--p-primary-color) !important;
+    outline-offset: 0.2rem !important;
+    box-shadow: none;
 }
 
 .saved-search-card .saved-search-card-desc {

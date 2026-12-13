@@ -53,6 +53,9 @@ const cssOverrides = {
 
         "--arches-search-sec-btn-hover-bg": "#e2e8f0",
         "--arches-search-sec-btn-text": "#475569",
+        // The edge of an icon-only button on a card: at least 3:1 against the
+        // card, as WCAG 2.2 asks of the parts that show a control is there
+        "--arches-search-icon-btn-border": "var(--p-surface-500)",
         "--arches-search-chip-border": "#cbd5e1",
 
         "--arches-search-card-border": "#e2e8f0",
@@ -195,6 +198,8 @@ const cssOverrides = {
         "--arches-search-sec-btn-hover-bg": "#404040",
 
         "--arches-search-sec-btn-text": "#a3a3a3",
+
+        "--arches-search-icon-btn-border": "var(--p-surface-500)",
 
         "--arches-search-chip-border": "#262626",
 

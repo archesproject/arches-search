@@ -129,6 +129,25 @@ class SavedSearchAPI(APIBase):
             _serialize_saved_search(saved_search, include_created_at=False), status=201
         )
 
+    def patch(self, request, savedsearchid):
+        """Replaces the query of one of the user's own saved searches."""
+        try:
+            saved_search = SavedSearch.objects.select_related("creator").get(
+                savedsearchid=savedsearchid,
+                creator=request.user,
+            )
+        except SavedSearch.DoesNotExist:
+            return JSONResponse(status=404)
+
+        body = JSONDeserializer().deserialize(request.body)
+        query_definition = body.get("query_definition")
+        if not isinstance(query_definition, dict):
+            return JSONResponse({"error": "query_definition is required"}, status=400)
+
+        saved_search.query_definition = query_definition
+        saved_search.save(update_fields=["query_definition"])
+        return JSONResponse(_serialize_saved_search(saved_search))
+
     def delete(self, request, savedsearchid):
         try:
             saved_search = SavedSearch.objects.get(

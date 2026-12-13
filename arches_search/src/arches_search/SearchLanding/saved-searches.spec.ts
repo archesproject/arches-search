@@ -6,6 +6,7 @@ import {
     SORT_OLDEST,
     SORT_Z_TO_A,
     filterSavedSearches,
+    hasAdvancedQuery,
     isDynamicQuery,
     sortSavedSearches,
     splitByMatch,
@@ -44,6 +45,27 @@ describe("isDynamicQuery", () => {
                 makeSearch("c", { query_definition: { resourceids: [] } }),
             ),
         ).toBe(false);
+    });
+});
+
+describe("hasAdvancedQuery", () => {
+    it("is true only for a definition holding an advanced query", () => {
+        const advanced = makeSearch("advanced", {
+            query_definition: {
+                terms: [],
+                queries: { advancedQuery: { graph_slug: "item" } },
+            },
+        });
+        const simple = makeSearch("simple", {
+            query_definition: {
+                terms: [],
+                queries: { timeFilter: { graph_slug: "item" } },
+            },
+        });
+
+        expect(hasAdvancedQuery(advanced)).toBe(true);
+        expect(hasAdvancedQuery(simple)).toBe(false);
+        expect(hasAdvancedQuery(makeSearch("legacy"))).toBe(false);
     });
 });
 

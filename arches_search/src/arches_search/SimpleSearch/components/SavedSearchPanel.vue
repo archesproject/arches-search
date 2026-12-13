@@ -12,7 +12,10 @@ import {
     createSavedSearch,
     getSavedSearches,
     deleteSavedSearch,
+    updateSavedSearchQuery,
 } from "@/arches_search/SimpleSearch/api.ts";
+import { hasAdvancedQuery } from "@/arches_search/SearchLanding/saved-searches.ts";
+import { ADVANCED_QUERY_KEY } from "@/arches_search/SimpleSearch/types.ts";
 
 import type {
     SavedSearch,
@@ -42,10 +45,15 @@ const {
     shouldShowHeader = true,
     shouldShowSaveTab = true,
     definitionToSave = null,
+    onlyAdvancedQueries = false,
+    showsAdvancedTag = false,
 } = defineProps<{
     shouldShowHeader?: boolean;
     shouldShowSaveTab?: boolean;
     definitionToSave?: SearchDefinition | null;
+    // Advanced Search can only run searches that hold an advanced query
+    onlyAdvancedQueries?: boolean;
+    showsAdvancedTag?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -57,20 +65,34 @@ const emit = defineEmits<{
     (event: typeof CLOSE_EVENT): void;
 }>();
 
-const { $gettext } = useGettext();
+const { $gettext, interpolate } = useGettext();
 const toast = useToast();
 
 const activeTab = ref<typeof SAVE_TAB | typeof MINE_TAB | typeof SHARED_TAB>(
     shouldShowSaveTab ? SAVE_TAB : MINE_TAB,
 );
 const filterText = ref("");
-const sortValue = ref<SavedSearchSortValue>(SORT_A_TO_Z);
+const sortValue = ref<SavedSearchSortValue>(SORT_NEWEST);
 const searches = ref<SavedSearch[]>([]);
 const isLoading = ref(false);
 
 const saveSearchName = ref("");
 const saveSearchDescription = ref("");
 const isSaving = ref(false);
+const confirmingUpdateId = ref<string | null>(null);
+const updatingId = ref<string | null>(null);
+
+// Advanced Search lists only advanced searches, so an update there must keep
+// one: with no conditions there is no advanced query to save.
+const needsConditionsToUpdate = computed<boolean>(
+    () =>
+        onlyAdvancedQueries &&
+        definitionToSave !== null &&
+        !(ADVANCED_QUERY_KEY in definitionToSave.queries),
+);
+const isUpdateDisabled = computed<boolean>(
+    () => definitionToSave === null || needsConditionsToUpdate.value,
+);
 
 const isSaveDisabled = computed<boolean>(
     () =>
@@ -138,7 +160,10 @@ async function loadSearches(): Promise<void> {
             activeTab.value,
             filterText.value,
         );
-        searches.value = sortSearches(results);
+        const searchesInScope = onlyAdvancedQueries
+            ? results.filter(hasAdvancedQuery)
+            : results;
+        searches.value = sortSearches(searchesInScope);
     } catch {
         searches.value = [];
     } finally {
@@ -170,6 +195,43 @@ function sortSearches(items: SavedSearch[]): SavedSearch[] {
             sorted.sort((left, right) => left.name.localeCompare(right.name));
     }
     return sorted;
+}
+
+async function onConfirmUpdate(search: SavedSearch): Promise<void> {
+    if (!definitionToSave) {
+        return;
+    }
+    updatingId.value = search.savedsearchid;
+    try {
+        const updatedSearch = await updateSavedSearchQuery(
+            search.savedsearchid,
+            definitionToSave,
+        );
+        searches.value = searches.value.map((savedSearch) =>
+            savedSearch.savedsearchid === search.savedsearchid
+                ? { ...savedSearch, ...updatedSearch }
+                : savedSearch,
+        );
+        confirmingUpdateId.value = null;
+        toast.add({
+            severity: "success",
+            life: 3000,
+            summary: $gettext("Search updated"),
+            detail: interpolate(
+                $gettext("“%{name}” now uses the current search."),
+                { name: search.name },
+            ),
+        });
+    } catch (error) {
+        toast.add({
+            severity: "error",
+            life: 5000,
+            summary: $gettext("Failed to update search"),
+            detail: (error as Error).message,
+        });
+    } finally {
+        updatingId.value = null;
+    }
 }
 
 async function onDelete(search: SavedSearch): Promise<void> {
@@ -331,6 +393,17 @@ function queryTypeLabel(search: SavedSearch): string {
                 </div>
             </div>
 
+            <p
+                v-if="activeTab === MINE_TAB && needsConditionsToUpdate"
+                class="panel-hint"
+            >
+                {{
+                    $gettext(
+                        "Add conditions to the current search to update a saved search with it.",
+                    )
+                }}
+            </p>
+
             <div class="panel-list">
                 <div
                     v-if="isLoading"
@@ -342,7 +415,11 @@ function queryTypeLabel(search: SavedSearch): string {
                     v-else-if="searches.length === 0"
                     class="panel-empty"
                 >
-                    {{ $gettext("No saved searches found") }}
+                    {{
+                        onlyAdvancedQueries
+                            ? $gettext("No saved advanced searches found")
+                            : $gettext("No saved searches found")
+                    }}
                 </div>
                 <div
                     v-for="search in searches"
@@ -356,6 +433,13 @@ function queryTypeLabel(search: SavedSearch): string {
                             :class="queryTypeIconClasses(search)"
                         />
                         <span class="item-name">{{ search.name }}</span>
+                        <span
+                            v-if="showsAdvancedTag && hasAdvancedQuery(search)"
+                            class="item-advanced-tag"
+                        >
+                            <i class="pi pi-sliders-h" />
+                            <span>{{ $gettext("Advanced") }}</span>
+                        </span>
                     </div>
                     <div class="item-meta">
                         <span class="item-type">
@@ -378,7 +462,44 @@ function queryTypeLabel(search: SavedSearch): string {
                     >
                         {{ $gettext("No description provided") }}
                     </p>
-                    <div class="item-actions">
+                    <div
+                        v-if="confirmingUpdateId === search.savedsearchid"
+                        class="item-confirm"
+                        role="alert"
+                    >
+                        <span class="item-confirm-text">
+                            {{
+                                interpolate(
+                                    $gettext(
+                                        "Replace the query saved in “%{name}” with the current search?",
+                                    ),
+                                    { name: search.name },
+                                )
+                            }}
+                        </span>
+                        <div class="item-confirm-actions">
+                            <Button
+                                size="small"
+                                class="action-btn"
+                                :label="$gettext('Cancel')"
+                                :text="true"
+                                :disabled="updatingId === search.savedsearchid"
+                                @click="confirmingUpdateId = null"
+                            />
+                            <Button
+                                icon="pi pi-check"
+                                size="small"
+                                class="action-btn action-update-confirm"
+                                :label="$gettext('Update')"
+                                :loading="updatingId === search.savedsearchid"
+                                @click="onConfirmUpdate(search)"
+                            />
+                        </div>
+                    </div>
+                    <div
+                        v-else
+                        class="item-actions"
+                    >
                         <Button
                             v-if="isDynamicQuery(search)"
                             icon="pi pi-play"
@@ -404,6 +525,27 @@ function queryTypeLabel(search: SavedSearch): string {
                             :label="$gettext('Show results')"
                             :text="true"
                             :disabled="true"
+                        />
+                        <Button
+                            v-if="
+                                activeTab === MINE_TAB && isDynamicQuery(search)
+                            "
+                            icon="pi pi-refresh"
+                            icon-pos="left"
+                            size="small"
+                            class="action-btn"
+                            :label="$gettext('Update')"
+                            :aria-label="
+                                interpolate(
+                                    $gettext(
+                                        'Update %{name} with the current search',
+                                    ),
+                                    { name: search.name },
+                                )
+                            "
+                            :text="true"
+                            :disabled="isUpdateDisabled"
+                            @click="confirmingUpdateId = search.savedsearchid"
                         />
                         <Button
                             v-if="activeTab === MINE_TAB"
@@ -613,8 +755,17 @@ function queryTypeLabel(search: SavedSearch): string {
     gap: 0.5rem;
 }
 
+.panel-hint {
+    margin: 0;
+    padding-block: 0.8rem;
+    padding-inline: 1.6rem;
+    font-size: 1.3rem;
+    color: var(--p-text-muted-color);
+}
+
 .panel-empty {
     padding: 1.6rem;
+    font-size: 1.3rem;
     text-align: center;
     color: var(--p-text-muted-color);
 }
@@ -678,6 +829,26 @@ function queryTypeLabel(search: SavedSearch): string {
     white-space: nowrap;
 }
 
+.item-advanced-tag {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.5rem;
+    padding-block: 0.4rem;
+    padding-inline: 1rem;
+    border-radius: var(--arches-search-radius-pill);
+    background: var(--arches-search-filter-attribute-bg);
+    color: var(--arches-search-filter-attribute-text);
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.item-advanced-tag .pi {
+    font-size: 1rem;
+}
+
 .item-meta {
     display: flex;
     gap: 0.6rem;
@@ -723,5 +894,38 @@ function queryTypeLabel(search: SavedSearch): string {
 
 .action-delete {
     color: var(--p-red-500);
+}
+
+.item-confirm {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin-block-start: 0.2rem;
+    padding: 0.8rem;
+    border: 0.1rem solid var(--p-content-border-color);
+    border-radius: 0.2rem;
+    background: var(--p-content-background);
+}
+
+.item-confirm-text {
+    font-size: 1.3rem;
+    color: var(--p-text-color);
+}
+
+.item-confirm-actions {
+    display: flex;
+    gap: 0.4rem;
+}
+
+.action-btn.action-update-confirm {
+    border: 0.1rem solid var(--p-primary-color);
+    background: var(--p-primary-color);
+    color: var(--p-primary-contrast-color);
+}
+
+.action-btn.action-update-confirm:not(:disabled):hover {
+    border: 0.1rem solid var(--p-primary-hover-color);
+    background: var(--p-primary-hover-color);
+    color: var(--p-primary-contrast-color);
 }
 </style>
