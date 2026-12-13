@@ -323,6 +323,26 @@ class SearchCompilerTests(TestCase):
         self.assertEqual(inlined_ids, expected_ids)
         self.assertEqual(unioned_ids, expected_ids)
 
+    def test_a_lone_payload_over_the_inline_limit_is_counted_and_returned(self):
+        advanced_search_queries = self._search_models_payloads(
+            ["DateSearch", "DateRangeSearch"],
+            "BETWEEN",
+            [
+                {"type": "LITERAL", "value": "1890-01-01"},
+                {"type": "LITERAL", "value": "1910-01-01"},
+            ],
+        )[:1]
+        with patch("arches_search.utils.sql_expressions.MAX_INLINED_IDS", 0):
+            result = self._search(
+                graph_slugs=[self.graph_a.slug],
+                advanced_search_queries=advanced_search_queries,
+            )
+
+            self.assertEqual(
+                self._result_ids(result), {self.amber_mineral.resourceinstanceid}
+            )
+            self.assertEqual(result.scoped_count, 1)
+
     def test_a_payload_matching_nothing_returns_nothing(self):
         advanced_search_queries = self._search_models_payloads(
             ["DateSearch", "DateRangeSearch"],
