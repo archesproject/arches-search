@@ -3,7 +3,9 @@ from django.db.models import BooleanField, Exists, F, Func, OuterRef, Q, Value
 
 from arches.app.models.models import ResourceInstance
 from arches_search.models.models import TermSearch, UUIDSearch
+from arches_search.utils.sql_expressions import ValueInArray, ids_to_inline
 from arches_search.utils.term_search.relationship_expansion import (
+    MaterializedSubquery,
     expand_matches_via_relationships,
 )
 from arches_search.utils.vocabulary_hierarchy import NARROWER_OR_SELF, expand_hierarchy
@@ -27,28 +29,86 @@ def _contains_ignoring_case(term_text):
     )
 
 
+def _words_query(term_text):
+    """
+    Each whitespace-separated part of term_text as a whole word, and the last
+    also as the beginning of one. Postgres splits each part into words the
+    way it splits the indexed values.
+    """
+    parts = [
+        "'" + part.replace("\\", "\\\\").replace("'", "''") + "'"
+        for part in term_text.split()
+    ]
+    if parts:
+        parts[-1] += ":*"
+    return SearchQuery(
+        " & ".join(parts), search_type="raw", config="arches_search_words"
+    )
+
+
 def build_term_match_filter(term_text):
     """
-    Q object matching TermSearch rows whose value either full-text-matches
-    term_text (stemmed, whole-lexeme) or contains it as a substring
-    (backed by the existing gin_trgm_ops index on TermSearch.value).
+    Q object matching TermSearch rows holding each word of term_text, the last
+    possibly as the beginning of a longer word, in any language, ignoring case
+    and accents.
     """
-    full_text_query = SearchQuery(term_text, search_type="plain", config="english")
-    return Q(search_vector=full_text_query) | Q(_contains_ignoring_case(term_text))
+    return Q(search_vector=_words_query(term_text))
 
 
-def _direct_match_rows(term):
+def build_suggestion_match_filter(term_text):
+    """
+    As build_term_match_filter, or containing term_text as a substring, so a
+    partly typed word still finds suggestions.
+    """
+    return build_term_match_filter(term_text) | Q(_contains_ignoring_case(term_text))
+
+
+def _direct_match_rows(term, readable_nodes):
     if isinstance(term, str):
-        return TermSearch.objects.filter(build_term_match_filter(term))
+        term = {"text": term}
     datatype = term.get("datatype")
     if term.get("id"):
-        return UUIDSearch.objects.filter(
-            value__in=expand_hierarchy(datatype, NARROWER_OR_SELF, [term["id"]])
+        return readable_nodes.exclude_unreadable_rows(
+            UUIDSearch.objects.filter(
+                value__in=expand_hierarchy(datatype, NARROWER_OR_SELF, [term["id"]])
+            )
         )
     rows = TermSearch.objects.filter(build_term_match_filter(term["text"]))
-    if datatype is None:
-        return rows
-    return rows.filter(datatype=datatype)
+    if datatype is not None:
+        rows = rows.filter(datatype=datatype)
+    return readable_nodes.exclude_unreadable_rows(rows)
+
+
+def filter_resources_by_terms(resources, terms, readable_nodes):
+    for term in terms:
+        direct_match_rows = _direct_match_rows(term, readable_nodes)
+        if isinstance(term, dict) and term.get("inverted"):
+            resources = resources.filter(
+                ~Exists(
+                    direct_match_rows.filter(
+                        resourceinstanceid=OuterRef("resourceinstanceid")
+                    )
+                )
+            )
+        else:
+            matched_ids = ids_to_inline(
+                direct_match_rows.order_by().values_list(
+                    "resourceinstanceid", flat=True
+                )
+            )
+            if matched_ids is None:
+                resources = resources.filter(
+                    resourceinstanceid__in=MaterializedSubquery(
+                        direct_match_rows.values("resourceinstanceid")
+                    )
+                )
+            elif matched_ids:
+                resources = resources.filter(
+                    ValueInArray("resourceinstanceid", set(matched_ids), "uuid")
+                )
+            else:
+                resources = resources.none()
+    return resources
 
 
 def get_related_resources_by_terms(terms, target_graphid, readable_nodes, max_hops=2):
@@ -61,11 +121,18 @@ def get_related_resources_by_terms(terms, target_graphid, readable_nodes, max_ho
 
     Values of nodes the user cannot read never match.
     """
+    if max_hops == 0:
+        return filter_resources_by_terms(
+            ResourceInstance.objects.filter(graph_id=target_graphid),
+            terms,
+            readable_nodes,
+        )
+
     result = None
     for term in terms:
-        direct_match_ids = readable_nodes.exclude_unreadable_rows(
-            _direct_match_rows(term)
-        ).values("resourceinstanceid")
+        direct_match_ids = _direct_match_rows(term, readable_nodes).values(
+            "resourceinstanceid"
+        )
         term_matches = expand_matches_via_relationships(
             direct_match_ids, target_graphid, max_hops, readable_nodes
         )

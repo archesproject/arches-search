@@ -378,9 +378,7 @@ class TermSuggestionViewTests(TestCase):
         )
 
     def test_a_branch_too_large_to_inline_still_matches_records_under_it(self):
-        with mock.patch(
-            "arches_search.utils.vocabulary_hierarchy.MAX_INLINE_HIERARCHY_IDS", 1
-        ):
+        with mock.patch("arches_search.utils.vocabulary_hierarchy.MAX_INLINED_IDS", 1):
             matches = self._matches({"text": "Metamorphic", "datatype": "reference"})
 
         self.assertEqual(matches, {self.reference_resource.pk})

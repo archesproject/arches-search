@@ -8,7 +8,6 @@ from django.contrib.postgres.indexes import GinIndex, GistIndex, OpClass
 from django.contrib.postgres.search import SearchVectorField
 from django.contrib.contenttypes.models import ContentType
 from django.utils.translation import gettext_lazy as _
-from django.utils.translation import get_language, get_language_info
 from arches.app.models.fields.i18n import I18n_TextField
 from django.contrib.postgres.search import SearchVector
 from django.conf import settings
@@ -227,13 +226,7 @@ class TermSearch(models.Model):
     search_vector = models.GeneratedField(
         null=True,
         db_persist=True,
-        expression=SearchVector(
-            "value",
-            config=next(
-                (lang[1] for lang in settings.LANGUAGES if lang[0] == F("language")),
-                get_language_info(get_language())["name"].lower(),
-            ),
-        ),
+        expression=SearchVector("value", config="arches_search_words"),
         output_field=SearchVectorField(),
     )
 

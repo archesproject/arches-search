@@ -417,6 +417,41 @@ class SearchModelsSubjectMultipleTermsTestCase(AdvancedSearchSetupMixin, TestCas
         )
         self.assertEqual(result, {PERSON_B_ID})
 
+    def test_search_models_clauses_ored_with_a_node_clause(self):
+        nickname_alpha = {
+            "type": "LITERAL",
+            "quantifier": "ANY",
+            "subject": {
+                "type": "NODE",
+                "graph_slug": "person",
+                "node_alias": "nickname",
+                "search_models": [],
+            },
+            "operator": "LIKE",
+            "operands": [{"type": "LITERAL", "value": "ALPHA"}],
+        }
+        for quantifier, operand, expected in [
+            ("ANY", "INCOGNITO", {PERSON_A_ID, PERSON_B_ID}),
+            ("NONE", "FOO", {PERSON_A_ID, PERSON_B_ID, PERSON_C_ID, PERSON_D_ID}),
+        ]:
+            with self.subTest(quantifier=quantifier):
+                search_models_clause = {
+                    "type": "LITERAL",
+                    "quantifier": quantifier,
+                    "subject": _search_models_subject(),
+                    "operator": "LIKE",
+                    "operands": [{"type": "LITERAL", "value": operand}],
+                }
+                result = self._compile(
+                    {
+                        **_root_payload(
+                            "person", [search_models_clause, nickname_alpha]
+                        ),
+                        "logic": "OR",
+                    }
+                )
+                self.assertEqual(result, expected)
+
 
 class SearchModelsSubjectTimeFilterTestCase(AdvancedSearchSetupMixin, TestCase):
     """Regression tests for mixed DateSearch/DateRangeSearch SEARCH_MODELS clauses."""

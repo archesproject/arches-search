@@ -39,6 +39,7 @@ from arches_search.models.models import (
     UUIDSearch,
     GeometrySearch,
 )
+from arches_search.utils.term_search.matching import build_term_match_filter
 
 
 class IndexingTestCase(TestCase):
@@ -530,6 +531,39 @@ class AllDatatypesNullIndexingTest(IndexingTestCase):
                 f"{len(result)} record(s): {result}"
             ),
         )
+
+
+class TermMatchTests(IndexingTestCase):
+    def test_a_term_matches_whole_words_and_a_last_word_beginning_in_any_language(
+        self,
+    ):
+        tile = self._make_tile(self.string_node, None)
+        for value in ["Les églises romanes", "나전칠기 접시"]:
+            TermSearch.objects.create(
+                tileid=tile,
+                resourceinstanceid=self.resource_instance,
+                graph_slug=self.graph.slug,
+                node_alias=self.string_node.alias,
+                language="",
+                datatype="string",
+                value=value,
+            )
+
+        for term, values in [
+            ("eglise", ["Les églises romanes"]),
+            ("les eglise", ["Les églises romanes"]),
+            ("egl romanes", []),
+            ("나전", ["나전칠기 접시"]),
+        ]:
+            with self.subTest(term=term):
+                self.assertEqual(
+                    list(
+                        TermSearch.objects.filter(
+                            build_term_match_filter(term)
+                        ).values_list("value", flat=True)
+                    ),
+                    values,
+                )
 
 
 class PostImportIndexingTests(IndexingTestCase):
