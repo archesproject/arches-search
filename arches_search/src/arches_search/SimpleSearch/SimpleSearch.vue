@@ -110,6 +110,7 @@ const {
     setAttributeFilter,
     setGraphsBySlug,
     setMapFilter,
+    setMapShown,
     setQuery,
     setSort,
     setTermFilter,
@@ -370,6 +371,8 @@ const allActiveFilters = computed<ActiveFilter[]>(() =>
         (activeFilter): activeFilter is ActiveFilter => activeFilter !== null,
     ),
 );
+
+watch(isMapFilterOpen, setMapShown, { immediate: true });
 
 watch(isExportResultsOpen, (isOpen) => {
     if (!isOpen) {
