@@ -24,4 +24,23 @@ describe("clicking search results on the map", () => {
             zoom: 6,
         });
     });
+
+    it("leaves the zoom alone while a shape is being drawn", () => {
+        const map = { on: vi.fn(), easeTo: vi.fn(), getZoom: () => 4 };
+        const context = { isFeatureClickBlockedByDrawing: () => true };
+        const { listenForDensityClicks } = useResultsMapDensity(
+            shallowRef({ map, context } as unknown as InstanceType<
+                typeof MapComponent
+            >),
+        );
+        listenForDensityClicks();
+        const handler = map.on.mock.calls[0][2];
+        handler({
+            lngLat: { lng: 1, lat: 2 },
+            point: { x: 5, y: 5 },
+            target: map,
+        });
+
+        expect(map.easeTo).not.toHaveBeenCalled();
+    });
 });

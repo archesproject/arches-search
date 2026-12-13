@@ -17,6 +17,13 @@ export function useResultsMapDensity(
     }
 
     function zoomIntoCell(event: MapLayerMouseEvent): void {
+        if (
+            mapComponentRef.value?.context?.isFeatureClickBlockedByDrawing(
+                event.point,
+            )
+        ) {
+            return;
+        }
         event.target.easeTo({
             center: event.lngLat,
             zoom: event.target.getZoom() + DENSITY_ZOOM_STEP,

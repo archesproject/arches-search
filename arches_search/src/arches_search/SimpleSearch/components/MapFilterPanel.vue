@@ -14,9 +14,10 @@ import { useResultsMapFocus } from "@/arches_search/SimpleSearch/composables/use
 import { useResultsMapDensity } from "@/arches_search/SimpleSearch/composables/useResultsMapDensity.ts";
 import { useResultsMapHover } from "@/arches_search/SimpleSearch/composables/useResultsMapHover.ts";
 import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
+import { generateArchesURL } from "@/arches_vue_components/application";
 import { SEARCH_RESULTS_SOURCE } from "@/arches_search/SimpleSearch/types.ts";
 
-import type { FeatureCollection } from "geojson";
+import type { Feature, FeatureCollection } from "geojson";
 import type { VectorTileSource } from "maplibre-gl";
 
 import type {
@@ -66,13 +67,10 @@ watch(
         }
 
         const updatedFeatures = updatedModelValue?.features ?? [];
-        const updatedGeometries = JSON.stringify(
-            updatedFeatures.map((feature) => feature.geometry),
-        );
-        const drawnGeometries = JSON.stringify(
-            context.drawnFeatures.value.map((feature) => feature.geometry),
-        );
-        if (updatedGeometries === drawnGeometries) {
+        if (
+            serializeGeometries(updatedFeatures) ===
+            serializeGeometries(context.drawnFeatures.value)
+        ) {
             return;
         }
 
@@ -118,6 +116,17 @@ async function setSearchTiles(): Promise<void> {
     }
 }
 
+function parkSearchTiles(): void {
+    const path = generateArchesURL("arches_search:search_mvt_empty", {
+        zoom: "{z}",
+        x: "{x}",
+        y: "{y}",
+    });
+    mapComponentRef.value?.map
+        ?.getSource<VectorTileSource>(SEARCH_RESULTS_SOURCE)
+        ?.setTiles([`${window.location.origin}${path}`]);
+}
+
 function resolveSearchOverlayLayers(
     candidateOverlayLayers: MapLayer[],
 ): MapLayer[] {
@@ -148,7 +157,17 @@ function resolveSearchMapSources(
     });
 }
 
+function serializeGeometries(features: Feature[]): string {
+    return JSON.stringify(features.map((feature) => feature.geometry));
+}
+
 function onMapUpdate(updatedValue: FeatureCollection): void {
+    if (
+        serializeGeometries(updatedValue.features) !==
+        serializeGeometries(modelValue?.features ?? [])
+    ) {
+        parkSearchTiles();
+    }
     if (updatedValue.features.length === 0) {
         emit(REMOVE_EVENT);
     } else {
