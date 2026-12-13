@@ -35,6 +35,7 @@ from arches.app.models.system_settings import settings
 from arches_search.indexing.index_from_tile import SEARCH_MODELS, index_from_tile
 from arches_search.indexing.indexing_factory import IndexingFactory
 from arches_search.indexing.term_values import refresh_term_values
+from arches_search.models.models import TermValue
 
 
 def _build_nodegroup_cache():
@@ -203,7 +204,17 @@ class Command(BaseCommand):
                 )
         self.stdout.write("Building suggestion values...")
         refresh_term_values()
+        self.stdout.write("Vacuuming and analyzing the search tables...")
+        self._vacuum_search_tables()
         self.stdout.write(f"Indexing took {datetime.datetime.now() - indexing_start}")
+
+    def _vacuum_search_tables(self):
+        operation = "ANALYZE" if connection.in_atomic_block else "VACUUM (ANALYZE)"
+        with connection.cursor() as cursor:
+            for model in [*SEARCH_MODELS, TermValue]:
+                cursor.execute(
+                    f"{operation} {connection.ops.quote_name(model._meta.db_table)}"
+                )
 
     def _reindex_singleprocess(self):
         batch_size = settings.INDEX_BATCH_SIZE
