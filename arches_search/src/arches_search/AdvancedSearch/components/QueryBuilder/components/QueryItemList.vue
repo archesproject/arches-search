@@ -143,6 +143,7 @@ function onToggleLogic(): void {
             v-for="(item, itemIndex) in items"
             :key="item.id"
             class="query-item"
+            :data-query-item-id="item.id"
         >
             <Button
                 v-if="itemIndex > 0"
