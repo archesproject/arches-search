@@ -57,11 +57,17 @@ const headerIcon = computed<string>(() => {
                     <i :class="headerIcon" />
                     {{ headerTitle }}
                 </h1>
-                <nav
-                    v-if="isSimpleSearch"
-                    class="header-nav"
-                >
+                <nav class="header-nav">
                     <Button
+                        icon="pi pi-home"
+                        icon-pos="left"
+                        class="header-link"
+                        :label="$gettext('Search Home')"
+                        :text="true"
+                        @click="router.push({ name: routeNames.searchLanding })"
+                    />
+                    <Button
+                        v-if="isSimpleSearch"
                         icon="pi pi-sliders-h"
                         icon-pos="left"
                         class="header-link"
@@ -71,12 +77,8 @@ const headerIcon = computed<string>(() => {
                             router.push({ name: routeNames.advancedSearch })
                         "
                     />
-                </nav>
-                <nav
-                    v-else
-                    class="header-nav"
-                >
                     <Button
+                        v-else
                         icon="pi pi-arrow-left"
                         icon-pos="left"
                         class="header-link"
@@ -171,7 +173,8 @@ const headerIcon = computed<string>(() => {
 
 .header-nav {
     display: flex;
-    gap: 1.6rem;
+    flex-wrap: wrap;
+    gap: 0.8rem;
 }
 
 .header-link {
