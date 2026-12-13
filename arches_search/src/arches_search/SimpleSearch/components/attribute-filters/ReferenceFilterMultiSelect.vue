@@ -80,15 +80,19 @@ function onSelectionChange(value: ReferenceSelectNodeValue[]): void {
         <MultiSelect
             class="reference-filter-select"
             data-key="uri"
+            overlay-class="reference-filter-overlay"
             :input-id="node.node_alias"
             :model-value="selectedReferenceValues"
             :options="options"
             :option-label="referenceValueLabel"
             :loading="isLoading"
             :filter="true"
-            :filter-placeholder="$gettext('Search options...')"
+            :filter-placeholder="$gettext('Filter list')"
+            :auto-filter-focus="true"
             :placeholder="$gettext('Select options...')"
             :show-clear="true"
+            :show-toggle-all="false"
+            :highlight-on-select="true"
             :fluid="true"
             :disabled="options.length === 0 && !isLoading"
             :aria-label="node.label"
@@ -109,12 +113,30 @@ function onSelectionChange(value: ReferenceSelectNodeValue[]): void {
 }
 
 .reference-filter .reference-filter-select {
+    border-radius: 0.2rem;
     padding-block: 0.4rem;
     padding-inline: 0.8rem;
 }
 
 .reference-filter :deep(.p-multiselect-label) {
-    font-size: var(--p-arches-search-font-size);
+    font-size: 1.3rem;
+}
+
+/* The overlay is teleported to the body, outside this component's scope */
+:global(.p-multiselect-overlay.reference-filter-overlay) {
+    border-radius: 0.2rem;
+}
+
+/* Selected options are highlighted instead of checked */
+:global(.reference-filter-overlay .p-multiselect-option .p-checkbox) {
+    display: none;
+}
+
+:global(
+        .reference-filter-overlay .p-multiselect-filter-container .p-inputtext
+    ) {
+    border-radius: 0.2rem;
+    font-size: 1.3rem;
 }
 
 .reference-filter .status {
