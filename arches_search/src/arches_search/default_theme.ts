@@ -137,6 +137,14 @@ const cssOverrides = {
         "--arches-search-query-negate-border": "#fca5a5",
         "--arches-search-query-negate-text": "#b91c1c",
         "--arches-search-query-model-pill-bg": "#e2e8f0",
+
+        // Search landing page footer: dark in both themes, like the hero
+        "--arches-search-footer-bg": "#0c1520",
+        "--arches-search-footer-border": "rgba(255, 255, 255, 0.09)",
+        "--arches-search-footer-heading": "#ffffff",
+        "--arches-search-footer-text": "rgba(255, 255, 255, 0.72)",
+        "--arches-search-footer-muted": "rgba(255, 255, 255, 0.52)",
+        "--arches-search-footer-link-hover": "#ffffff",
     },
     ".p-theme-dark": {
         "--arches-search-page-bg": "#0a0a0a",
@@ -151,6 +159,8 @@ const cssOverrides = {
 
         "--arches-search-live-bg": "#052e16",
         "--arches-search-live-text": "#4ade80",
+
+        "--arches-search-footer-bg": "#000814",
 
         "--arches-search-filter-resource-type-bg": "#042f2e",
         "--arches-search-filter-resource-type-border": "#0d9488",
