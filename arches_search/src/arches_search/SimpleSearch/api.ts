@@ -20,11 +20,24 @@ import type {
     ResourceFieldFilter,
     ResourceFieldMetadata,
     SavedSearch,
+    SavedSearchChanges,
     SearchDefinition,
+    SearchMVTContext,
     SearchRequestTerm,
     SortSpec,
     TermSuggestion,
 } from "@/arches_search/SimpleSearch/types.ts";
+
+/** The vector tile URL template of a search's results, for a map. */
+export function searchMVTTileUrl(contextId: string): string {
+    const path = generateArchesURL("arches_search:search_mvt", {
+        context_id: contextId,
+        zoom: "{z}",
+        x: "{x}",
+        y: "{y}",
+    });
+    return `${window.location.origin}${path}`;
+}
 
 export async function createSearchMVTContext(params: {
     terms?: SearchRequestTerm[];
@@ -34,7 +47,9 @@ export async function createSearchMVTContext(params: {
     dateRange?: DateRangeFilter | null;
     resourceFieldFilters?: ResourceFieldFilter[] | null;
     maxHops?: number;
-}): Promise<{ context_id: string }> {
+    // Also count the matches with a location and box them, for a results map
+    includeLocationSummary?: boolean;
+}): Promise<SearchMVTContext> {
     const requestPayload = buildSearchApiRequestBody({
         terms: params.terms ?? [],
         queries: params.queries,
@@ -45,7 +60,11 @@ export async function createSearchMVTContext(params: {
         maxHops: params.maxHops,
     });
 
-    const url = generateArchesURL("arches_search:search_mvt_context");
+    const url = generateArchesURL(
+        "arches_search:search_mvt_context",
+        {},
+        params.includeLocationSummary ? { location_summary: "true" } : {},
+    );
     const response = await fetch(url, {
         method: "POST",
         headers: {
@@ -205,6 +224,28 @@ export async function createSavedSearch(
                 description,
                 query_definition: queryDefinition,
             }),
+        },
+    );
+    if (!response.ok) {
+        throw new Error(response.statusText);
+    }
+    return response.json();
+}
+
+/** Changes one of the user's own saved searches. */
+export async function updateSavedSearch(
+    savedsearchid: string,
+    changes: SavedSearchChanges,
+): Promise<SavedSearch> {
+    const response = await fetch(
+        generateArchesURL("arches_search:saved_search", { savedsearchid }),
+        {
+            method: "PATCH",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": Cookies.get("csrftoken") || "",
+            },
+            body: JSON.stringify(changes),
         },
     );
     if (!response.ok) {
