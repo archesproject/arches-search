@@ -513,6 +513,7 @@ async function onNodeSelectionUpdate(aliases: string[]): Promise<void> {
 
 .time-filter-no-data-message {
     margin: 0;
+    color: var(--arches-search-warn-message-text);
 }
 
 .loading-skeleton-enter-active {

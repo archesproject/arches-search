@@ -1,11 +1,9 @@
-import { definePreset, palette } from "@openvue/themes";
+import { definePreset } from "@openvue/themes";
 // eslint-disable-next-line
 // @ts-ignore: This is a workaround for OpenVue theme import issues after v1.20
 import Aura from "@openvue/themes/aura";
 
 import { compileGlobalCss } from "@/arches_modular_reports/utils.ts";
-
-const ARCHES_SEARCH_TEAL = "#0d9488";
 
 const cssOverrides = {
     ":root": {
@@ -18,15 +16,19 @@ const cssOverrides = {
         "--arches-search-chip-search-border": "#cbd5e1",
         "--arches-search-chip-search-text": "#334155",
 
+        "--arches-search-node-group-bg": "var(--p-surface-50)",
+        "--arches-search-node-group-hover-bg": "var(--p-surface-100)",
+        "--arches-search-node-type-filter-bg": "var(--p-surface-100)",
+
         "--arches-search-highlight-bg": "#e0f2fe",
         "--arches-search-highlight-text": "#0369a1",
 
         "--arches-search-live-bg": "#dcfce7",
         "--arches-search-live-text": "#15803d",
 
-        "--arches-search-filter-resource-type-bg": "#ccfbf1",
-        "--arches-search-filter-resource-type-border": "#5eead4",
-        "--arches-search-filter-resource-type-text": "#0f766e",
+        "--arches-search-filter-resource-type-bg": "var(--p-primary-50)",
+        "--arches-search-filter-resource-type-border": "var(--p-primary-300)",
+        "--arches-search-filter-resource-type-text": "var(--p-primary-700)",
 
         "--arches-search-filter-time-bg": "#fef3c7",
         "--arches-search-filter-time-border": "#fcd34d",
@@ -53,9 +55,14 @@ const cssOverrides = {
 
         "--arches-search-sec-btn-hover-bg": "#e2e8f0",
         "--arches-search-sec-btn-text": "#475569",
+        // The edge of an icon-only button on a card: at least 3:1 against the
+        // card, as WCAG 2.2 asks of the parts that show a control is there
+        "--arches-search-icon-btn-border": "var(--p-surface-500)",
         "--arches-search-chip-border": "#cbd5e1",
 
         "--arches-search-card-border": "#e2e8f0",
+        // Pre-blue-theme primary (teal 500), kept for the result card hover.
+        "--arches-search-card-hover-border": "#0d9488",
         "--arches-search-card-shadow":
             "0 0.1rem 0.3rem rgba(0, 0, 0, 0.06), 0 0.1rem 0.2rem rgba(0, 0, 0, 0.04)",
         "--arches-search-card-shadow-hover": "0 0.6rem 2rem rgba(0, 0, 0, 0.1)",
@@ -69,7 +76,8 @@ const cssOverrides = {
         "--arches-search-map-panel-shadow":
             "-0.4rem 0 1.6rem rgba(0, 0, 0, 0.2)",
         "--arches-search-typeahead-overlay-max-width": "48rem",
-        "--arches-search-primary-muted-bg": "rgba(13, 148, 136, 0.1)",
+        "--arches-search-primary-muted-bg":
+            "color-mix(in srgb, var(--p-primary-color) 10%, transparent)",
 
         "--arches-search-model-card-radius": "0.4rem",
         "--arches-search-model-icon-radius": "0.9rem",
@@ -84,17 +92,19 @@ const cssOverrides = {
         "--arches-search-model-icon-color-8": "#84cc16",
 
         "--arches-search-hero-gradient":
-            "linear-gradient(145deg, #0c1520 0%, #162032 45%, #1a2e3a 75%, #0e2a27 100%)",
+            "linear-gradient(145deg, #0c1520 0%, #162032 45%, #1a2540 75%, #0c1a3a 100%)",
         "--arches-search-hero-dot-grid":
             "radial-gradient(rgba(255, 255, 255, 0.055) 0.1rem, transparent 0.1rem)",
         "--arches-search-hero-dot-grid-size": "3.2rem 3.2rem",
         "--arches-search-hero-glow":
-            "radial-gradient(circle, rgba(13, 148, 136, 0.22) 0%, transparent 65%)",
+            "radial-gradient(circle, color-mix(in srgb, var(--p-primary-500) 22%, transparent) 0%, transparent 65%)",
         "--arches-search-hero-glow-size": "48rem",
         "--arches-search-hero-glow-offset": "-8rem",
-        "--arches-search-hero-eyebrow-bg": "rgba(13, 148, 136, 0.18)",
-        "--arches-search-hero-eyebrow-border": "rgba(13, 148, 136, 0.35)",
-        "--arches-search-hero-eyebrow-text": "#5eead4",
+        "--arches-search-hero-eyebrow-bg":
+            "color-mix(in srgb, var(--p-primary-500) 18%, transparent)",
+        "--arches-search-hero-eyebrow-border":
+            "color-mix(in srgb, var(--p-primary-500) 35%, transparent)",
+        "--arches-search-hero-eyebrow-text": "var(--p-primary-200)",
         "--arches-search-hero-title-text": "#ffffff",
         "--arches-search-hero-subtitle-text": "rgba(255, 255, 255, 0.56)",
         "--arches-search-hero-search-bg": "rgba(255, 255, 255, 0.97)",
@@ -112,17 +122,21 @@ const cssOverrides = {
         "--arches-search-hero-toggle-bg-hover": "rgba(255, 255, 255, 0.16)",
         "--arches-search-hero-toggle-text": "rgba(255, 255, 255, 0.7)",
 
-        "--arches-search-query-builder-bg": "#f0fdf9",
-        "--arches-search-query-builder-border": "#99f6e4",
-        "--arches-search-query-builder-word": "#0f766e",
-        "--arches-search-query-builder-max-height": "55%",
+        "--arches-search-query-builder-bg": "var(--p-surface-50)",
+        "--arches-search-query-add-button-bg": "var(--p-form-field-background)",
+        "--arches-search-query-toggle-bg": "var(--p-surface-100)",
+        "--arches-search-query-toggle-checked-bg": "var(--p-surface-0)",
+        "--arches-search-query-builder-border": "var(--p-content-border-color)",
+        "--arches-search-query-builder-word": "var(--p-primary-color)",
+        "--arches-search-query-builder-max-height": "45%",
         "--arches-search-logic-and-bg": "#e0f2fe",
         "--arches-search-logic-and-text": "#0369a1",
         "--arches-search-logic-or-bg": "#fef3c7",
         "--arches-search-logic-or-text": "#92400e",
-        "--arches-search-query-group-0-bg": "#f0fdf9",
-        "--arches-search-query-group-0-border": "#5eead4",
-        "--arches-search-query-group-0-header": "rgba(94, 234, 212, 0.18)",
+        "--arches-search-query-group-0-bg": "var(--p-primary-50)",
+        "--arches-search-query-group-0-border": "var(--p-primary-300)",
+        "--arches-search-query-group-0-header":
+            "color-mix(in srgb, var(--p-primary-300) 18%, transparent)",
         "--arches-search-query-group-1-bg": "#f0f9ff",
         "--arches-search-query-group-1-border": "#7dd3fc",
         "--arches-search-query-group-1-header": "rgba(125, 211, 252, 0.18)",
@@ -137,14 +151,28 @@ const cssOverrides = {
         "--arches-search-query-negate-border": "#fca5a5",
         "--arches-search-query-negate-text": "#b91c1c",
         "--arches-search-query-model-pill-bg": "#e2e8f0",
+        // Aura's warn message text (yellow 600) is 2.8:1 on its own amber
+        // background; yellow 800 reaches 6.6:1 (WCAG 2.2 AA needs 4.5:1).
+        "--arches-search-warn-message-text": "var(--p-yellow-800)",
+
+        // Saved search cards on the search landing page
+        "--arches-search-saved-search-dynamic-icon-bg": "var(--p-green-600)",
+        "--arches-search-saved-search-snapshot-icon-bg": "var(--p-surface-500)",
+        "--arches-search-saved-search-match-bg": "var(--p-yellow-200)",
+        "--arches-search-saved-search-delete-bg": "var(--p-red-50)",
+        "--arches-search-saved-search-delete-text": "var(--p-red-600)",
     },
     ".p-theme-dark": {
-        "--arches-search-page-bg": "#0a0a0a",
-        "--arches-search-card-bg": "#171717",
+        "--arches-search-page-bg": "var(--p-surface-950)",
+        "--arches-search-card-bg": "var(--p-surface-900)",
 
-        "--arches-search-chip-search-bg": "#262626",
-        "--arches-search-chip-search-border": "#404040",
-        "--arches-search-chip-search-text": "#d4d4d4",
+        "--arches-search-chip-search-bg": "var(--p-surface-800)",
+        "--arches-search-chip-search-border": "var(--p-surface-700)",
+        "--arches-search-chip-search-text": "var(--p-surface-300)",
+
+        "--arches-search-node-group-bg": "var(--p-surface-800)",
+        "--arches-search-node-group-hover-bg": "var(--p-surface-700)",
+        "--arches-search-node-type-filter-bg": "var(--p-surface-950)",
 
         "--arches-search-highlight-bg": "#082f49",
         "--arches-search-highlight-text": "#7dd3fc",
@@ -152,9 +180,16 @@ const cssOverrides = {
         "--arches-search-live-bg": "#052e16",
         "--arches-search-live-text": "#4ade80",
 
-        "--arches-search-filter-resource-type-bg": "#042f2e",
-        "--arches-search-filter-resource-type-border": "#0d9488",
-        "--arches-search-filter-resource-type-text": "#34d399",
+        "--arches-search-filter-resource-type-bg": "var(--p-primary-950)",
+        "--arches-search-filter-resource-type-border": "var(--p-primary-700)",
+        "--arches-search-filter-resource-type-text": "var(--p-primary-300)",
+
+        "--arches-search-saved-search-dynamic-icon-bg": "var(--p-green-700)",
+        "--arches-search-saved-search-snapshot-icon-bg": "var(--p-surface-600)",
+        "--arches-search-saved-search-match-bg": "var(--p-yellow-800)",
+        "--arches-search-saved-search-delete-bg":
+            "color-mix(in srgb, var(--p-red-500) 14%, transparent)",
+        "--arches-search-saved-search-delete-text": "var(--p-red-400)",
 
         "--arches-search-filter-time-bg": "#2d1f07",
         "--arches-search-filter-time-border": "#a16207",
@@ -179,13 +214,17 @@ const cssOverrides = {
         "--arches-search-filter-related-bg": "#2d1700",
         "--arches-search-filter-related-text": "#fb923c",
 
-        "--arches-search-sec-btn-hover-bg": "#404040",
+        "--arches-search-sec-btn-hover-bg": "var(--p-surface-700)",
 
-        "--arches-search-sec-btn-text": "#a3a3a3",
+        "--arches-search-sec-btn-text": "var(--p-surface-400)",
 
-        "--arches-search-chip-border": "#262626",
+        "--arches-search-icon-btn-border": "var(--p-surface-500)",
+
+        "--arches-search-chip-border": "var(--p-surface-800)",
 
         "--arches-search-card-border": "#1e293b",
+        // Pre-blue-theme dark primary (teal 400).
+        "--arches-search-card-hover-border": "#3ba89f",
         "--arches-search-card-shadow":
             "0 0.1rem 0.3rem rgba(0, 0, 0, 0.3), 0 0.1rem 0.2rem rgba(0, 0, 0, 0.2)",
         "--arches-search-card-shadow-hover": "0 0.6rem 2rem rgba(0, 0, 0, 0.5)",
@@ -194,18 +233,22 @@ const cssOverrides = {
         "--arches-search-chip-hover-shadow": "0 0 0 0.2rem rgba(0, 0, 0, 0.4)",
         "--arches-search-overlay-shadow":
             "0 0.8rem 2.4rem rgba(0, 0, 0, 0.6), 0 0.2rem 0.6rem rgba(0, 0, 0, 0.35)",
-        "--arches-search-primary-muted-bg": "rgba(13, 148, 136, 0.14)",
+        "--arches-search-primary-muted-bg":
+            "color-mix(in srgb, var(--p-primary-color) 14%, transparent)",
 
-        "--arches-search-query-builder-bg": "#042f2e",
-        "--arches-search-query-builder-border": "#0d9488",
-        "--arches-search-query-builder-word": "#34d399",
+        "--arches-search-query-builder-bg": "var(--p-surface-950)",
+        "--arches-search-query-add-button-bg": "var(--p-surface-900)",
+        "--arches-search-query-toggle-bg": "var(--p-surface-800)",
+        "--arches-search-query-toggle-checked-bg": "var(--p-surface-700)",
+        "--arches-search-query-builder-border": "var(--p-content-border-color)",
         "--arches-search-logic-and-bg": "#082f49",
         "--arches-search-logic-and-text": "#7dd3fc",
         "--arches-search-logic-or-bg": "#2d1f07",
         "--arches-search-logic-or-text": "#fde68a",
-        "--arches-search-query-group-0-bg": "#042f2e",
-        "--arches-search-query-group-0-border": "#0d9488",
-        "--arches-search-query-group-0-header": "rgba(13, 148, 136, 0.22)",
+        "--arches-search-query-group-0-bg": "var(--p-primary-950)",
+        "--arches-search-query-group-0-border": "var(--p-primary-700)",
+        "--arches-search-query-group-0-header":
+            "color-mix(in srgb, var(--p-primary-700) 22%, transparent)",
         "--arches-search-query-group-1-bg": "#082030",
         "--arches-search-query-group-1-border": "#0284c7",
         "--arches-search-query-group-1-header": "rgba(2, 132, 199, 0.22)",
@@ -220,6 +263,8 @@ const cssOverrides = {
         "--arches-search-query-negate-border": "#b91c1c",
         "--arches-search-query-negate-text": "#fca5a5",
         "--arches-search-query-model-pill-bg": "#1e293b",
+        // Aura's dark warn text (yellow 500) already passes at 8.3:1.
+        "--arches-search-warn-message-text": "var(--p-yellow-500)",
 
         "--arches-search-hero-search-bg": "rgba(17, 24, 39, 0.97)",
         "--arches-search-hero-search-shadow":
@@ -253,8 +298,55 @@ const ArchesSearchPreset = definePreset(Aura, {
             fontSize: "1.6rem",
         },
     },
+    // Same primary palette and dark-mode surfaces as the modular reports
+    // theme (arches_modular_reports/report_themes/default_theme.ts), so search
+    // and reports share one blue look.
     semantic: {
-        primary: palette(ARCHES_SEARCH_TEAL),
+        primary: {
+            50: "#f0f2f8",
+            100: "#dfe4f0",
+            200: "#bfc8e1",
+            300: "#93a2cd",
+            400: "#6278b6",
+            500: "#3552a2",
+            600: "#1d3d96",
+            700: "#092c8d",
+            800: "#072371",
+            900: "#061c5a",
+            950: "#04143f",
+        },
+        colorScheme: {
+            light: {
+                primary: {
+                    color: "{primary.700}",
+                    contrastColor: "#ffffff",
+                    hoverColor: "{primary.800}",
+                    activeColor: "{primary.900}",
+                },
+            },
+            dark: {
+                primary: {
+                    color: "{primary.300}",
+                    contrastColor: "{surface.900}",
+                    hoverColor: "{primary.200}",
+                    activeColor: "{primary.100}",
+                },
+                surface: {
+                    0: "#ffffff",
+                    50: "{slate.50}",
+                    100: "{slate.100}",
+                    200: "{slate.200}",
+                    300: "{slate.300}",
+                    400: "{slate.400}",
+                    500: "{slate.500}",
+                    600: "{slate.600}",
+                    700: "{slate.700}",
+                    800: "{slate.800}",
+                    900: "{slate.900}",
+                    950: "{slate.950}",
+                },
+            },
+        },
     },
     css: compileGlobalCss(cssOverrides),
     components: {},

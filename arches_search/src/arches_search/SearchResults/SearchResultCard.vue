@@ -258,7 +258,7 @@ function clearHovered(): void {
 .search-result-card.search-result-card-hovered,
 .search-result-card.search-result-card-selected {
     box-shadow: var(--arches-search-card-shadow-hover);
-    border-color: var(--p-primary-color);
+    border-color: var(--arches-search-card-hover-border);
 }
 
 .search-result-card-body {
