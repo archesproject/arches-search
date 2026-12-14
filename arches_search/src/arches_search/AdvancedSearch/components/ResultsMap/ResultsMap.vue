@@ -24,6 +24,7 @@ import type { LocationSummary } from "@/arches_search/SimpleSearch/types.ts";
 // go for a single point
 const FIT_PADDING_PIXELS = 48;
 const FIT_MAX_ZOOM = 14;
+const SEARCH_EVENT = "search" as const;
 
 const { tileUrl, locationSummary, totalCount, isStale, hasFailed } =
     defineProps<{
@@ -34,6 +35,10 @@ const { tileUrl, locationSummary, totalCount, isStale, hasFailed } =
         isStale: boolean;
         hasFailed: boolean;
     }>();
+
+const emit = defineEmits<{
+    (event: typeof SEARCH_EVENT): void;
+}>();
 
 const { $gettext, $ngettext } = useGettext();
 const queryBuilder = useQueryBuilder();
@@ -162,16 +167,21 @@ function addCondition(): void {
                         )
                     }}
                 </p>
-                <p
+                <div
                     v-if="isStale"
                     class="results-map-stale"
                 >
                     <span>{{
-                        $gettext(
-                            "The query has changed since this search. Search again to update the map.",
-                        )
+                        $gettext("The query has changed since this search.")
                     }}</span>
-                </p>
+                    <Button
+                        class="results-map-search-again"
+                        icon="pi pi-search"
+                        size="small"
+                        :label="$gettext('Search again')"
+                        @click="emit(SEARCH_EVENT)"
+                    />
+                </div>
 
                 <div
                     v-if="conditions.length > 0"
@@ -307,8 +317,49 @@ function addCondition(): void {
     padding-block-start: 1rem;
 }
 
-.results-map .results-map-stale {
+/* Styled as Advanced Search's other warnings, so an out-of-date map is
+   hard to miss */
+.results-map .results-map-note-body .results-map-stale {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.8rem;
+    padding: 1rem;
+    border: 0.1rem solid var(--arches-search-warn-border);
+    border-radius: 0.2rem;
+    background: var(--arches-search-warn-bg);
+    color: var(--arches-search-warn-message-text);
     font-weight: 600;
+    text-align: center;
+}
+
+/* In the warning's own colors, so it reads as part of it */
+.results-map .results-map-stale .results-map-search-again.p-button {
+    gap: 0.4rem;
+    padding-block: 0.4rem;
+    padding-inline: 1.2rem;
+    border: 0.1rem solid var(--arches-search-warn-message-text);
+    border-radius: 0.4rem;
+    background: var(--arches-search-warn-message-text);
+    color: var(--arches-search-warn-bg);
+    font-size: 1.2rem;
+    font-weight: 600;
+}
+
+.results-map
+    .results-map-stale
+    .results-map-search-again.p-button:not(:disabled):hover {
+    border: 0.1rem solid var(--arches-search-warn-border);
+    background: var(--arches-search-warn-border);
+    color: var(--arches-search-warn-bg);
+}
+
+/* Arches core forces a #005ecc ring on every button with !important */
+.results-map
+    .results-map-stale
+    .results-map-search-again.p-button:focus-visible {
+    outline: 0.2rem solid var(--arches-search-warn-message-text) !important;
+    outline-offset: 0.2rem !important;
 }
 
 .results-map .results-map-conditions {

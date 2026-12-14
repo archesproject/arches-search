@@ -629,6 +629,7 @@ function onExportResults(exportRequest: ExportRequest): void {
                         :total-count="resultCount"
                         :is-stale="hasUnsearchedChanges"
                         :has-failed="hasResultsMapFailed"
+                        @search="onSearch"
                     />
                 </template>
                 <span

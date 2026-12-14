@@ -225,7 +225,15 @@ describe("ResultsMap", () => {
         expect(mountMap().find(".results-map-stale").exists()).toBe(false);
         expect(
             mountMap({ isStale: true }).find(".results-map-stale").text(),
-        ).toContain("Search again to update the map.");
+        ).toContain("The query has changed since this search.");
+    });
+
+    it("offers to search again from the warning", async () => {
+        const wrapper = mountMap({ isStale: true });
+
+        await buttonLabelled(wrapper, "Search again")!.trigger("click");
+
+        expect(wrapper.emitted("search")).toHaveLength(1);
     });
 
     it("says so when no result has a location", () => {

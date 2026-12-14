@@ -160,6 +160,9 @@ const cssOverrides = {
         // Aura's warn message text (yellow 600) is 2.8:1 on its own amber
         // background; yellow 800 reaches 6.6:1 (WCAG 2.2 AA needs 4.5:1).
         "--arches-search-warn-message-text": "var(--p-yellow-800)",
+        // A warning drawn outside a Message component, which defines its own
+        "--arches-search-warn-bg": "var(--p-yellow-50)",
+        "--arches-search-warn-border": "var(--p-yellow-500)",
 
         // Saved search cards on the search landing page
         "--arches-search-saved-search-dynamic-icon-bg": "var(--p-green-600)",
@@ -285,6 +288,8 @@ const cssOverrides = {
         "--arches-search-query-model-pill-bg": "#1e293b",
         // Aura's dark warn text (yellow 500) already passes at 8.3:1.
         "--arches-search-warn-message-text": "var(--p-yellow-500)",
+        "--arches-search-warn-bg": "var(--p-yellow-950)",
+        "--arches-search-warn-border": "var(--p-yellow-700)",
 
         "--arches-search-hero-search-bg": "rgba(17, 24, 39, 0.97)",
         "--arches-search-hero-search-shadow":
