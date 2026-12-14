@@ -134,7 +134,7 @@ const cssOverrides = {
         "--arches-search-query-toggle-checked-bg": "var(--p-surface-0)",
         "--arches-search-query-builder-border": "var(--p-content-border-color)",
         "--arches-search-query-builder-word": "var(--p-primary-color)",
-        "--arches-search-query-builder-max-height": "55%",
+        "--arches-search-query-builder-max-height": "45%",
         "--arches-search-logic-and-bg": "#e0f2fe",
         "--arches-search-logic-and-text": "#0369a1",
         "--arches-search-logic-or-bg": "#fef3c7",
