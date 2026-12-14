@@ -5,6 +5,7 @@ from arches.app.utils.response import JSONResponse
 from arches.app.views.api import APIBase
 
 from arches_search.utils.search import SearchRequest, execute_search
+from arches_search.views.query_time_limit import query_time_limit
 
 
 class SearchAPI(APIBase):
@@ -16,6 +17,7 @@ class SearchAPI(APIBase):
     lives here.
     """
 
+    @query_time_limit
     def post(self, request):
         body = JSONDeserializer().deserialize(request.body)
 

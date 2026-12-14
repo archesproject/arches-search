@@ -3,14 +3,15 @@ import uuid
 from django.contrib.gis.db.models import GeometryField
 from django.db import models
 from django.db.models import F
-from django.contrib.postgres.indexes import GinIndex, GistIndex
+from django.db.models.functions import MD5, Upper
+from django.contrib.postgres.indexes import GinIndex, GistIndex, OpClass
 from django.contrib.postgres.search import SearchVectorField
 from django.contrib.contenttypes.models import ContentType
 from django.utils.translation import gettext_lazy as _
-from django.utils.translation import get_language, get_language_info
 from arches.app.models.fields.i18n import I18n_TextField
 from django.contrib.postgres.search import SearchVector
 from django.conf import settings
+from arches_search.utils.sql_expressions import value_prefix
 
 
 class SearchFacet(models.Model):
@@ -226,13 +227,7 @@ class TermSearch(models.Model):
     search_vector = models.GeneratedField(
         null=True,
         db_persist=True,
-        expression=SearchVector(
-            "value",
-            config=next(
-                (lang[1] for lang in settings.LANGUAGES if lang[0] == F("language")),
-                get_language_info(get_language())["name"].lower(),
-            ),
-        ),
+        expression=SearchVector("value", config="arches_search_words"),
         output_field=SearchVectorField(),
     )
 
@@ -262,42 +257,49 @@ class TermSearch(models.Model):
         indexes = [
             models.Index(fields=["resourceinstanceid"]),
             models.Index(fields=["tileid"]),
-            models.Index(fields=["datatype"]),
-            models.Index(fields=["node_alias"]),
-            models.Index(fields=["language"]),
             models.Index(
                 fields=["graph_slug", "node_alias", "resourceinstanceid", "tileid"]
             ),
             GinIndex(
-                name="gslug_na_val",
-                fields=["graph_slug", "node_alias", "value"],
-                opclasses=["text_ops", "text_ops", "gin_trgm_ops"],
-            ),
-            GinIndex(
-                name="gslug_na_lang_val",
-                fields=["graph_slug", "node_alias", "language", "value"],
-                opclasses=["text_ops", "text_ops", "text_ops", "gin_trgm_ops"],
-            ),
-            GinIndex(
-                name="gslug_na_tile_val",
-                fields=["graph_slug", "node_alias", "tileid", "value"],
-                opclasses=["text_ops", "text_ops", "uuid_ops", "gin_trgm_ops"],
-            ),
-            GinIndex(
+                F("graph_slug"),
+                F("node_alias"),
+                F("tileid"),
+                F("language"),
+                OpClass(Upper("value"), name="gin_trgm_ops"),
                 name="gslug_na_tile_lang_val",
-                fields=["graph_slug", "node_alias", "tileid", "language", "value"],
-                opclasses=[
-                    "text_ops",
-                    "text_ops",
-                    "uuid_ops",
-                    "text_ops",
-                    "gin_trgm_ops",
-                ],
             ),
             GinIndex(fields=["search_vector"]),
             GinIndex(
                 name="term_value_trgm", fields=["value"], opclasses=["gin_trgm_ops"]
             ),
+            models.Index(value_prefix("value"), name="term_value_prefix"),
+        ]
+
+
+class TermValue(models.Model):
+    """Each distinct value of TermSearch, so suggestions read one row per value."""
+
+    id = models.AutoField(primary_key=True)
+    value = models.TextField()
+    datatype = models.TextField()
+    search_vector = models.GeneratedField(
+        expression=SearchVector("value", config="arches_search_words"),
+        output_field=SearchVectorField(),
+        db_persist=True,
+    )
+
+    class Meta:
+        managed = True
+        db_table = "arches_search_term_values"
+        constraints = [
+            models.UniqueConstraint(
+                MD5("value"), F("datatype"), name="term_value_unique"
+            ),
+        ]
+        indexes = [
+            models.Index(value_prefix("value"), name="term_value_order"),
+            GinIndex(OpClass("value", name="gin_trgm_ops"), name="term_value_trigram"),
+            GinIndex(fields=["search_vector"], name="term_value_vector"),
         ]
 
 
@@ -368,8 +370,6 @@ class UUIDSearch(models.Model):
         indexes = [
             models.Index(fields=["resourceinstanceid"]),
             models.Index(fields=["tileid"]),
-            models.Index(fields=["datatype"]),
-            models.Index(fields=["node_alias"]),
             models.Index(fields=["value"]),
             models.Index(
                 fields=["graph_slug", "node_alias", "value", "resourceinstanceid"]

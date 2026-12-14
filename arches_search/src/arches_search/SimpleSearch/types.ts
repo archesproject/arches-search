@@ -183,6 +183,16 @@ export interface ResourceFieldFilter {
     operands?: unknown[];
 }
 
+export interface SearchCriteria {
+    terms?: SearchRequestTerm[];
+    queries?: GroupPayload[];
+    graphSlugs?: string[];
+    mapFilter?: FeatureCollection | null;
+    dateRange?: DateRangeFilter | null;
+    resourceFieldFilters?: ResourceFieldFilter[] | null;
+    maxHops?: number;
+}
+
 export interface SavedSearch {
     savedsearchid: string;
     name: string;

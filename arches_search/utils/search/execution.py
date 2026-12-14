@@ -6,11 +6,12 @@ Arches application, a management command, a report -- calls execute_search
 directly rather than posting to the endpoint.
 """
 
+import math
 from typing import Any, Dict, List, Optional, Tuple
 
-from django.core.paginator import EmptyPage, Paginator
 from django.db.models import QuerySet
 
+from arches.app.models.models import ResourceInstance
 from arches.app.utils.betterJSONSerializer import JSONSerializer
 
 from arches_search.utils.readable_nodes import ReadableNodes
@@ -54,7 +55,7 @@ def execute_search(
     # guarded stretch: an unknown field is a bad request, not a 500.
     search_result = SearchCompiler(
         payload, user, pre_filter=pre_filter, readable_nodes=readable_nodes
-    ).compile()
+    ).compile(return_counts=search_request.include_counts)
 
     additional_data = AdditionalData(search_request.additional_data, readable_nodes)
 
@@ -62,35 +63,55 @@ def execute_search(
         _node_keys_an_ordering_needs(sort_resolver), readable_nodes
     )
 
-    results_queryset = sort_resolver.apply(
-        additional_data.annotate(search_result.results), sort_nodes=sort_nodes
+    ordered_ids = sort_resolver.apply(
+        search_result.results, sort_nodes=sort_nodes
+    ).values_list("resourceinstanceid", flat=True)
+
+    offset = (search_request.page - 1) * search_request.page_size
+    total_results = search_result.scoped_count
+    if total_results is not None:
+        # Capped at the count, so a search matching nothing skips the page query.
+        end = min(offset + search_request.page_size, total_results)
+        page_ids = list(ordered_ids[offset:end])
+        has_next = end < total_results
+    else:
+        # One row past the page says whether there is a next one without a count.
+        page_ids = list(ordered_ids[offset : offset + search_request.page_size + 1])
+        has_next = len(page_ids) > search_request.page_size
+        page_ids = page_ids[: search_request.page_size]
+
+    searched_resources = (
+        pre_filter if pre_filter is not None else ResourceInstance.objects.all()
     )
-
-    paginator = Paginator(results_queryset, search_request.page_size)
-    # Skips Paginator's own COUNT(*) -- the total is already known.
-    paginator.count = search_result.scoped_count
-
-    try:
-        results_page = paginator.page(search_request.page)
-        page_resources = list(results_page.object_list)
-        has_next, has_previous = results_page.has_next(), results_page.has_previous()
-    except EmptyPage:
-        page_resources = []
-        has_next, has_previous = False, True
+    page_resources_by_id = {
+        resource.pk: resource
+        for resource in additional_data.annotate(
+            searched_resources.filter(resourceinstanceid__in=page_ids)
+        )
+    }
+    page_resources = [
+        page_resources_by_id[resource_id]
+        for resource_id in page_ids
+        if resource_id in page_resources_by_id
+    ]
 
     return SearchResponse(
         resources=_serialize_resources(page_resources, additional_data),
         pagination={
             "page": search_request.page,
             "page_size": search_request.page_size,
-            "total_results": paginator.count,
-            "num_pages": paginator.num_pages,
+            "total_results": total_results,
+            "num_pages": (
+                None
+                if total_results is None
+                else math.ceil(max(total_results, 1) / search_request.page_size)
+            ),
             "has_next": has_next,
-            "has_previous": has_previous,
+            "has_previous": search_request.page > 1,
         },
         aggregations=(
             build_aggregations(
-                results_queryset, search_request.aggregations, readable_nodes
+                search_result.results, search_request.aggregations, readable_nodes
             )
             if search_request.aggregations
             else {}

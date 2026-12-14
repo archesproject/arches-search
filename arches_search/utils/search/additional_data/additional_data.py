@@ -3,9 +3,8 @@ What a search asked to project, resolved once and read back per page.
 
 Node values and resource fields are gathered here rather than by their own
 modules because the two share a lifecycle: both have to be resolved before the
-queryset is annotated, and annotation has to happen before pagination, since
-ordering sees the whole result set and the values must arrive with the page
-rather than costing a query per row.
+page's rows are annotated, so the values arrive with the page rather than
+costing a query per row.
 
 They are kept apart on the way out. The two name spaces can collide -- a node
 aliased "principaluser" and the resource field of that name -- so the formatted
@@ -71,9 +70,9 @@ class AdditionalData:
     """
     The projections a search asked for, resolved once and then read per page.
 
-    Resolution happens up front so the annotations can be applied before
-    pagination -- ordering has to see the whole result set, and the values have
-    to arrive with the page rather than costing a query per row.
+    Resolution happens up front so the annotations can be applied to the page's
+    rows -- the values have to arrive with the page rather than costing a query
+    per row.
     """
 
     def __init__(

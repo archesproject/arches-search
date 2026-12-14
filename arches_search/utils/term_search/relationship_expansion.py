@@ -58,6 +58,28 @@ class MaterializedUnion(Expression):
         return f"(WITH {', '.join(cte_parts)} {final_sql})", params
 
 
+class MaterializedSubquery(Expression):
+    output_field = UUIDField()
+
+    def __init__(self, queryset):
+        super().__init__()
+        self.queryset = queryset
+
+    def __eq__(self, other):
+        return self is other
+
+    def __hash__(self):
+        return id(self)
+
+    def as_sql(self, compiler, connection):
+        sql, params = self.queryset.query.get_compiler(connection=connection).as_sql()
+        return (
+            f"(WITH {SEED_CTE_NAME} AS MATERIALIZED ({sql}) "
+            f"SELECT * FROM {SEED_CTE_NAME})",
+            params,
+        )
+
+
 def get_max_allowed_hops():
     return getattr(settings, "TERM_SEARCH_MAX_HOPS", DEFAULT_MAX_HOPS)
 

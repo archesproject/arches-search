@@ -121,6 +121,11 @@ compute that set once and hash it when it fits in `work_mem`. Below that, it
 falls back to checking every record separately, which is slow on large
 datasets.
 
+Searches, term suggestions, result counts and map tiles stop any query that
+runs longer than `SEARCH_QUERY_TIMEOUT` seconds (default 30) and answer with a
+503 whose `error` asks the user to narrow the search. Set it to `None` to turn
+the limit off. Exports are not limited.
+
 ## Developer Setup (for contributing to the Arches Search project)
 
 1. Download the arches-search repo:
@@ -700,6 +705,19 @@ requester cannot read are skipped. All terms must match; each is expanded
 independently and the results intersected, so a resource cannot qualify by
 reaching two different terms down two unrelated paths.
 
+A term matches whole words in any language, ignoring case and accents, and its
+last word also matches the beginnings of words: "lea" finds "lead", "eglise"
+finds "Église" and "나전" finds "나전칠기". It does not match inside a word
+("kirche" does not find "Hauskirche"), other forms of a word ("paintings" does
+not find "painting") or the beginning of a word that is not last ("bron bowl"
+does not find "bronze bowl"), the same as Arches' Elasticsearch search. All of
+a term's words must be in one value.
+
+Words are split at spaces, so text in a language written without them, such as
+Chinese, Japanese or Thai, is one long word: "東京" finds
+"東京国立博物館の赤色の花瓶" but "花瓶" does not. `LIKE` clauses match inside
+values and do find it, as do term suggestions from three characters on.
+
 A term can instead be an object, which may name the one indexed datatype it
 matches. That is how a controlled term picked from the term suggestions matches
 only `reference` (or `concept`) values, rather than any text that happens to
@@ -867,9 +885,7 @@ takes the same two shapes a clause subject does, and uses the same tokens:
 ]
 ```
 
-A **`NODE`** entry annotates a node's value onto the row. The same annotation
-backs both display and `ORDER BY`, so a value used for sorting and display costs
-one annotation, not two.
+A **`NODE`** entry annotates a node's value onto each row of the page.
 
 A **`RESOURCE_FIELD`** entry carries the column's `value` **and** its `label`. A
 result row already includes the resource's raw columns, so on its own it tells
@@ -1082,10 +1098,13 @@ off `DateSearch`, each in its own type, so 9 comes before 10. Text sorts off
 preferred label in the active language: their indexers record the language and
 valuetype of every label, and the sort asks for the preferred one.
 
-A node under a cardinality-n nodegroup  has more than one indexed row per resource. 
-Those sort by the first tile, ordered by `parenttile`, `sortorder`, then `tileid`. 
-The last key matters because tiles do share a `sortorder` in real data, and without 
-it the row chosen varies between queries. A node with no indexed rows sorts last.
+A resource can hold more than one indexed row for a node: one per tile under a
+cardinality-n nodegroup, and several in one tile for a datatype that indexes a
+value as several rows (an EDTF date's start and end, each concept of a concept
+list). Ascending, it sorts by the lowest of those values across all of its
+tiles, so an EDTF date sorts by its start; descending, by the highest, so by
+its end. Each resource is listed once, and a node with no indexed rows sorts
+last.
 
 Every sort is followed by a tie-break on `resourceinstanceid`, so paging stays
 stable when the sort key ties. Foreign keys order by the related record's label
@@ -1263,6 +1282,11 @@ larger page, up to core's `API_MAX_PAGE_SIZE` setting (500 unless your project
 sets it); anything above that is a 400 rather than a query large enough to hurt
 the server.
 
+Counting every match can take longer than finding the first page. With
+`"include_counts": false` the page comes back without them: `total_results`,
+`num_pages` and `resource_type_counts` are `null`, and `has_next` is still
+right. [`POST /api/search-counts`](#counts) returns the exact counts.
+
 ### Permissions
 
 A resource field clause narrows the candidate set and nothing more.
@@ -1342,6 +1366,13 @@ within `pre_filter`.
 These share the filtering vocabulary of `POST /api/search`, so anything you can
 express there works here too.
 
+### Counts
+
+`POST /api/search-counts` takes the same filtering payload and returns
+`total_results` and `resource_type_counts`, exactly as a search with counts
+would. Simple Search asks for the page first and the counts after, so results
+show while the counts are still being worked out.
+
 ### Export
 
 `POST /api/search-export` takes the same filtering payload and returns an
@@ -1368,6 +1399,11 @@ fresh id. Every tile after that reads the cached payload, so a malformed search
 fails once, as a `400` with a readable body, instead of as blank tiles. Tiles are
 cached per context, user and coordinate. A tile drawn for a user who cannot read
 a node the context names comes back empty.
+
+Below zoom 14 a tile is split into a 64 × 64 grid, and the resources whose
+geometry falls in the same cell come back as one square over that cell, with
+their number in `point_count` and no `resourceinstanceid`. A resource alone in
+its cell, and any shape wider than a cell, comes back as its own geometry.
 
 ### Saved searches
 
@@ -1416,9 +1452,18 @@ or `advancedQuery` existed still load.
 
 `GET /api/term-suggestions?q=<text>` — the typeahead behind the search bar,
 returning the indexed terms a query prefix matches.
-Queries shorter than three characters return nothing. Values of datatypes with
+Queries shorter than three characters return nothing, including one- and
+two-character words in Chinese and Japanese. Values of datatypes with
 a [vocabulary hierarchy](#vocabulary-hierarchy) come back flagged
 `controlled_term`, and those naming an item come back once per vocabulary item,
 with its `item_id` and its path: from the list down to a list item, or from the
 scheme down to a concept. Every concept, and every item of a list marked
 searchable, is suggested even when no record uses it yet.
+
+A suggestion matches the query's words as term search does, or contains the
+query anywhere, and up to 100 come back in alphabetical Unicode order, the same
+on every platform. Record values are read from a table holding each distinct
+indexed value once, so a value shared by a million records costs one row.
+`reindex_database` rebuilds that table, and tile saves and bulk imports add to
+it. A record suggestion names the first record holding the value, by row id,
+that the user may see.

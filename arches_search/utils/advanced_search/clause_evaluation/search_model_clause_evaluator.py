@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
 
-from django.db.models import Exists, OuterRef, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 
 from arches_search.models.models import AdvancedSearchFacet
+from arches_search.utils.sql_expressions import ValueInUnion
 from arches_search.utils.advanced_search.constants import (
     QUANTIFIER_ALL,
     QUANTIFIER_ANY,
@@ -75,20 +76,28 @@ class SearchModelClauseEvaluator:
             )
 
         any_row_exists_fragments = []
+        matching_resource_ids = []
         matching_row_exists_fragments = []
         violating_row_exists_fragments = []
         allow_empty_for_negated_any = False
 
         for class_name in search_models:
-            class_context = self._build_search_model_operand_context(
+            operand_context = self._build_search_model_operand_context(
                 class_name=class_name,
                 graph_slug=graph_slug,
                 operator_token=operator_token,
                 operand_items=operand_items,
                 correlate_field_name=correlate_field_name,
             )
-            if class_context is None:
+            if operand_context is None:
                 continue
+            rows, class_context = operand_context
+            if not class_context.is_template_negated:
+                matching_resource_ids.append(
+                    rows.filter(class_context.predicate_expression).values(
+                        "resourceinstanceid"
+                    )
+                )
 
             any_row_exists_fragments.append(Exists(class_context.correlated_rows))
 
@@ -135,7 +144,18 @@ class SearchModelClauseEvaluator:
                 f"on search models {search_models}"
             )
 
+        any_model_matches = None
+        no_template_is_negated = len(matching_resource_ids) == len(
+            matching_row_exists_fragments
+        )
+        if no_template_is_negated:
+            any_model_matches = Q(
+                ValueInUnion(correlate_field_name, matching_resource_ids)
+            )
+
         if quantifier_token == QUANTIFIER_ANY:
+            if any_model_matches is not None:
+                return any_model_matches
             if allow_empty_for_negated_any:
                 any_row_exists = self._combine_exists_expressions(
                     any_row_exists_fragments
@@ -149,6 +169,8 @@ class SearchModelClauseEvaluator:
             return matching_row_exists
 
         if quantifier_token == QUANTIFIER_NONE:
+            if any_model_matches is not None:
+                return ~any_model_matches
             return ~matching_row_exists
 
         if quantifier_token == QUANTIFIER_ALL:
@@ -187,7 +209,7 @@ class SearchModelClauseEvaluator:
         operator_token: str,
         operand_items: List[Dict[str, Any]],
         correlate_field_name: str,
-    ) -> Optional[CorrelatedLiteralClauseContext]:
+    ) -> Optional[Tuple[QuerySet, CorrelatedLiteralClauseContext]]:
         all_entries = self.search_model_registry.get_all_entries_for_class_name(
             class_name
         )
@@ -201,15 +223,16 @@ class SearchModelClauseEvaluator:
         except AdvancedSearchFacet.DoesNotExist:
             return None
 
-        correlated_rows = self.node_alias_datatype_registry.graph_rows(
-            model_class, graph_slug
-        ).filter(resourceinstanceid=OuterRef(correlate_field_name))
         normalized_operand_items, filter_value = (
             model_class.normalize_operands(operand_items, datatype_name=datatype_name)
             if hasattr(model_class, "normalize_operands")
             else (list(operand_items), None)
         )
-        correlated_rows = facet.filter_rows(correlated_rows, filter_value)
+        rows = facet.filter_rows(
+            self.node_alias_datatype_registry.graph_rows(model_class, graph_slug),
+            filter_value,
+        )
+        correlated_rows = rows.filter(resourceinstanceid=OuterRef(correlate_field_name))
         predicate_expression, is_template_negated = (
             self.predicate_builder.build_predicate(
                 datatype_name=datatype_name,
@@ -225,7 +248,7 @@ class SearchModelClauseEvaluator:
                 "Aggregate operators are not supported with SEARCH_MODELS subjects."
             )
 
-        return CorrelatedLiteralClauseContext(
+        return rows, CorrelatedLiteralClauseContext(
             datatype_name=datatype_name,
             correlated_rows=correlated_rows,
             normalized_operand_items=normalized_operand_items,

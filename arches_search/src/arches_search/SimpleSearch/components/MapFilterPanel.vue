@@ -11,11 +11,13 @@ import MapToolsPanel from "@/arches_vue_components/components/MapComponent/compo
 import { resolveDefaultOverlayLayers } from "@/arches_vue_components/components/MapComponent/composables/useMapContext.ts";
 import { useDefaultMapInteractionTools } from "@/arches_vue_components/components/MapComponent/composables/useDefaultMapInteractionTools.ts";
 import { useResultsMapFocus } from "@/arches_search/SimpleSearch/composables/useResultsMapFocus.ts";
+import { useResultsMapDensity } from "@/arches_search/SimpleSearch/composables/useResultsMapDensity.ts";
 import { useResultsMapHover } from "@/arches_search/SimpleSearch/composables/useResultsMapHover.ts";
 import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
+import { generateArchesURL } from "@/arches_vue_components/application";
 import { SEARCH_RESULTS_SOURCE } from "@/arches_search/SimpleSearch/types.ts";
 
-import type { FeatureCollection } from "geojson";
+import type { Feature, FeatureCollection } from "geojson";
 import type { VectorTileSource } from "maplibre-gl";
 
 import type {
@@ -51,6 +53,7 @@ const isMapReady = ref(false);
 
 const { addResultsHoverLayers, listenForResultsHover } =
     useResultsMapHover(mapComponentRef);
+const { listenForDensityClicks } = useResultsMapDensity(mapComponentRef);
 useResultsMapFocus(mapComponentRef, isMapReady);
 
 watch(resultsTileUrl, setSearchTiles);
@@ -64,13 +67,10 @@ watch(
         }
 
         const updatedFeatures = updatedModelValue?.features ?? [];
-        const updatedGeometries = JSON.stringify(
-            updatedFeatures.map((feature) => feature.geometry),
-        );
-        const drawnGeometries = JSON.stringify(
-            context.drawnFeatures.value.map((feature) => feature.geometry),
-        );
-        if (updatedGeometries === drawnGeometries) {
+        if (
+            serializeGeometries(updatedFeatures) ===
+            serializeGeometries(context.drawnFeatures.value)
+        ) {
             return;
         }
 
@@ -91,6 +91,7 @@ function onMapReady(): void {
         mapComponentRef.value?.context?.addFeatures(modelValue.features);
     }
     listenForResultsHover();
+    listenForDensityClicks();
     isMapReady.value = true;
 }
 
@@ -101,7 +102,8 @@ function onOverlaysUpdated(): void {
 
 async function setSearchTiles(): Promise<void> {
     const map = mapComponentRef.value?.map;
-    if (!map) {
+    // The map exists before its style; the style's load calls this again.
+    if (!map?.style) {
         return;
     }
     if (!map.areTilesLoaded()) {
@@ -112,6 +114,17 @@ async function setSearchTiles(): Promise<void> {
             .getSource<VectorTileSource>(SEARCH_RESULTS_SOURCE)
             ?.setTiles([resultsTileUrl.value]);
     }
+}
+
+function parkSearchTiles(): void {
+    const path = generateArchesURL("arches_search:search_mvt_empty", {
+        zoom: "{z}",
+        x: "{x}",
+        y: "{y}",
+    });
+    mapComponentRef.value?.map
+        ?.getSource<VectorTileSource>(SEARCH_RESULTS_SOURCE)
+        ?.setTiles([`${window.location.origin}${path}`]);
 }
 
 function resolveSearchOverlayLayers(
@@ -144,7 +157,17 @@ function resolveSearchMapSources(
     });
 }
 
+function serializeGeometries(features: Feature[]): string {
+    return JSON.stringify(features.map((feature) => feature.geometry));
+}
+
 function onMapUpdate(updatedValue: FeatureCollection): void {
+    if (
+        serializeGeometries(updatedValue.features) !==
+        serializeGeometries(modelValue?.features ?? [])
+    ) {
+        parkSearchTiles();
+    }
     if (updatedValue.features.length === 0) {
         emit(REMOVE_EVENT);
     } else {

@@ -224,7 +224,14 @@ class LiteralClauseEvaluator:
 
             matching_negated_rows = correlated_rows.filter(predicate_expression)
             if correlated_clause_predicate.facet_arity > 0:
-                return Exists(matching_negated_rows) | ~Exists(correlated_rows)
+                positive_rows = self.positive_rows_for_negated_template(
+                    operator_token=operator_token,
+                    datatype_name=datatype_name,
+                    operand_items=normalized_operand_items,
+                    correlated_rows=correlated_rows,
+                    predicate_expression=predicate_expression,
+                )
+                return ~Exists(positive_rows) | Exists(matching_negated_rows)
             return Exists(matching_negated_rows)
 
         if quantifier_token == QUANTIFIER_NONE:
