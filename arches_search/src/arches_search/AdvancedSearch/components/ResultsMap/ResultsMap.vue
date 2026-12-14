@@ -10,6 +10,7 @@ import { useLocationConditions } from "@/arches_search/AdvancedSearch/composable
 import { useQueryBuilder } from "@/arches_search/AdvancedSearch/composables/useQueryBuilder.ts";
 import { useResultsMapFocus } from "@/arches_search/SimpleSearch/composables/useResultsMapFocus.ts";
 import { useResultsMapHover } from "@/arches_search/SimpleSearch/composables/useResultsMapHover.ts";
+import { useResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
 import {
     resolveSearchMapSources,
     resolveSearchOverlayLayers,
@@ -43,6 +44,7 @@ const emit = defineEmits<{
 const { $gettext, $ngettext } = useGettext();
 const queryBuilder = useQueryBuilder();
 const { conditions, areas } = useLocationConditions();
+const resultsMapSelection = useResultsMapSelection();
 
 const mapComponentRef =
     useTemplateRef<InstanceType<typeof MapComponent>>("mapComponent");
@@ -81,6 +83,17 @@ const hasNoLocatedResults = computed<boolean>(
 );
 
 watch(() => tileUrl, setSearchTiles);
+// With the selection cleared, as on going back to the list, the map shows
+// nothing as selected when it is opened again
+watch(
+    () => resultsMapSelection?.selectedResourceId.value ?? null,
+    (selectedResourceId) => {
+        if (selectedResourceId === null) {
+            mapComponentRef.value?.context.closeFeaturePopup();
+            mapComponentRef.value?.context.clearFeatureHighlight();
+        }
+    },
+);
 watch(() => [locationSummary?.bounds, isMapReady.value] as const, fitToResults);
 
 function onMapReady(): void {

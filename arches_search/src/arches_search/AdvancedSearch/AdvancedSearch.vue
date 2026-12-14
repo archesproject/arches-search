@@ -190,7 +190,9 @@ const {
 });
 
 // Lets result cards offer "Show on map", which opens the results map
-provideResultsMapSelection({ openMap: showResultsMap });
+const resultsMapSelection = provideResultsMapSelection({
+    openMap: showResultsMap,
+});
 
 // The models a query can start from, as the query builder offers them
 const searchableGraphs = computed<GraphModel[]>(() =>
@@ -254,7 +256,7 @@ watch(searchedGraphSlug, loadSearchedModelHasLocations, { immediate: true });
 
 watch(canShowResultsMap, (canShow) => {
     if (!canShow) {
-        resultsView.value = RESULTS_VIEW_LIST;
+        showResultsList();
     }
 });
 
@@ -404,6 +406,15 @@ async function loadSearchedModelHasLocations(
         // Offered anyway: the map says so if it then finds nothing to draw
         searchedModelHasLocations.value = true;
     }
+}
+
+// A selection belongs to the map (from "Show on map" or a map popup), so the
+// list shows no resource as selected
+function showResultsList(): void {
+    resultsView.value = RESULTS_VIEW_LIST;
+    resultsMapSelection.focusRequest.value = null;
+    resultsMapSelection.unpin();
+    resultsMapSelection.selectedResourceId.value = null;
 }
 
 function showResultsMap(): void {
@@ -591,7 +602,7 @@ function onExportResults(exportRequest: ExportRequest): void {
                                 :aria-pressed="
                                     resultsView === RESULTS_VIEW_LIST
                                 "
-                                @click="resultsView = RESULTS_VIEW_LIST"
+                                @click="showResultsList"
                             />
                             <Button
                                 class="results-view-option"
