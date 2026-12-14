@@ -40,7 +40,64 @@ IS_COLLAPSED_SQL = """(
     AND GREATEST(ST_XMax(geom) - ST_XMin(geom), ST_YMax(geom) - ST_YMin(geom)) < %s
 )"""
 
+# Opt-in, so Simple Search's contexts do not pay for the extra query.
+LOCATION_SUMMARY_PARAM = "location_summary"
+
+# How many matches have a readable location, and the box around them in
+# EPSG:4326 (west, south, east, north). Formatted with candidates_sql, a
+# query giving resourceinstanceid and geom (EPSG:3857) per geometry.
+LOCATION_SUMMARY_SQL = """
+    SELECT
+        located_count,
+        ST_XMin(extent),
+        ST_YMin(extent),
+        ST_XMax(extent),
+        ST_YMax(extent)
+    FROM (
+        SELECT
+            COUNT(DISTINCT resourceinstanceid) AS located_count,
+            ST_Extent(ST_Transform(geom, 4326)) AS extent
+        FROM ({candidates_sql}) AS candidates
+    ) AS summary
+"""
+
 logger = logging.getLogger(__name__)
+
+
+def _queryset_sql(queryset):
+    return queryset.query.get_compiler(using="default").as_sql()
+
+
+def _readable_geometry_nodes(readable_nodes):
+    return readable_nodes.filter_nodes(
+        Node.objects.filter(datatype="geojson-feature-collection")
+    ).values("nodeid")
+
+
+def summarize_locations(candidates_sql, params):
+    with connection.cursor() as cursor:
+        cursor.execute(
+            LOCATION_SUMMARY_SQL.format(candidates_sql=candidates_sql), params
+        )
+        located_count, west, south, east, north = cursor.fetchone()
+    bounds = None
+    if located_count:
+        bounds = [west, south, east, north]
+    return {"located_count": located_count, "bounds": bounds}
+
+
+def summarize_result_locations(search_results_queryset, geometry_nodes_queryset):
+    results_sql, results_params = _queryset_sql(search_results_queryset)
+    nodes_sql, nodes_params = _queryset_sql(geometry_nodes_queryset)
+    return summarize_locations(
+        f"""
+        SELECT resourceinstanceid, geom
+        FROM geojson_geometries
+        WHERE resourceinstanceid IN ({results_sql})
+        AND nodeid IN ({nodes_sql})
+        """,
+        [*results_params, *nodes_params],
+    )
 
 
 @functools.cache
@@ -114,7 +171,21 @@ class SearchMVTContextAPI(APIBase):
         _get_mvt_cache().set(
             _context_cache_key(context_id), body, CONTEXT_CACHE_TIMEOUT
         )
-        return JSONResponse({"context_id": context_id})
+        response = {"context_id": context_id}
+        if request.GET.get(LOCATION_SUMMARY_PARAM) == "true":
+            response["location_summary"] = self._summarize(search_payload, request)
+        return JSONResponse(response)
+
+    # Read as the tiles are, so it counts only what the user will see drawn
+    def _summarize(self, search_payload, request):
+        readable_nodes = ReadableNodes(request.user)
+        search_result = SearchCompiler(
+            search_payload, request.user, readable_nodes=readable_nodes
+        ).compile(return_counts=False)
+        return summarize_result_locations(
+            search_result.results.values("resourceinstanceid"),
+            _readable_geometry_nodes(readable_nodes),
+        )
 
 
 class SearchMVTAPI(APIBase):
@@ -146,9 +217,7 @@ class SearchMVTAPI(APIBase):
             return HttpResponse(b"", content_type="application/x-protobuf")
 
         search_results_queryset = search_result.results.values("resourceinstanceid")
-        readable_geometry_nodes_queryset = readable_nodes.filter_nodes(
-            Node.objects.filter(datatype="geojson-feature-collection")
-        ).values("nodeid")
+        readable_geometry_nodes_queryset = _readable_geometry_nodes(readable_nodes)
         mvt_tile = self._generate_tile(
             search_results_queryset, readable_geometry_nodes_queryset, zoom, x, y
         )

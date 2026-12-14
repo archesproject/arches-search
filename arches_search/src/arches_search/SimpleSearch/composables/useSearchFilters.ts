@@ -1,12 +1,12 @@
 import { computed, inject, nextTick, provide, ref, watch } from "vue";
 import { useGettext } from "vue3-gettext";
 
-import { generateArchesURL } from "@/arches_vue_components/application";
 import { getGraphs } from "@/arches_search/AdvancedSearch/api.ts";
 import {
     createSearchMVTContext,
     fetchNodeFilterConfig,
     fetchSearchResults,
+    searchMVTTileUrl,
 } from "@/arches_search/SimpleSearch/api.ts";
 import {
     buildAttributeFilterQuery,
@@ -182,13 +182,7 @@ function createSearchFilters(): SearchFilters {
         if (!mvtContextId.value) {
             return null;
         }
-        const path = generateArchesURL("arches_search:search_mvt", {
-            context_id: mvtContextId.value,
-            zoom: "{z}",
-            x: "{x}",
-            y: "{y}",
-        });
-        return `${window.location.origin}${path}`;
+        return searchMVTTileUrl(mvtContextId.value);
     });
 
     const activeFilters = computed<ActiveFilter[]>(() => {

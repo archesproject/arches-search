@@ -55,7 +55,8 @@ interface QueryBuilderContext {
     canGroupSelection: ComputedRef<boolean>;
     startQuery(graphSlug: string): void;
     clearQuery(): void;
-    addRow(containerId: string): void;
+    // Returns the new row's id
+    addRow(containerId: string): string;
     addGroup(containerId: string): void;
     // Returns the new filter's id
     addRelatedGroup(containerId: string, link?: RelatedGroupLink): string;
@@ -222,8 +223,10 @@ function createQueryBuilder({
         setAdvancedQueryDraft(null);
     }
 
-    function addRowToContainer(containerId: string): void {
-        updateRoot((currentRoot) => addRow(currentRoot, containerId));
+    function addRowToContainer(containerId: string): string {
+        const rowId = crypto.randomUUID();
+        updateRoot((currentRoot) => addRow(currentRoot, containerId, rowId));
+        return rowId;
     }
 
     function addGroupToContainer(containerId: string): void {

@@ -7,25 +7,22 @@ import MapComponent from "@/arches_vue_components/components/MapComponent/MapCom
 import MapToolsPanel from "@/arches_vue_components/components/MapComponent/components/MapToolsPanel/MapToolsPanel.vue";
 import SidePanelHeader from "@/arches_search/SimpleSearch/components/SidePanelHeader.vue";
 
-import { resolveDefaultOverlayLayers } from "@/arches_vue_components/components/MapComponent/composables/useMapContext.ts";
 import { useDefaultMapInteractionTools } from "@/arches_vue_components/components/MapComponent/composables/useDefaultMapInteractionTools.ts";
 import { useResultsMapFocus } from "@/arches_search/SimpleSearch/composables/useResultsMapFocus.ts";
 import { useResultsMapHover } from "@/arches_search/SimpleSearch/composables/useResultsMapHover.ts";
 import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
+import {
+    resolveSearchMapSources,
+    resolveSearchOverlayLayers,
+} from "@/arches_search/utils/results-map-layers.ts";
 import { SEARCH_RESULTS_SOURCE } from "@/arches_search/SimpleSearch/types.ts";
 
 import type { FeatureCollection } from "geojson";
 import type { VectorTileSource } from "maplibre-gl";
 
-import type {
-    MapLayer,
-    MapSource,
-} from "@/arches_vue_components/components/MapComponent/types.ts";
-
 const UPDATE_MODEL_VALUE_EVENT = "update:modelValue" as const;
 const REMOVE_EVENT = "remove" as const;
 const CLOSE_EVENT = "close" as const;
-const SEARCH_RESULTS_FEATURE_ID_PROPERTY = "resourceinstanceid";
 
 const { modelValue, isVisible, openToolsOnShow } = defineProps<{
     modelValue: FeatureCollection | null;
@@ -143,36 +140,6 @@ async function setSearchTiles(): Promise<void> {
             .getSource<VectorTileSource>(SEARCH_RESULTS_SOURCE)
             ?.setTiles([resultsTileUrl.value]);
     }
-}
-
-function resolveSearchOverlayLayers(
-    candidateOverlayLayers: MapLayer[],
-): MapLayer[] {
-    const searchOnlyOverlays = candidateOverlayLayers.filter(
-        (layer) =>
-            layer.isoverlay && layer.activated !== false && layer.searchonly,
-    );
-    const hiddenDefaultOverlays = resolveDefaultOverlayLayers(
-        candidateOverlayLayers,
-    ).map((layer) => ({ ...layer, addtomap: false }));
-    return [...searchOnlyOverlays, ...hiddenDefaultOverlays];
-}
-
-function resolveSearchMapSources(
-    candidateMapSources: MapSource[],
-): MapSource[] {
-    return candidateMapSources.map((mapSource) => {
-        if (mapSource.name !== SEARCH_RESULTS_SOURCE) {
-            return mapSource;
-        }
-        return {
-            ...mapSource,
-            source: {
-                ...mapSource.source,
-                promoteId: SEARCH_RESULTS_FEATURE_ID_PROPERTY,
-            },
-        };
-    });
 }
 
 function onMapUpdate(updatedValue: FeatureCollection): void {

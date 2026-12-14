@@ -206,13 +206,14 @@ export function listQueryBuilderRows(
 export function addRow(
     root: QueryBuilderGroup,
     containerId: string,
+    rowId: string = crypto.randomUUID(),
 ): QueryBuilderGroup {
     return updateContainer(root, containerId, (container) => ({
         ...container,
         items: [
             ...container.items,
             {
-                id: crypto.randomUUID(),
+                id: rowId,
                 itemType: QUERY_BUILDER_ITEM_ROW,
                 clause: emptyClause(itemsGraphSlug(container)),
             },

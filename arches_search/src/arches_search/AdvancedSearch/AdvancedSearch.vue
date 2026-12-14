@@ -9,6 +9,7 @@ import {
 } from "vue";
 import { useGettext } from "vue3-gettext";
 
+import Button from "openvue/button";
 import Message from "openvue/message";
 import Skeleton from "openvue/skeleton";
 import Splitter from "openvue/splitter";
@@ -37,7 +38,12 @@ import {
 import { provideQueryBuilder } from "@/arches_search/AdvancedSearch/composables/useQueryBuilder.ts";
 import { getFromCache } from "@/arches_search/AdvancedSearch/utils/async-cache.ts";
 import { groupFacetsByDatatype } from "@/arches_search/AdvancedSearch/utils/facets.ts";
-import { fetchSearchResults } from "@/arches_search/SimpleSearch/api.ts";
+import {
+    createSearchMVTContext,
+    fetchSearchResults,
+    searchMVTTileUrl,
+} from "@/arches_search/SimpleSearch/api.ts";
+import { provideResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
 import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
 import { useResultsExport } from "@/arches_search/SimpleSearch/composables/useResultsExport.ts";
 import { useSidePanel } from "@/arches_search/SimpleSearch/composables/useSidePanel.ts";
@@ -55,6 +61,7 @@ import type {
     AdvancedSearchFacet,
     AdvancedSearchOperandComponent,
     GraphModel,
+    GroupPayload,
     Node,
     RelatableNodesTreeForGraphPairResponse,
     RelatableNodesTreeResponse,
@@ -62,6 +69,7 @@ import type {
 } from "@/arches_search/AdvancedSearch/types.ts";
 import type {
     ExportRequest,
+    LocationSummary,
     ResultsSortDirection,
     ResultsSortField,
     SearchDefinition,
@@ -74,6 +82,13 @@ import type { SelectResourceTypeEvent } from "@/arches_search/components/Resourc
 const RelationshipGraph = defineAsyncComponent(
     () => import("@/arches_search/RelationshipGraph/RelationshipGraph.vue"),
 );
+// Brings the map library, and only loads once the results map is opened
+const ResultsMap = defineAsyncComponent(
+    () =>
+        import(
+            "@/arches_search/AdvancedSearch/components/ResultsMap/ResultsMap.vue"
+        ),
+);
 // Draws with the same graph library, so it is kept out the same way
 const ModelRelationshipsPanel = defineAsyncComponent(
     () =>
@@ -83,6 +98,9 @@ const ModelRelationshipsPanel = defineAsyncComponent(
 );
 
 const FIRST_RESULTS_PAGE = 1;
+const DATATYPE_GEOJSON = "geojson-feature-collection";
+const RESULTS_VIEW_LIST = "list" as const;
+const RESULTS_VIEW_MAP = "map" as const;
 const RESULTS_PANEL_MIN_SIZE = 20;
 
 const { $gettext } = useGettext();
@@ -136,6 +154,20 @@ const isDescribeVisible = ref(false);
 // Whether the idle side panel shows the help instead of the relationships of
 // the chosen model
 const isHelpRequested = ref(false);
+const resultsView = ref<typeof RESULTS_VIEW_LIST | typeof RESULTS_VIEW_MAP>(
+    RESULTS_VIEW_LIST,
+);
+// The map is built the first time it is opened, then kept, so switching back
+// and forth keeps its place
+const hasOpenedResultsMap = ref(false);
+const resultsMapTileUrl = ref<string | null>(null);
+const resultsLocationSummary = ref<LocationSummary | null>(null);
+const hasResultsMapFailed = ref(false);
+// Whether the searched model has a location field at all; without one its
+// records can never be drawn, so no map is offered
+const searchedModelHasLocations = ref(false);
+// Bumped on every map load, so a slow answer for an older search is dropped
+let resultsMapLoadCount = 0;
 
 provide("datatypesToAdvancedSearchFacets", datatypesToAdvancedSearchFacets);
 provide("graphs", graphs);
@@ -143,13 +175,22 @@ provide("getNodesForGraphId", getNodesForGraphId);
 provide("getRelatableNodesTreeForGraphId", getRelatableNodesTreeForGraphId);
 provide("getRelatableNodesTreeForGraphPair", getRelatableNodesTreeForGraphPair);
 
-const { root, prunedPayload, panelRowId, startQuery, closeRowPanel } =
-    provideQueryBuilder({
-        graphs,
-        datatypesToAdvancedSearchFacets,
-        operandComponents,
-        getNodesForGraphId,
-    });
+const {
+    root,
+    prunedPayload,
+    hasUnsearchedChanges,
+    panelRowId,
+    startQuery,
+    closeRowPanel,
+} = provideQueryBuilder({
+    graphs,
+    datatypesToAdvancedSearchFacets,
+    operandComponents,
+    getNodesForGraphId,
+});
+
+// Lets result cards offer "Show on map", which opens the results map
+provideResultsMapSelection({ openMap: showResultsMap });
 
 // The models a query can start from, as the query builder offers them
 const searchableGraphs = computed<GraphModel[]>(() =>
@@ -166,6 +207,15 @@ const sortDirection = computed<ResultsSortDirection>(() =>
 
 const resultCount = computed<number>(
     () => searchResults.value?.pagination.total_results ?? 0,
+);
+
+// A map of results needs results: before the first search there is nothing
+// to show, and a map must not look like a place to start a query
+const canShowResultsMap = computed<boolean>(
+    () =>
+        searchedModelHasLocations.value &&
+        searchResults.value !== null &&
+        searchError.value === null,
 );
 
 const definitionToSave = computed<SearchDefinition | null>(() => {
@@ -197,6 +247,14 @@ watchEffect(async () => {
         loadError.value = error as Error;
     } finally {
         isLoading.value = false;
+    }
+});
+
+watch(searchedGraphSlug, loadSearchedModelHasLocations, { immediate: true });
+
+watch(canShowResultsMap, (canShow) => {
+    if (!canShow) {
+        resultsView.value = RESULTS_VIEW_LIST;
     }
 });
 
@@ -262,9 +320,13 @@ async function performSearch(page: number): Promise<void> {
 
     isSearching.value = true;
     searchError.value = null;
+    const queries = advancedQuery.value ? [advancedQuery.value] : [];
+    if (page === FIRST_RESULTS_PAGE) {
+        void loadResultsMap(queries, searchedGraphSlug.value);
+    }
     try {
         const results = await fetchSearchResults({
-            queries: advancedQuery.value ? [advancedQuery.value] : [],
+            queries,
             graphSlugs: [searchedGraphSlug.value],
             page,
             sort: sortSpecs.value,
@@ -287,6 +349,67 @@ async function performSearch(page: number): Promise<void> {
     } finally {
         isSearching.value = false;
     }
+}
+
+// The tiles and the count of results with a location come from one request,
+// made beside the search so the list does not wait for it
+async function loadResultsMap(
+    queries: GroupPayload[],
+    graphSlug: string,
+): Promise<void> {
+    const loadId = ++resultsMapLoadCount;
+    hasResultsMapFailed.value = false;
+    try {
+        const context = await createSearchMVTContext({
+            queries,
+            graphSlugs: [graphSlug],
+            includeLocationSummary: true,
+        });
+        if (loadId !== resultsMapLoadCount) return;
+        resultsMapTileUrl.value = searchMVTTileUrl(context.context_id);
+        resultsLocationSummary.value = context.location_summary ?? null;
+    } catch (error) {
+        if (loadId !== resultsMapLoadCount) return;
+        console.error(error);
+        resultsMapTileUrl.value = null;
+        resultsLocationSummary.value = null;
+        hasResultsMapFailed.value = true;
+    }
+}
+
+function clearResultsMap(): void {
+    resultsMapLoadCount++;
+    resultsMapTileUrl.value = null;
+    resultsLocationSummary.value = null;
+    hasResultsMapFailed.value = false;
+}
+
+async function loadSearchedModelHasLocations(
+    graphSlug: string | null,
+): Promise<void> {
+    const graph = graphs.value.find(
+        (candidate) => candidate.slug === graphSlug,
+    );
+    if (!graph) {
+        searchedModelHasLocations.value = false;
+        return;
+    }
+    try {
+        const nodes = await getNodesForGraphId(graph.graphid);
+        if (searchedGraphSlug.value !== graphSlug) return;
+        searchedModelHasLocations.value = nodes.some(
+            (node) => node.datatype === DATATYPE_GEOJSON,
+        );
+    } catch {
+        // Offered anyway: the map says so if it then finds nothing to draw
+        searchedModelHasLocations.value = true;
+    }
+}
+
+function showResultsMap(): void {
+    if (!canShowResultsMap.value) return;
+    hasOpenedResultsMap.value = true;
+    resultsView.value = RESULTS_VIEW_MAP;
 }
 
 function searchAppliedQuery(): void {
@@ -330,6 +453,7 @@ function onClearAll(): void {
     searchedGraphSlug.value = null;
     searchResults.value = null;
     searchError.value = null;
+    clearResultsMap();
 }
 
 function onSortFieldUpdate(nextField: ResultsSortField | null): void {
@@ -371,6 +495,7 @@ async function onRunSavedQuery(
     if (!advancedQuery.value) {
         searchedGraphSlug.value = null;
         searchResults.value = null;
+        clearResultsMap();
         toast.add({
             severity: "info",
             life: 5000,
@@ -450,7 +575,36 @@ function onExportResults(exportRequest: ExportRequest): void {
                     @update:sort-direction="onSortDirectionUpdate"
                     @toggle-saved-searches="onToggleSavedSearches"
                     @toggle-export-results="onToggleExportResults"
-                />
+                >
+                    <template #view-switch>
+                        <div
+                            v-if="searchedModelHasLocations"
+                            class="results-view-switch"
+                            role="group"
+                            :aria-label="$gettext('Show results as')"
+                        >
+                            <Button
+                                class="results-view-option"
+                                icon="pi pi-list"
+                                size="small"
+                                :label="$gettext('List')"
+                                :aria-pressed="
+                                    resultsView === RESULTS_VIEW_LIST
+                                "
+                                @click="resultsView = RESULTS_VIEW_LIST"
+                            />
+                            <Button
+                                class="results-view-option"
+                                icon="pi pi-map"
+                                size="small"
+                                :label="$gettext('Map')"
+                                :aria-pressed="resultsView === RESULTS_VIEW_MAP"
+                                :disabled="!canShowResultsMap"
+                                @click="showResultsMap"
+                            />
+                        </div>
+                    </template>
+                </ResultsToolbar>
                 <Message
                     v-if="searchError"
                     severity="error"
@@ -458,14 +612,25 @@ function onExportResults(exportRequest: ExportRequest): void {
                 >
                     {{ searchError.message }}
                 </Message>
-                <SearchResults
-                    v-else-if="searchResults"
-                    :key="searchResultsInstanceKey"
-                    :results="searchResults"
-                    :is-searching="isSearching"
-                    :graph-models="graphs"
-                    @request-page="onRequestPage"
-                />
+                <template v-else-if="searchResults">
+                    <SearchResults
+                        v-show="resultsView === RESULTS_VIEW_LIST"
+                        :key="searchResultsInstanceKey"
+                        :results="searchResults"
+                        :is-searching="isSearching"
+                        :graph-models="graphs"
+                        @request-page="onRequestPage"
+                    />
+                    <ResultsMap
+                        v-if="hasOpenedResultsMap"
+                        v-show="resultsView === RESULTS_VIEW_MAP"
+                        :tile-url="resultsMapTileUrl"
+                        :location-summary="resultsLocationSummary"
+                        :total-count="resultCount"
+                        :is-stale="hasUnsearchedChanges"
+                        :has-failed="hasResultsMapFailed"
+                    />
+                </template>
                 <span
                     v-else
                     class="advanced-search-empty"
@@ -625,6 +790,60 @@ body:has(.advanced-search) :is(.p-toast-summary, .p-toast-detail) {
     flex-direction: column;
     min-inline-size: 0;
     overflow: hidden;
+}
+
+/* List and Map read as one control, the pressed one filled */
+.advanced-search .results-view-switch {
+    display: inline-flex;
+    margin-inline-start: 0.8rem;
+}
+
+.advanced-search .results-view-switch .results-view-option.p-button {
+    gap: 0.4rem;
+    padding-block: 0.4rem;
+    padding-inline: 1rem;
+    border: 0.1rem solid var(--arches-search-icon-btn-border);
+    border-radius: 0;
+    background: var(--arches-search-card-bg);
+    color: var(--arches-search-sec-btn-text);
+    font-size: 1.2rem;
+}
+
+.advanced-search
+    .results-view-switch
+    .results-view-option.p-button:first-child {
+    border-start-start-radius: 0.4rem;
+    border-end-start-radius: 0.4rem;
+}
+
+.advanced-search .results-view-switch .results-view-option.p-button:last-child {
+    border-inline-start: 0;
+    border-start-end-radius: 0.4rem;
+    border-end-end-radius: 0.4rem;
+}
+
+.advanced-search
+    .results-view-switch
+    .results-view-option.p-button:not(:disabled):hover {
+    background: var(--arches-search-sec-btn-hover-bg);
+    color: var(--p-text-color);
+}
+
+.advanced-search
+    .results-view-switch
+    .results-view-option.p-button[aria-pressed="true"] {
+    background: var(--arches-search-primary-muted-bg);
+    color: var(--p-primary-color);
+    font-weight: 700;
+}
+
+/* Arches core forces a #005ecc ring on every button with !important, which
+   is under 3:1 on the dark theme, so this one needs !important too */
+.advanced-search
+    .results-view-switch
+    .results-view-option.p-button:focus-visible {
+    outline: 0.2rem solid var(--p-primary-color) !important;
+    outline-offset: 0.2rem !important;
 }
 
 .advanced-search .advanced-search-error {
