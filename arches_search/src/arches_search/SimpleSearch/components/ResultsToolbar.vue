@@ -121,6 +121,7 @@ const showDirectionToggle = computed<boolean>(
     <div class="results-toolbar">
         <div class="toolbar-left">
             <span class="results-label">{{ resultsLabelText }}</span>
+            <slot name="view-switch" />
             <Select
                 option-label="label"
                 option-value="value"

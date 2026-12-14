@@ -58,6 +58,9 @@ const cssOverrides = {
         // The edge of an icon-only button on a card: at least 3:1 against the
         // card, as WCAG 2.2 asks of the parts that show a control is there
         "--arches-search-icon-btn-border": "var(--p-surface-500)",
+        // The map draws read-only shapes in its drawing library's default
+        // teal, whatever the theme; legends naming those shapes match it
+        "--arches-search-map-query-area": "#3bb2d0",
         "--arches-search-chip-border": "#cbd5e1",
 
         "--arches-search-card-border": "#e2e8f0",
@@ -161,6 +164,9 @@ const cssOverrides = {
         "--arches-search-saved-search-match-bg": "var(--p-yellow-200)",
         "--arches-search-saved-search-delete-bg": "var(--p-red-50)",
         "--arches-search-saved-search-delete-text": "var(--p-red-600)",
+        // A warning drawn outside a Message component, which defines its own
+        "--arches-search-warn-bg": "var(--p-yellow-50)",
+        "--arches-search-warn-border": "var(--p-yellow-500)",
     },
     ".p-theme-dark": {
         "--arches-search-page-bg": "var(--p-surface-950)",
@@ -217,6 +223,9 @@ const cssOverrides = {
         "--arches-search-sec-btn-hover-bg": "var(--p-surface-700)",
 
         "--arches-search-sec-btn-text": "var(--p-surface-400)",
+        // The map draws read-only shapes in its drawing library's default
+        // teal, whatever the theme; legends naming those shapes match it
+        "--arches-search-map-query-area": "#3bb2d0",
 
         "--arches-search-icon-btn-border": "var(--p-surface-500)",
 
@@ -265,6 +274,8 @@ const cssOverrides = {
         "--arches-search-query-model-pill-bg": "#1e293b",
         // Aura's dark warn text (yellow 500) already passes at 8.3:1.
         "--arches-search-warn-message-text": "var(--p-yellow-500)",
+        "--arches-search-warn-bg": "var(--p-yellow-950)",
+        "--arches-search-warn-border": "var(--p-yellow-700)",
 
         "--arches-search-hero-search-bg": "rgba(17, 24, 39, 0.97)",
         "--arches-search-hero-search-shadow":

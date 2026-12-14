@@ -202,6 +202,18 @@ export interface SavedSearchChanges {
     query_definition?: SearchDefinition;
 }
 
+/** How many matches have a location the user can see, and the box around
+ * them as [west, south, east, north] in degrees (null when none do). */
+export interface LocationSummary {
+    located_count: number;
+    bounds: [number, number, number, number] | null;
+}
+
+export interface SearchMVTContext {
+    context_id: string;
+    location_summary?: LocationSummary;
+}
+
 export interface ExportFormat {
     slug: string;
     name: string;
