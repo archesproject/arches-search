@@ -491,6 +491,30 @@ function onExportResults(exportRequest: ExportRequest): void {
     </div>
 </template>
 
+<style>
+/* Dropdown overlays are teleported to <body>, outside the scoped root, so
+   target them globally — but only while Advanced Search is mounted. Option
+   rows inherit from the overlay; the filter input has a fixed theme size. */
+body:has(.advanced-search)
+    :is(
+        .p-select-overlay,
+        .p-treeselect-overlay,
+        .p-multiselect-overlay,
+        .p-cascadeselect-overlay
+    ),
+body:has(.advanced-search)
+    :is(
+        .p-select-overlay,
+        .p-treeselect-overlay,
+        .p-multiselect-overlay,
+        .p-cascadeselect-overlay
+    )
+    .p-inputtext {
+    border-radius: 0.2rem;
+    font-size: 1.2rem;
+}
+</style>
+
 <style scoped>
 .advanced-search {
     display: flex;
@@ -500,6 +524,38 @@ function onExportResults(exportRequest: ExportRequest): void {
     background: var(--p-content-background);
     color: var(--p-text-color);
     font-size: var(--p-arches-search-font-size);
+}
+
+/* Normalize every dropdown and text input to the same font size (and
+   therefore height). The theme hard-codes .p-select-label and .p-inputtext
+   to 1rem, while the other dropdown labels inherit, so set them all
+   explicitly. .p-inputtext also covers InputNumber and DatePicker inputs. */
+.advanced-search
+    :deep(
+        :is(
+                .p-select-label,
+                .p-treeselect-label,
+                .p-multiselect-label,
+                .p-cascadeselect-label,
+                .p-inputtext,
+                .p-textarea
+            )
+    ) {
+    font-size: 1.2rem;
+}
+
+.advanced-search
+    :deep(
+        :is(
+                .p-select,
+                .p-treeselect,
+                .p-multiselect,
+                .p-cascadeselect,
+                .p-inputtext,
+                .p-textarea
+            )
+    ) {
+    border-radius: 0.2rem;
 }
 
 .advanced-search .advanced-search-loading {

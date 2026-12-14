@@ -250,6 +250,7 @@ function onSelectInnerGraph(nextInnerGraphSlug: string): void {
                 :model-value="innerGraphSlug"
                 :options="relatableGraphOptions"
                 :filter="true"
+                :auto-filter-focus="true"
                 :disabled="isLoadingRelatableTree"
                 :placeholder="$gettext('Select a model')"
                 :aria-label="$gettext('Related model')"
@@ -299,10 +300,6 @@ function onSelectInnerGraph(nextInnerGraphSlug: string): void {
 <style scoped>
 .relationship-editor {
     display: contents;
-    font-size: 1.2rem;
-}
-
-.relationship-editor :deep(.p-select-label) {
     font-size: 1.2rem;
 }
 
