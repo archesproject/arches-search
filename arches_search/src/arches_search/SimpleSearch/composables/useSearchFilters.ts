@@ -1,4 +1,4 @@
-import { computed, inject, provide, ref, watch } from "vue";
+import { computed, inject, nextTick, provide, ref, watch } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import { generateArchesURL } from "@/arches_vue_components/application";
@@ -34,6 +34,7 @@ import type {
     GraphModel,
     GroupPayload,
     QueryBuilderGroup,
+    ResourceTypeCount,
     SearchResults,
 } from "@/arches_search/AdvancedSearch/types.ts";
 import type {
@@ -60,6 +61,17 @@ interface ExportPayload {
     maxHops: number;
 }
 
+// What switching away from a single resource model removed, kept so the
+// change can be undone.
+export interface DroppedFilters {
+    previousGraphs: ResourceType[];
+    nextGraphCount: number;
+    queries: [string, GroupPayload][];
+    attributeValues: Record<string, unknown>;
+    hasTimeFilter: boolean;
+    attributeFilterCount: number;
+}
+
 interface SearchFilters {
     activeFilters: ComputedRef<ActiveFilter[]>;
     activeGraphs: Ref<ResourceType[]>;
@@ -70,6 +82,7 @@ interface SearchFilters {
     availableGraphs: Ref<ResourceType[]>;
     loadAvailableGraphs(): Promise<void>;
     currentPage: Ref<number>;
+    droppedFilters: Ref<DroppedFilters | null>;
     includeRelated: Ref<boolean>;
     isSearching: Ref<boolean>;
     mapFilter: Ref<FeatureCollection | null>;
@@ -78,6 +91,9 @@ interface SearchFilters {
     queries: ComputedRef<ReadonlyMap<string, GroupPayload>>;
     resultsTileUrl: ComputedRef<string | null>;
     resultsGraphs: Ref<ResourceType[]>;
+    // How many matches each resource model holds under every filter except the
+    // resource model selection, so unselected models keep their counts.
+    resourceTypeCounts: Ref<ResourceTypeCount[]>;
     savedSearchName: Ref<string | null>;
     searchResults: Ref<SearchResults>;
     singleActiveGraph: ComputedRef<ResourceType | null>;
@@ -108,6 +124,7 @@ interface SearchFilters {
         filter: ResourceFieldFilter | null,
     ): void;
     clearResourceFieldFilters(): void;
+    restoreDroppedFilters(): Promise<void>;
     setSort(next: SortSpec[]): void;
     setTermFilter(term: SerializedTerm): void;
     toggleGraph(resourceType: ResourceType): void;
@@ -147,9 +164,12 @@ function createSearchFilters(): SearchFilters {
         Record<string, NodeFilterConfigNode[]>
     >({});
     const storedAttributeFilterValues = ref<Record<string, unknown>>({});
+    const droppedFilters = ref<DroppedFilters | null>(null);
     const savedSearchName = ref<string | null>(null);
     const resultsGraphs = ref<ResourceType[]>([]);
     const searchResults = ref<SearchResults>(createEmptySearchResults());
+    const resourceTypeCounts = ref<ResourceTypeCount[]>([]);
+    let resourceTypeCountsParamsKey: string | null = null;
     const isSearching = ref(false);
     const currentPage = ref(FIRST_SEARCH_PAGE);
     const mvtContextId = ref<string | null>(null);
@@ -225,6 +245,7 @@ function createSearchFilters(): SearchFilters {
             const formattedValue = formatAttributeFilterValue(
                 node,
                 attributeFilterValues.value[node.node_alias],
+                $gettext,
             );
             if (queries.value.has(node.node_alias) && formattedValue) {
                 representedKeys.add(node.node_alias);
@@ -275,14 +296,60 @@ function createSearchFilters(): SearchFilters {
         ];
 
         const nextQueries = new Map(queries.value);
+        const removedQueries: [string, GroupPayload][] = [];
         for (const filterKey of singleGraphFilterKeys) {
             const query = nextQueries.get(filterKey);
             if (query && query.graph_slug !== nextGraphSlug) {
                 nextQueries.delete(filterKey);
+                removedQueries.push([filterKey, query]);
             }
+        }
+        if (removedQueries.length > 0) {
+            const removedKeys = new Set(
+                removedQueries.map(([filterKey]) => filterKey),
+            );
+            droppedFilters.value = {
+                previousGraphs,
+                nextGraphCount: graphs.length,
+                queries: removedQueries,
+                attributeValues: Object.fromEntries(
+                    Object.entries(storedAttributeFilterValues.value).filter(
+                        ([nodeAlias]) => removedKeys.has(nodeAlias),
+                    ),
+                ),
+                hasTimeFilter: removedKeys.has(TIME_FILTER_QUERY_KEY),
+                attributeFilterCount: removedQueries.filter(
+                    ([filterKey]) => filterKey !== TIME_FILTER_QUERY_KEY,
+                ).length,
+            };
         }
         queries.value = nextQueries;
         storedAttributeFilterValues.value = {};
+    }
+
+    // Selects the single resource model again, then puts back what leaving it
+    // removed: only once the selection change has dropped its own filters,
+    // or that would remove the restored ones.
+    async function restoreDroppedFilters(): Promise<void> {
+        const dropped = droppedFilters.value;
+        if (!dropped) {
+            return;
+        }
+        droppedFilters.value = null;
+        activeGraphs.value = dropped.previousGraphs;
+        await nextTick();
+
+        const nextQueries = new Map(queries.value);
+        for (const [filterKey, query] of dropped.queries) {
+            nextQueries.set(filterKey, query);
+        }
+        queries.value = nextQueries;
+        storedAttributeFilterValues.value = {
+            ...storedAttributeFilterValues.value,
+            ...dropped.attributeValues,
+        };
+        currentPage.value = FIRST_SEARCH_PAGE;
+        search();
     }
 
     function nodeFilterConfigNodesFor(
@@ -603,10 +670,33 @@ function createSearchFilters(): SearchFilters {
                         },
                     );
                 }
-                const [results, context] = await Promise.all([
-                    fetchSearchResults(searchParams),
-                    mapContextRequest,
-                ]);
+                const allGraphSlugs = availableGraphs.value.map(
+                    (graph) => graph.slug,
+                );
+                const countParams = {
+                    ...mvtParams,
+                    queries: getRequestQueries(allGraphSlugs),
+                    graphSlugs: allGraphSlugs,
+                };
+                const countParamsKey = JSON.stringify(countParams);
+                const isSearchingAllGraphs = activeGraphs.value.length === 0;
+                let resourceTypeCountsRequest: Promise<
+                    ResourceTypeCount[] | null
+                > = Promise.resolve(null);
+                if (
+                    page === FIRST_SEARCH_PAGE &&
+                    !isSearchingAllGraphs &&
+                    countParamsKey !== resourceTypeCountsParamsKey
+                ) {
+                    resourceTypeCountsRequest =
+                        fetchAllResourceTypeCounts(countParams);
+                }
+                const [results, context, allResourceTypeCounts] =
+                    await Promise.all([
+                        fetchSearchResults(searchParams),
+                        mapContextRequest,
+                        resourceTypeCountsRequest,
+                    ]);
 
                 if (page > FIRST_SEARCH_PAGE) {
                     searchResults.value = {
@@ -621,6 +711,14 @@ function createSearchFilters(): SearchFilters {
                 }
 
                 resultsGraphs.value = requestGraphs;
+                if (page === FIRST_SEARCH_PAGE && isSearchingAllGraphs) {
+                    resourceTypeCounts.value =
+                        results.resource_type_counts ?? [];
+                    resourceTypeCountsParamsKey = countParamsKey;
+                } else if (allResourceTypeCounts !== null) {
+                    resourceTypeCounts.value = allResourceTypeCounts;
+                    resourceTypeCountsParamsKey = countParamsKey;
+                }
                 if (context !== null) {
                     mvtContextId.value = context.context_id;
                     mvtContextParamsKey = mvtParamsKey;
@@ -631,6 +729,26 @@ function createSearchFilters(): SearchFilters {
                 isSearching.value = false;
             }
         }, SEARCH_DEBOUNCE_MS);
+    }
+
+    // A search over every resource model with the same filters, for its counts
+    // alone. On failure the previous counts stay, and the next search retries.
+    async function fetchAllResourceTypeCounts(
+        countParams: Omit<
+            NonNullable<Parameters<typeof fetchSearchResults>[0]>,
+            "page"
+        >,
+    ): Promise<ResourceTypeCount[] | null> {
+        try {
+            const results = await fetchSearchResults({
+                ...countParams,
+                page: FIRST_SEARCH_PAGE,
+            });
+            return results.resource_type_counts ?? [];
+        } catch (error) {
+            console.error(error);
+            return null;
+        }
     }
 
     function setResourceFieldFilter(
@@ -731,6 +849,7 @@ function createSearchFilters(): SearchFilters {
         clearQuery,
         clearTermFilter,
         currentPage,
+        droppedFilters,
         getSearchDefinition,
         getExportPayload,
         includeRelated,
@@ -741,6 +860,7 @@ function createSearchFilters(): SearchFilters {
         resourceFieldFilters,
         resultsTileUrl,
         resultsGraphs,
+        resourceTypeCounts,
         savedSearchName,
         search,
         setAdvancedQuery,
@@ -748,6 +868,7 @@ function createSearchFilters(): SearchFilters {
         setAttributeFilter,
         setResourceFieldFilter,
         clearResourceFieldFilters,
+        restoreDroppedFilters,
         searchResults,
         setGraphsBySlug,
         setIncludeRelated,

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { recordControlledListSize } from "@/arches_search/SimpleSearch/components/attribute-filters/controlled-list-sizes.ts";
 import {
     buildAttributeFilterQuery,
     formatAttributeFilterValue,
@@ -19,11 +20,18 @@ vi.mock("arches", () => ({
     },
 }));
 
+function interpolate(text: string, values: Record<string, string> = {}) {
+    return text.replace(/%\{(\w+)\}/g, (_match, key: string) => values[key]);
+}
+
 const GRAPH_SLUG = "reference_and_sample_collection_item";
 
-function referenceValue(label: string): ReferenceSelectNodeValue {
+function referenceValue(
+    label: string,
+    listId = "materials",
+): ReferenceSelectNodeValue {
     return {
-        list_id: "materials",
+        list_id: listId,
         uri: `http://example.org/${label}`,
         labels: [
             {
@@ -68,8 +76,46 @@ describe("attribute filter values", () => {
             GLASS,
             WOOD,
         ]);
-        expect(formatAttributeFilterValue(REFERENCE_NODE, [GLASS, WOOD])).toBe(
-            "glass, wood",
-        );
+        expect(
+            formatAttributeFilterValue(
+                REFERENCE_NODE,
+                [GLASS, WOOD],
+                interpolate,
+            ),
+        ).toBe("glass, wood");
+    });
+});
+
+describe("reference filter chip text", () => {
+    function colors(listId: string, count: number): ReferenceSelectNodeValue[] {
+        return ["red", "green", "blue", "cyan", "teal"]
+            .slice(0, count)
+            .map((label) => referenceValue(label, listId));
+    }
+
+    function chipText(value: unknown): string {
+        return formatAttributeFilterValue(REFERENCE_NODE, value, interpolate);
+    }
+
+    it("names up to three items", () => {
+        expect(chipText(colors("names", 3))).toBe("red, green, blue");
+    });
+
+    it("says all are selected when every item in the list is", () => {
+        recordControlledListSize("all", 5);
+        expect(chipText(colors("all", 5))).toBe("all 5 selected");
+    });
+
+    it("counts against the list's size when only some are selected", () => {
+        recordControlledListSize("some", 5);
+        expect(chipText(colors("some", 4))).toBe("4 of 5 selected");
+    });
+
+    it("counts alone before the list's size is known", () => {
+        expect(chipText(colors("unloaded", 4))).toBe("4 selected");
+    });
+
+    it("counts a saved search's labels alone", () => {
+        expect(chipText(["a", "b", "c", "d"])).toBe("4 selected");
     });
 });
