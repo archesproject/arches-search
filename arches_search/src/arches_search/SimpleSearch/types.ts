@@ -195,6 +195,13 @@ export interface SavedSearch {
     };
 }
 
+/** The parts of a saved search an update can change; others are kept. */
+export interface SavedSearchChanges {
+    name?: string;
+    description?: string;
+    query_definition?: SearchDefinition;
+}
+
 export interface ExportFormat {
     slug: string;
     name: string;
