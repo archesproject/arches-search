@@ -1,6 +1,7 @@
 import {
     FADED_CLASS,
     ON_PATH_CLASS,
+    REVERSED_CLASS,
     SEED_CLASS,
 } from "@/arches_search/RelationshipGraph/utils/graph-elements.ts";
 
@@ -37,6 +38,15 @@ const SELECTED_UNDERLAY_OPACITY = 0.2;
 const SELECTED_NODE_UNDERLAY_PADDING = 6;
 const SELECTED_EDGE_UNDERLAY_PADDING = 4;
 const ARROW_SCALE = 0.9;
+
+// Stacking, bottom to top. Cytoscape draws, and hit-tests, nodes above edges
+// unless every element compares by z-index alone, so each layer is explicit:
+// a path edge then sits above any node off the path, and is clicked first
+// where the two overlap.
+const EDGE_Z_INDEX = 0;
+const NODE_Z_INDEX = 5;
+const PATH_EDGE_Z_INDEX = 9;
+const RAISED_NODE_Z_INDEX = 10;
 
 const RESOLVED_COLOR_PATTERN = /^(rgb|rgba|#)/;
 
@@ -77,8 +87,15 @@ export function readGraphTheme(container: HTMLElement): GraphTheme {
 export function buildGraphStylesheet(theme: GraphTheme): StylesheetJson {
     return [
         {
+            selector: "node, edge",
+            style: {
+                "z-index-compare": "manual",
+            },
+        },
+        {
             selector: "node",
             style: {
+                "z-index": NODE_Z_INDEX,
                 "background-color": "data(color)",
                 width: "data(size)",
                 height: "data(size)",
@@ -103,7 +120,7 @@ export function buildGraphStylesheet(theme: GraphTheme): StylesheetJson {
                 "border-width": SEED_BORDER_WIDTH,
                 "border-color": theme.text,
                 "font-weight": "bold",
-                "z-index": 10,
+                "z-index": RAISED_NODE_Z_INDEX,
             },
         },
         {
@@ -111,7 +128,7 @@ export function buildGraphStylesheet(theme: GraphTheme): StylesheetJson {
             style: {
                 "border-width": PATH_BORDER_WIDTH,
                 "border-color": theme.path,
-                "z-index": 10,
+                "z-index": RAISED_NODE_Z_INDEX,
             },
         },
         {
@@ -123,6 +140,7 @@ export function buildGraphStylesheet(theme: GraphTheme): StylesheetJson {
                 "target-arrow-shape": "triangle",
                 "arrow-scale": ARROW_SCALE,
                 "curve-style": "bezier",
+                "z-index": EDGE_Z_INDEX,
             },
         },
         {
@@ -131,7 +149,16 @@ export function buildGraphStylesheet(theme: GraphTheme): StylesheetJson {
                 width: PATH_EDGE_WIDTH,
                 "line-color": theme.path,
                 "target-arrow-color": theme.path,
-                "z-index": 9,
+                "z-index": PATH_EDGE_Z_INDEX,
+            },
+        },
+        // The arrow moves to the other end, so it points along the path
+        {
+            selector: `edge.${ON_PATH_CLASS}.${REVERSED_CLASS}`,
+            style: {
+                "target-arrow-shape": "none",
+                "source-arrow-shape": "triangle",
+                "source-arrow-color": theme.path,
             },
         },
         // The element whose details are on show wears a halo, which keeps it
@@ -154,10 +181,19 @@ export function buildGraphStylesheet(theme: GraphTheme): StylesheetJson {
                 "underlay-padding": SELECTED_EDGE_UNDERLAY_PADDING,
             },
         },
+        // What is off the path on show recedes, and lets clicks through to the
+        // path beneath it. A faded seed drops back among the other nodes.
         {
             selector: `.${FADED_CLASS}`,
             style: {
                 opacity: FADED_OPACITY,
+                events: "no",
+            },
+        },
+        {
+            selector: `node.${FADED_CLASS}`,
+            style: {
+                "z-index": NODE_Z_INDEX,
             },
         },
     ];

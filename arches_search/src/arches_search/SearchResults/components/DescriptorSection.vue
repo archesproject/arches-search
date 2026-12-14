@@ -9,6 +9,7 @@ import arches from "arches";
 
 import { generateArchesURL } from "@/arches_vue_components/application";
 import { useResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
+import { cleanDescription } from "@/arches_search/utils/resource-description.ts";
 
 import type { Ref } from "vue";
 import type { SectionContent } from "@/arches_modular_reports/ModularReport/types.ts";
@@ -69,7 +70,7 @@ const resourceDisplayName = computed<string>(function () {
 });
 
 const resourceDescriptionText = computed<string>(function () {
-    return activeDescriptors.value?.description || "";
+    return cleanDescription(activeDescriptors.value?.description);
 });
 
 const resourceEditorLink = computed<string>(function () {
@@ -145,14 +146,19 @@ function onShowOnMap(): void {
                 />
             </div>
 
-            <div
-                v-if="resourceDescriptionText"
-                class="descriptor-section-description"
-            >
+            <div class="descriptor-section-description">
                 <span class="descriptor-section-description-label">
                     {{ $gettext("Description:") }}
                 </span>
-                <span>{{ resourceDescriptionText }}</span>
+                <span v-if="resourceDescriptionText">{{
+                    resourceDescriptionText
+                }}</span>
+                <span
+                    v-else
+                    class="descriptor-section-description-missing"
+                >
+                    {{ $gettext("No description specified") }}
+                </span>
             </div>
 
             <div class="descriptor-section-actions">
@@ -207,7 +213,7 @@ function onShowOnMap(): void {
 .descriptor-section-content {
     display: flex;
     flex-direction: column;
-    gap: 0.625rem;
+    gap: 0.25rem;
     flex: 1;
     min-inline-size: 0;
     padding: 1.5rem 2rem;
@@ -271,7 +277,7 @@ function onShowOnMap(): void {
 
 .descriptor-section-actions
     :deep(.descriptor-section-view-report-action.p-button .p-button-label) {
-    font-weight: 700;
+    font-weight: 600;
 }
 
 .descriptor-section-description {
@@ -281,6 +287,11 @@ function onShowOnMap(): void {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* Already muted, like the description, so set apart by its slant */
+.descriptor-section-description-missing {
+    font-style: italic;
 }
 
 .descriptor-section-description-label {

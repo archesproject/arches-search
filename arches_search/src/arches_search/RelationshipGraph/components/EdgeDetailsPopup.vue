@@ -27,6 +27,7 @@ const { $gettext } = useGettext();
                         :from-name="sourceName"
                         :to-name="targetName"
                         :label="relationshipTypeLabel"
+                        :stacked="true"
                     />
                 </dd>
             </div>
@@ -38,6 +39,7 @@ const { $gettext } = useGettext();
                         :from-name="targetName"
                         :to-name="sourceName"
                         :label="inverseLabel"
+                        :stacked="true"
                     />
                     <span
                         v-else
@@ -85,7 +87,13 @@ const { $gettext } = useGettext();
 .edge-details-popup .sides .side {
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
+    gap: 0.4rem;
+}
+
+/* A light divider between the forward and inverse wording */
+.edge-details-popup .sides .side + .side {
+    padding-block-start: 0.8rem;
+    border-block-start: 0.0625rem solid var(--p-content-border-color);
 }
 
 .edge-details-popup .sides .side .side-name,
@@ -96,10 +104,15 @@ const { $gettext } = useGettext();
     color: var(--p-text-muted-color);
 }
 
+/* The forward and inverse labels lead, and the names under them recede */
+.edge-details-popup .sides .side .side-name {
+    color: var(--p-text-color);
+}
+
 .edge-details-popup .sides .side .side-value {
     margin: 0;
     font-size: 1.3rem;
-    color: var(--p-text-color);
+    color: var(--p-text-muted-color);
 }
 
 .edge-details-popup .sides .side .side-value .not-recorded {
