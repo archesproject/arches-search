@@ -617,6 +617,7 @@ async function applySavedSearch(
                         <SavedSearchPanel
                             v-else-if="isSavedSearchesActive"
                             :definition-to-save="searchDefinition"
+                            :shows-advanced-tag="true"
                             @run-query="onRunSavedQuery"
                             @close="closeSidePanel()"
                         />
