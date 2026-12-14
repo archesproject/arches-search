@@ -972,6 +972,10 @@ function queryTypeLabel(search: SavedSearch): string {
     background: var(--p-content-background);
 }
 
+.item-edit .save-form-input {
+    font-size: 1.3rem;
+}
+
 .item-edit .item-edit-replace {
     display: flex;
     align-items: center;
