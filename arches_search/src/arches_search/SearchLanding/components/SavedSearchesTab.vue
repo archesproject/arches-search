@@ -537,8 +537,6 @@ async function onDeleteSearch(search: SavedSearch): Promise<void> {
     gap: 0.8rem;
     padding-block: 4.8rem;
     padding-inline: 2rem;
-    border: 0.15rem dashed var(--arches-search-card-border);
-    border-radius: var(--arches-search-model-card-radius);
     color: var(--p-text-muted-color);
     text-align: center;
 }
