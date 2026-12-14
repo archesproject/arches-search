@@ -11,7 +11,6 @@ import ToolButtonGroup from "@/arches_vue_components/components/MapComponent/com
 import SpatialFilterRow from "@/arches_search/SearchLanding/components/MapTab/components/SpatialFilterPanel/components/SpatialFilterRow.vue";
 
 import {
-    DEFAULT_BUFFER_DISTANCE,
     FEET,
     KILOMETERS,
     LINE,
@@ -22,7 +21,11 @@ import {
 } from "@/arches_vue_components/components/MapComponent/constants.ts";
 import { useGeometryKindOptions } from "@/arches_vue_components/components/MapComponent/components/MapToolsPanel/composables/useGeometryKindOptions.ts";
 import { useResolvedMapContext } from "@/arches_vue_components/components/MapComponent/composables/useMapContext.ts";
+import { useSelectLastRemainingFeature } from "@/arches_search/SearchLanding/components/MapTab/components/SpatialFilterPanel/composables/useSelectLastRemainingFeature.ts";
+import { useSelectedFeatureBuffer } from "@/arches_search/SearchLanding/components/MapTab/components/SpatialFilterPanel/composables/useSelectedFeatureBuffer.ts";
 import { useSpatialFilterLabels } from "@/arches_search/SearchLanding/components/MapTab/components/SpatialFilterPanel/composables/useSpatialFilterLabels.ts";
+
+import type { InputNumberInputEvent } from "openvue/inputnumber";
 
 import type {
     DrawMode,
@@ -47,14 +50,15 @@ const {
     allowedGeometryTypes,
     setDrawMode,
     deselectDrawnFeature,
-    deleteAllDrawnFeatures,
-    setBufferForSelectedFeature,
 } = resolvedContext;
 
 const { $gettext, $ngettext } = useGettext();
 
 const geometryKindOptions = useGeometryKindOptions(allowedGeometryTypes);
 const labelsByFeatureId = useSpatialFilterLabels(drawnFeatures);
+const { bufferDistance, bufferUnits, hasBuffer, clearBuffer } =
+    useSelectedFeatureBuffer(resolvedContext);
+useSelectLastRemainingFeature(resolvedContext);
 
 const bufferUnitOptions = [
     { label: $gettext("Meters"), value: METERS },
@@ -64,8 +68,6 @@ const bufferUnitOptions = [
 ];
 
 const isDrawOpen = ref(true);
-const bufferDistance = ref<number | null>(DEFAULT_BUFFER_DISTANCE);
-const bufferUnits = ref<string>(METERS);
 
 const geometryCountLabel = computed(() =>
     $ngettext(
@@ -93,6 +95,21 @@ const drawHint = computed(() => {
     );
 });
 
+// Counts every drawn area so it's clear the search uses all of them, not
+// only the highlighted one.
+const searchButtonLabel = computed(() => {
+    const areaCount = drawnFeatures.value.length;
+    if (areaCount === 0) {
+        return $gettext("Draw an area to search");
+    }
+    return $ngettext(
+        "Search within this area",
+        "Search within %{count} areas",
+        areaCount,
+        { count: String(areaCount) },
+    );
+});
+
 const isSearchVisible = computed(
     () => isDrawOpen.value || drawnFeatures.value.length > 0,
 );
@@ -113,8 +130,9 @@ function selectTool(tool: DrawMode): void {
     setDrawMode(tool);
 }
 
-function applyBuffer(): void {
-    setBufferForSelectedFeature(bufferDistance.value ?? 0, bufferUnits.value);
+// v-model only updates on blur; this applies the distance while typing.
+function updateBufferDistance(event: InputNumberInputEvent): void {
+    bufferDistance.value = typeof event.value === "number" ? event.value : null;
 }
 </script>
 
@@ -163,17 +181,8 @@ function applyBuffer(): void {
             </div>
             <template v-if="isDrawOpen">
                 <div class="spatial-filter-section">
-                    <span class="spatial-filter-section-title">
-                        <i
-                            class="pi pi-pencil"
-                            aria-hidden="true"
-                        />
-                        <span>{{ $gettext("Draw geometry") }}</span>
-                    </span>
-                </div>
-                <div class="spatial-filter-section">
                     <span class="spatial-filter-label">{{
-                        $gettext("Geometry type")
+                        $gettext("Draw a geometry")
                     }}</span>
                     <ToolButtonGroup
                         :options="geometryKindOptions"
@@ -199,6 +208,7 @@ function applyBuffer(): void {
                             size="small"
                             :min="0"
                             :aria-label="$gettext('Buffer distance')"
+                            @input="updateBufferDistance"
                         />
                         <Select
                             v-model="bufferUnits"
@@ -209,25 +219,14 @@ function applyBuffer(): void {
                             :options="bufferUnitOptions"
                             :aria-label="$gettext('Buffer unit')"
                         />
-                    </div>
-                </div>
-                <div class="spatial-filter-section">
-                    <div class="spatial-filter-buffer-actions">
                         <Button
-                            icon="pi pi-check"
-                            size="small"
-                            :label="$gettext('Apply')"
-                            :disabled="!selectedDrawnFeature"
-                            @click="applyBuffer"
-                        />
-                        <Button
-                            icon="pi pi-trash"
-                            severity="secondary"
+                            class="spatial-filter-buffer-clear"
                             size="small"
                             :label="$gettext('Clear')"
-                            :outlined="true"
-                            :disabled="drawnFeatures.length === 0"
-                            @click="deleteAllDrawnFeatures"
+                            :aria-label="$gettext('Clear buffer')"
+                            :link="true"
+                            :disabled="!hasBuffer"
+                            @click="clearBuffer"
                         />
                     </div>
                 </div>
@@ -240,7 +239,7 @@ function applyBuffer(): void {
             <Button
                 icon="pi pi-search"
                 size="small"
-                :label="$gettext('Search with this filter')"
+                :label="searchButtonLabel"
                 :disabled="drawnFeatures.length === 0"
                 :fluid="true"
                 @click="emit(SEARCH_EVENT)"
@@ -267,6 +266,10 @@ function applyBuffer(): void {
     padding-block: 0.8rem;
     padding-inline: 1.2rem;
     border-block-end: 0.1rem solid var(--p-content-border-color);
+}
+
+.spatial-filter-header .p-button {
+    border-radius: 0.2rem;
 }
 
 .spatial-filter-header-icon {
@@ -316,18 +319,6 @@ function applyBuffer(): void {
     border-block-end: none;
 }
 
-.spatial-filter-section-title {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    font-size: 1.2rem;
-    font-weight: 700;
-}
-
-.spatial-filter-section-title .pi {
-    color: var(--p-primary-color);
-}
-
 .spatial-filter-label {
     color: var(--p-text-muted-color);
     font-size: 1.1rem;
@@ -366,18 +357,23 @@ function applyBuffer(): void {
     inline-size: 7.2rem;
 }
 
+/* The input has an intrinsic width wider than its wrapper, so without this it
+   runs under the units dropdown. */
+.spatial-filter-buffer-distance :deep(.p-inputnumber-input) {
+    inline-size: 100%;
+    min-inline-size: 0;
+    border-radius: 0.2rem;
+}
+
 .spatial-filter-buffer-units {
     flex: 1;
+    min-inline-size: 0;
+    border-radius: 0.2rem;
 }
 
-.spatial-filter-buffer-actions {
-    display: flex;
-    gap: 0.6rem;
-}
-
-.spatial-filter-buffer-actions .p-button {
-    flex: 1;
-    block-size: 3.2rem;
+.spatial-filter-buffer-clear {
+    flex-shrink: 0;
+    padding-inline: 0.4rem;
 }
 
 .spatial-filter-actions {
@@ -385,5 +381,10 @@ function applyBuffer(): void {
     padding-block: 1.4rem 1rem;
     padding-inline: 1.4rem;
     border-block-start: 0.1rem solid var(--p-content-border-color);
+}
+
+.spatial-filter-actions .p-button {
+    border-radius: 0.2rem;
+    font-size: 1.5rem;
 }
 </style>

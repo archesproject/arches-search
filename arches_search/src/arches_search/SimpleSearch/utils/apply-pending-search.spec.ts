@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { applyPendingSearch } from "@/arches_search/SimpleSearch/utils/apply-pending-search.ts";
 import {
     TERM_FILTER_KEY,
+    TERM_KIND_CONTROLLED_TERM,
     TERM_KIND_RECORD,
 } from "@/arches_search/SimpleSearch/types.ts";
 
@@ -76,6 +77,29 @@ describe("applyPendingSearch", () => {
             inverted: false,
             termKind: TERM_KIND_RECORD,
             icon: "fa fa-user",
+        });
+    });
+
+    it("keeps a controlled term's list item and datatype", () => {
+        const actions = buildActions();
+
+        applyPendingSearch(
+            {
+                term: "Gold",
+                termKind: TERM_KIND_CONTROLLED_TERM,
+                termItemId: "item-1",
+                termDatatype: "reference",
+            },
+            actions,
+        );
+
+        expect(actions.setTermFilter).toHaveBeenCalledWith({
+            id: `${TERM_FILTER_KEY}:item-1`,
+            text: "Gold",
+            inverted: false,
+            termKind: TERM_KIND_CONTROLLED_TERM,
+            itemId: "item-1",
+            datatype: "reference",
         });
     });
 });

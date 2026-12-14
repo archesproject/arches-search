@@ -10,6 +10,10 @@ export interface PendingSearch {
     term?: string;
     termKind?: TermKind;
     termIcon?: string;
+    // A controlled term's list item and datatype; without them it would be
+    // searched as plain text.
+    termItemId?: string;
+    termDatatype?: string;
     graphSlugs?: string[];
     mapFilter?: FeatureCollection;
 }
