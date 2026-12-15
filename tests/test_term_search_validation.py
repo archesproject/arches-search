@@ -1,3 +1,5 @@
+import uuid
+
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase
 
@@ -27,3 +29,24 @@ class TermSearchTermValidationTests(SimpleTestCase):
             validate_term_search(
                 self._term_search({"text": "adobe", "datatype": ["reference"]})
             )
+
+    def test_rejects_malformed_term_objects(self):
+        item_id = str(uuid.uuid4())
+        malformed_terms = {
+            "no text": {"datatype": "reference"},
+            "inverted is not a boolean": {"text": "adobe", "inverted": "true"},
+            "id without a datatype": {"text": "adobe", "id": item_id},
+            "id of a datatype with no vocabulary": {
+                "text": "adobe",
+                "datatype": "string",
+                "id": item_id,
+            },
+            "id is not a UUID": {
+                "text": "adobe",
+                "datatype": "reference",
+                "id": "adobe",
+            },
+        }
+        for reason, term in malformed_terms.items():
+            with self.subTest(reason), self.assertRaises(ValidationError):
+                validate_term_search(self._term_search(term))
