@@ -1,7 +1,12 @@
+from django.db.models import Q
+
 from arches.app.datatypes.datatypes import DataTypeFactory, BaseDataType
+from arches.app.models.models import Relation, Value
+from arches.app.utils.i18n import rank_label
 from arches_search.models.models import DateRangeSearch, TermSearch, UUIDSearch
 
 from arches_search.indexing.base import BaseIndexing
+from arches_search.utils.vocabulary_hierarchy import BROADER, expand_hierarchy
 
 
 class ConceptIndexing(BaseIndexing):
@@ -12,6 +17,66 @@ class ConceptIndexing(BaseIndexing):
     def sort_row_filters(self) -> dict:
         """Sort by the preferred label, not by an alternate one."""
         return {"valuetype": "prefLabel"}
+
+    def hierarchy_edges(self):
+        return Relation.objects.filter(
+            relationtype_id__in=["narrower", "hasTopConcept"]
+        ).values_list("conceptfrom_id", "conceptto_id")
+
+    def item_labels(self, item_ids, labels):
+        return list(
+            Value.objects.filter(
+                concept_id__in=item_ids,
+                value__in=labels,
+                valuetype__category="label",
+            ).values_list("concept_id", "value")
+        )
+
+    def searchable_items(self, query, limit):
+        return list(
+            Value.objects.filter(valuetype__category="label", value__icontains=query)
+            .exclude(concept__nodetype_id="Collection")
+            .values_list("concept_id", "value")[:limit]
+        )
+
+    def item_paths(self, item_ids, language_code):
+        ancestor_ids = expand_hierarchy(self.datatype.datatype_name, BROADER, item_ids)
+        parent_ids_by_item_id = {}
+        for parent_id, child_id in (
+            self.hierarchy_edges()
+            .filter(Q(conceptto_id__in=item_ids) | Q(conceptto_id__in=ancestor_ids))
+            .order_by("conceptfrom_id")
+        ):
+            parent_ids_by_item_id.setdefault(child_id, parent_id)
+
+        labels_by_item_id = {}
+        for label in Value.objects.filter(
+            Q(concept_id__in=item_ids) | Q(concept_id__in=ancestor_ids),
+            valuetype__category="label",
+        ):
+            labels_by_item_id.setdefault(label.concept_id, []).append(label)
+
+        paths = {}
+        for item_id in item_ids:
+            labels = []
+            path_item_id = item_id
+            visited_item_ids = set()
+            while path_item_id is not None and path_item_id not in visited_item_ids:
+                visited_item_ids.add(path_item_id)
+                item_labels = labels_by_item_id.get(path_item_id, [])
+                best_label = max(
+                    item_labels,
+                    key=lambda label: rank_label(
+                        kind=label.valuetype_id,
+                        source_lang=label.language_id,
+                        target_lang=language_code,
+                    ),
+                    default=None,
+                )
+                labels.append(best_label.value if best_label else str(path_item_id))
+                path_item_id = parent_ids_by_item_id.get(path_item_id)
+            paths[item_id] = list(reversed(labels))
+        return paths
 
     def index(self, tile, node):
         nodeid = str(node.nodeid)
@@ -34,17 +99,16 @@ class ConceptIndexing(BaseIndexing):
             search_items.append(string_search)
 
         for concept in document["domains"]:
-            for id in [concept["conceptid"], concept["valueid"]]:
-                if id is not None:
-                    uuid_search = UUIDSearch(
-                        node_alias=node.alias,
-                        tileid_id=tile.tileid,
-                        resourceinstanceid_id=tile.resourceinstance_id,
-                        datatype=self.datatype.datatype_name,
-                        graph_slug=node.graph.slug,
-                        value=id,
-                    )
-                    search_items.append(uuid_search)
+            if concept["conceptid"] is not None:
+                uuid_search = UUIDSearch(
+                    node_alias=node.alias,
+                    tileid_id=tile.tileid,
+                    resourceinstanceid_id=tile.resourceinstance_id,
+                    datatype=self.datatype.datatype_name,
+                    graph_slug=node.graph.slug,
+                    value=concept["conceptid"],
+                )
+                search_items.append(uuid_search)
 
         for concept in document["date_ranges"]:
             if (

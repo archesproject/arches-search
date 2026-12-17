@@ -1,5 +1,6 @@
 import json
 import uuid
+from unittest import mock
 
 from django.contrib.auth.models import Group, User
 from django.contrib.gis.geos import GEOSGeometry
@@ -16,8 +17,9 @@ from arches.app.models.models import (
     TileModel,
 )
 from arches.app.utils.permission_backend import assign_perm
+from arches.extensions.controlled_lists.models import List, ListItem, ListItemValue
 
-from arches_search.models.models import TermSearch
+from arches_search.models.models import TermSearch, UUIDSearch
 from arches_search.utils.advanced_search.advanced_search import (
     AdvancedSearchQueryCompiler,
 )
@@ -27,7 +29,7 @@ from arches_search.utils.advanced_search.metadata.node_alias_metadata import (
 from arches_search.utils.readable_nodes import ReadableNodes
 from arches_search.utils.search import SearchCompiler, SearchPayload
 from arches_search.utils.search.additional_data import node_values
-from arches_search.utils.term_search.matching import get_related_resources_by_text
+from arches_search.utils.term_search.matching import get_related_resources_by_terms
 from tests.integration.utils.advanced_search.test_advanced_search import (
     AdvancedSearchSetupMixin,
     PERSON_A_ID,
@@ -260,6 +262,52 @@ class SearchPermissionFilteringTest(TestCase):
             self.assertIn("alderaan expedition", values)
         with self.subTest("restricted term hidden"):
             self.assertNotIn("alderaan archives", values)
+
+    def test_term_suggestions_skip_items_used_only_on_ungranted_resources(self):
+        item_ids_by_resource_id = {}
+        for resource in (self.granted_resource, self.restricted_resource):
+            with mock.patch.object(List, "delete_index"):
+                controlled_list = List.objects.create(name=f"Sites {resource.pk}")
+            item = ListItem.objects.create(
+                id=uuid.uuid4(),
+                list=controlled_list,
+                sortorder=0,
+                uri=f"https://example.org/sites/{resource.pk}",
+            )
+            ListItemValue.objects.create(
+                id=uuid.uuid4(),
+                list_item=item,
+                valuetype_id="prefLabel",
+                language_id="en",
+                value="Tatooine site",
+            )
+            tile = TileModel.objects.create(resourceinstance=resource)
+            TermSearch.objects.create(
+                tileid=tile,
+                resourceinstanceid=resource,
+                graph_slug=self.graph.slug,
+                node_alias="site",
+                language="en",
+                datatype="reference",
+                value="Tatooine site",
+            )
+            UUIDSearch.objects.create(
+                tileid=tile,
+                resourceinstanceid=resource,
+                graph_slug=self.graph.slug,
+                node_alias="site",
+                datatype="reference",
+                value=item.id,
+            )
+            item_ids_by_resource_id[resource.pk] = str(item.id)
+
+        self.client.force_login(self.member)
+        response = self.client.get(reverse("term_suggestion_search"), {"q": "Tatooine"})
+
+        self.assertEqual(
+            {result["item_id"] for result in response.json()["results"]},
+            {item_ids_by_resource_id[self.granted_resource.pk]},
+        )
 
     def test_term_suggestions_superuser_sees_all_terms(self):
         self.client.force_login(self.admin)
@@ -551,7 +599,7 @@ class NodePermissionFilteringTest(AdvancedSearchSetupMixin, TestCase):
     def test_term_search_skips_values_of_unreadable_nodes(self):
         def matches_as(user, text):
             return set(
-                get_related_resources_by_text(
+                get_related_resources_by_terms(
                     [text], self.person_graph.graphid, ReadableNodes(user), max_hops=0
                 ).values_list("resourceinstanceid", flat=True)
             )
