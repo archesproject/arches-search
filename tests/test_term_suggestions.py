@@ -22,7 +22,7 @@ from arches.app.models.models import (
 
 from arches.extensions.controlled_lists.models import List, ListItem, ListItemValue
 from arches_search.utils.readable_nodes import ReadableNodes
-from arches_search.utils.term_search.matching import get_related_resources_by_terms
+from arches_search.utils.term_search.matching import get_resources_by_terms
 
 # python manage.py test tests.test_term_suggestions --settings="tests.test_settings"
 
@@ -363,11 +363,10 @@ class TermSuggestionViewTests(TestCase):
         )
         ListItem.objects.filter(pk=self.list_item.pk).update(parent=parent_item)
         return set(
-            get_related_resources_by_terms(
+            get_resources_by_terms(
                 [{**term, "id": str(parent_item.id)}],
                 self.graph.graphid,
                 ReadableNodes(None),
-                max_hops=0,
             ).values_list("resourceinstanceid", flat=True)
         )
 

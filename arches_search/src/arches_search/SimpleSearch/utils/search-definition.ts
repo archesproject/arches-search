@@ -192,16 +192,12 @@ export function parseSearchDefinition(
         sort = raw.sort.filter(isSortSpec);
     }
 
-    // Searches saved before the switch existed included related resources.
-    const includeRelated = raw.includeRelated !== false;
-
     return {
         terms,
         queries: queriesIn,
         graphSlugs,
         mapFilter,
         sort,
-        includeRelated,
     };
 }
 
@@ -232,7 +228,6 @@ export function buildAdvancedSearchDefinition(
         graphSlugs: [graphSlug],
         mapFilter: null,
         sort,
-        includeRelated: false,
     };
 }
 

@@ -3,9 +3,6 @@ from django.db.models import BooleanField, Exists, F, Func, OuterRef, Q, Value
 
 from arches.app.models.models import ResourceInstance
 from arches_search.models.models import TermSearch, UUIDSearch
-from arches_search.utils.term_search.relationship_expansion import (
-    expand_matches_via_relationships,
-)
 from arches_search.utils.vocabulary_hierarchy import NARROWER_OR_SELF, expand_hierarchy
 
 
@@ -51,13 +48,11 @@ def _direct_match_rows(term):
     return rows.filter(datatype=datatype)
 
 
-def get_related_resources_by_terms(terms, target_graphid, readable_nodes, max_hops=2):
+def get_resources_by_terms(terms, target_graphid, readable_nodes):
     """
-    Matches ALL of the given terms, and none of the inverted ones. Each term is
-    independently expanded via
-    relationship_traversal, then intersected across terms — collapsing all terms into
-    one shared seed set before expanding would let different terms qualify a resource
-    via different, unrelated hop paths.
+    Matches ALL of the given terms, and none of the inverted ones: target_graphid
+    resources with a value matching each term, intersected across terms (each term
+    may match a different value).
 
     Values of nodes the user cannot read never match.
     """
@@ -66,8 +61,8 @@ def get_related_resources_by_terms(terms, target_graphid, readable_nodes, max_ho
         direct_match_ids = readable_nodes.exclude_unreadable_rows(
             _direct_match_rows(term)
         ).values("resourceinstanceid")
-        term_matches = expand_matches_via_relationships(
-            direct_match_ids, target_graphid, max_hops, readable_nodes
+        term_matches = ResourceInstance.objects.filter(
+            resourceinstanceid__in=direct_match_ids, graph_id=target_graphid
         )
         if isinstance(term, dict) and term.get("inverted"):
             candidate_resources = result

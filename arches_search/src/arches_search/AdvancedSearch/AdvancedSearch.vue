@@ -406,7 +406,6 @@ function onExportResults(exportRequest: ExportRequest): void {
                     :hide-filters-button="true"
                     :hide-time-button="true"
                     :hide-map-button="true"
-                    :hide-include-related="true"
                     @update:sort-field="onSortFieldUpdate"
                     @update:sort-direction="onSortDirectionUpdate"
                     @toggle-saved-searches="onToggleSavedSearches"

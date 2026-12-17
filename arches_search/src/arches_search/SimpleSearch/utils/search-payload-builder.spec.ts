@@ -5,10 +5,7 @@ import {
     LogicToken,
 } from "@/arches_search/AdvancedSearch/types.ts";
 import { buildTimeFilterClause } from "@/arches_search/SimpleSearch/components/TimeFilter/time-filter-clauses.ts";
-import {
-    buildSearchApiRequestBody,
-    TERM_SEARCH_MAX_HOPS,
-} from "@/arches_search/SimpleSearch/utils/search-payload-builder.ts";
+import { buildSearchApiRequestBody } from "@/arches_search/SimpleSearch/utils/search-payload-builder.ts";
 import { TERM_KIND_CONTROLLED_TERM } from "@/arches_search/SimpleSearch/types.ts";
 
 import type { FeatureCollection } from "geojson";
@@ -64,7 +61,6 @@ describe("buildSearchApiRequestBody", () => {
 
         expect(body.term_search).toEqual({
             terms: ["mission", { text: "adobe", datatype: "reference" }],
-            max_hops: 2,
         });
     });
 
@@ -93,7 +89,6 @@ describe("buildSearchApiRequestBody", () => {
                 },
                 { text: "ruin", inverted: true },
             ],
-            max_hops: TERM_SEARCH_MAX_HOPS,
         });
     });
 
@@ -109,21 +104,6 @@ describe("buildSearchApiRequestBody", () => {
 
         expect(body.term_search).toEqual({
             terms: ["mission", "church"],
-            max_hops: 2,
-        });
-    });
-
-    it("sends the given max hops", () => {
-        const body = buildSearchApiRequestBody({
-            terms: [{ type: "string", text: "mission", inverted: false }],
-            graphSlugs: GRAPH_SLUGS,
-            mapFilter: null,
-            maxHops: 0,
-        });
-
-        expect(body.term_search).toEqual({
-            terms: ["mission"],
-            max_hops: 0,
         });
     });
 

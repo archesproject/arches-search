@@ -1,4 +1,4 @@
-"""End-to-end tests for SearchCompiler: term_search (including hop expansion),
+"""End-to-end tests for SearchCompiler: term_search,
 advanced_search_queries scope across graphs, and resource_type_counts
 behavior.
 
@@ -25,7 +25,12 @@ from arches.app.models.models import (
     TileModel,
 )
 
-from arches_search.models.models import DateSearch, GeometrySearch, TermSearch
+from arches_search.models.models import (
+    DateSearch,
+    GeometrySearch,
+    TermSearch,
+    UUIDSearch,
+)
 from arches_search.utils.search import (
     SearchCompiler,
     SearchPayload,
@@ -99,16 +104,6 @@ class SearchCompilerTests(TestCase):
         cls._add_term(cls.amber_site, cls.graph_b, "amber excavation site")
         cls._add_term(cls.quartz_mineral, cls.graph_a, "silicate", datatype="reference")
         cls._add_term(cls.amber_site, cls.graph_b, "silicate deposit")
-
-        # amber_mineral -> amber_site: a 1-hop relationship so amber_site is only
-        # reachable into graph_a's results via hop traversal, not a direct match.
-        ResourceXResource.objects.create(
-            resourcexid=uuid.uuid4(),
-            from_resource=cls.amber_mineral,
-            to_resource=cls.amber_site,
-            from_resource_graph_id=cls.graph_a.graphid,
-            to_resource_graph_id=cls.graph_b.graphid,
-        )
 
         cls._add_point(cls.amber_mineral, cls.graph_a, 10.0, 10.0)
         cls._add_point(cls.quartz_mineral, cls.graph_a, 50.0, 50.0)
@@ -232,7 +227,7 @@ class SearchCompilerTests(TestCase):
 
     def test_compile_skipping_counts_matches_compile_for_a_term_search(self):
         results_ids, compile_ids = self._compile_skipping_counts_ids(
-            term_search={"terms": ["amber"], "max_hops": 0}
+            term_search={"terms": ["amber"]}
         )
         self.assertTrue(results_ids)
         self.assertEqual(results_ids, compile_ids)
@@ -283,7 +278,7 @@ class SearchCompilerTests(TestCase):
     def test_compile_skipping_counts_issues_no_count_query(self):
         payload = SearchPayload(
             graph_slugs=[self.graph_a.slug, self.graph_b.slug],
-            term_search={"terms": ["amber"], "max_hops": 0},
+            term_search={"terms": ["amber"]},
             advanced_search_queries=None,
         )
         with CaptureQueriesContext(connection) as queries:
@@ -296,15 +291,15 @@ class SearchCompilerTests(TestCase):
         for query in queries.captured_queries:
             self.assertNotIn("COUNT(", query["sql"].upper())
 
-    def test_text_match_direct_only_max_hops_zero(self):
-        result = self._search(term_search={"terms": ["amber"], "max_hops": 0})
+    def test_text_match_returns_direct_matches(self):
+        result = self._search(term_search={"terms": ["amber"]})
         self.assertEqual(
             self._result_ids(result),
             {self.amber_mineral.resourceinstanceid, self.amber_site.resourceinstanceid},
         )
 
     def test_text_match_excludes_non_matching_resource(self):
-        result = self._search(term_search={"terms": ["amber"], "max_hops": 0})
+        result = self._search(term_search={"terms": ["amber"]})
         self.assertNotIn(
             self.quartz_mineral.resourceinstanceid, self._result_ids(result)
         )
@@ -313,7 +308,6 @@ class SearchCompilerTests(TestCase):
         result = self._search(
             term_search={
                 "terms": [{"text": "silicate", "datatype": "reference"}],
-                "max_hops": 0,
             }
         )
         # amber_site's "silicate deposit" is a string-datatype row, so only
@@ -323,7 +317,7 @@ class SearchCompilerTests(TestCase):
         )
 
     def test_an_unrestricted_term_matches_every_datatype(self):
-        result = self._search(term_search={"terms": ["silicate"], "max_hops": 0})
+        result = self._search(term_search={"terms": ["silicate"]})
         self.assertEqual(
             self._result_ids(result),
             {
@@ -336,12 +330,126 @@ class SearchCompilerTests(TestCase):
         result = self._search(
             term_search={
                 "terms": ["quartz", {"text": "silicate", "datatype": "reference"}],
-                "max_hops": 0,
             }
         )
         self.assertEqual(
             self._result_ids(result), {self.quartz_mineral.resourceinstanceid}
         )
+
+    def _relate_quartz_mineral_to_amber_site(self):
+        # Before #301, "amber" reached quartz_mineral through this link.
+        ResourceXResource.objects.create(
+            resourcexid=uuid.uuid4(),
+            from_resource=self.quartz_mineral,
+            to_resource=self.amber_site,
+            from_resource_graph_id=self.graph_a.graphid,
+            to_resource_graph_id=self.graph_b.graphid,
+        )
+
+    def test_a_resource_related_to_a_match_is_not_a_match(self):
+        self._relate_quartz_mineral_to_amber_site()
+
+        result = self._search(term_search={"terms": ["amber"]})
+        counts_by_graph_id = {
+            row["graph_id"]: row["count"] for row in result.resource_type_counts
+        }
+
+        with self.subTest("results"):
+            self.assertEqual(
+                self._result_ids(result),
+                {
+                    self.amber_mineral.resourceinstanceid,
+                    self.amber_site.resourceinstanceid,
+                },
+            )
+        with self.subTest("counts"):
+            self.assertEqual(counts_by_graph_id[str(self.graph_a.graphid)], 1)
+            self.assertEqual(counts_by_graph_id[str(self.graph_b.graphid)], 1)
+            self.assertEqual(result.scoped_count, 2)
+
+    def test_terms_matched_on_related_resources_do_not_combine(self):
+        # quartz_mineral matches "quartz" itself and is related to amber_site,
+        # which matches "amber". Neither resource matches both terms.
+        self._relate_quartz_mineral_to_amber_site()
+
+        result = self._search(term_search={"terms": ["quartz", "amber"]})
+
+        self.assertEqual(self._result_ids(result), set())
+
+    def test_an_excluded_term_keeps_resources_related_to_its_matches(self):
+        self._relate_quartz_mineral_to_amber_site()
+
+        result = self._search(
+            term_search={"terms": [{"text": "amber", "inverted": True}]}
+        )
+
+        self.assertEqual(
+            self._result_ids(result), {self.quartz_mineral.resourceinstanceid}
+        )
+
+    def test_a_request_still_sending_max_hops_gets_only_direct_matches(self):
+        # A client or bookmarked request from before #301 may still send it.
+        self._relate_quartz_mineral_to_amber_site()
+
+        response = self._post_search(
+            {
+                "graph_slugs": [self.graph_a.slug],
+                "term_search": {"terms": ["amber"], "max_hops": 2},
+            }
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            {
+                resource["resourceinstanceid"]
+                for resource in response.json()["resources"]
+            },
+            {str(self.amber_mineral.resourceinstanceid)},
+        )
+
+    def test_a_vocabulary_item_term_returns_only_resources_holding_the_item(self):
+        # A picked suggestion is matched by its item's id, not its text, so
+        # quartz_mineral's "silicate" does not match.
+        self._relate_quartz_mineral_to_amber_site()
+        item_id = uuid.uuid4()
+        UUIDSearch.objects.create(
+            tileid=TileModel.objects.create(resourceinstance=self.amber_site),
+            resourceinstanceid=self.amber_site,
+            graph_slug=self.graph_b.slug,
+            node_alias="material",
+            datatype="reference",
+            value=item_id,
+        )
+
+        response = self._post_search(
+            {
+                "graph_slugs": [self.graph_a.slug, self.graph_b.slug],
+                "term_search": {
+                    "terms": [
+                        {
+                            "text": "silicate",
+                            "datatype": "reference",
+                            "id": str(item_id),
+                        }
+                    ],
+                    "max_hops": 2,
+                },
+            }
+        )
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        with self.subTest("results"):
+            self.assertEqual(
+                [resource["resourceinstanceid"] for resource in body["resources"]],
+                [str(self.amber_site.resourceinstanceid)],
+            )
+        with self.subTest("counts"):
+            self.assertEqual(body["pagination"]["total_results"], 1)
+            self.assertEqual(
+                {row["graph_id"]: row["count"] for row in body["resource_type_counts"]},
+                {str(self.graph_a.graphid): 0, str(self.graph_b.graphid): 1},
+            )
 
     def test_geo_intersects_matches_only_resource_inside_drawn_shape(self):
         feature_collection = {
@@ -389,7 +497,7 @@ class SearchCompilerTests(TestCase):
         left, so the two compose without either knowing about the other.
         """
         result = self._search(
-            term_search={"terms": ["amber"], "max_hops": 0},
+            term_search={"terms": ["amber"]},
             advanced_search_queries=self._search_models_payloads(
                 ["DateSearch", "DateRangeSearch"],
                 "BETWEEN",
@@ -438,7 +546,7 @@ class SearchCompilerTests(TestCase):
             json.dumps(
                 {
                     "graph_slugs": [self.graph_a.slug, self.graph_b.slug],
-                    "term_search": {"terms": ["amber"], "max_hops": 0},
+                    "term_search": {"terms": ["amber"]},
                 }
             ),
             content_type="application/json",
@@ -575,7 +683,7 @@ class SearchCompilerTests(TestCase):
     def test_resource_type_counts_cover_only_the_requested_graphs(self):
         result = self._search(
             graph_slugs=[self.graph_a.slug],
-            term_search={"terms": ["amber"], "max_hops": 0},
+            term_search={"terms": ["amber"]},
         )
 
         # amber_site matches "amber" too, but its graph was not asked for.
@@ -679,7 +787,7 @@ class SearchCompilerTests(TestCase):
         # "amber" matches amber_mineral and amber_site; the pre_filter holds
         # both minerals. Only amber_mineral is in both.
         result = self._search(
-            term_search={"terms": ["amber"], "max_hops": 0},
+            term_search={"terms": ["amber"]},
             pre_filter=ResourceInstance.objects.filter(graph=self.graph_a),
         )
 

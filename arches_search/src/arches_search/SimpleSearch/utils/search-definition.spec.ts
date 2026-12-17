@@ -10,9 +10,11 @@ import {
     buildRequestDateRange,
     buildRequestQueries,
     buildRequestQuery,
+    buildRequestTerms,
     foldQueriesIntoAdvancedQuery,
     parseSearchDefinition,
 } from "@/arches_search/SimpleSearch/utils/search-definition.ts";
+import { buildSearchApiRequestBody } from "@/arches_search/SimpleSearch/utils/search-payload-builder.ts";
 import { ADVANCED_QUERY_KEY } from "@/arches_search/SimpleSearch/types.ts";
 
 import type {
@@ -204,14 +206,13 @@ describe("buildAdvancedSearchDefinition", () => {
             graphSlugs: [GRAPH_SLUG],
             mapFilter: null,
             sort,
-            includeRelated: false,
         });
         expect(parseSearchDefinition({ ...definition })).toEqual(definition);
     });
 });
 
 describe("parseSearchDefinition", () => {
-    it("reads a saved search written before sort, related resources or the advanced query existed", () => {
+    it("reads a saved search written before sort or the advanced query existed", () => {
         const materialQuery = {
             logic: "AND",
             scope: "RESOURCE",
@@ -248,7 +249,40 @@ describe("parseSearchDefinition", () => {
             graphSlugs: [GRAPH_SLUG],
             mapFilter: null,
             sort: [],
+        });
+    });
+
+    it("keeps the terms of a saved search that included related resources, and searches them directly", () => {
+        const definition = parseSearchDefinition({
+            terms: [
+                { id: "term-1", text: "mission", inverted: false },
+                { id: "term-2", text: "ruin", inverted: true },
+            ],
+            queries: {},
+            graphSlugs: [GRAPH_SLUG],
+            mapFilter: null,
+            sort: [],
             includeRelated: true,
+        });
+
+        expect(definition).toEqual({
+            terms: [
+                { id: "term-1", text: "mission", inverted: false },
+                { id: "term-2", text: "ruin", inverted: true },
+            ],
+            queries: {},
+            graphSlugs: [GRAPH_SLUG],
+            mapFilter: null,
+            sort: [],
+        });
+
+        const body = buildSearchApiRequestBody({
+            terms: buildRequestTerms(definition.terms),
+            graphSlugs: definition.graphSlugs,
+            mapFilter: definition.mapFilter,
+        });
+        expect(body.term_search).toEqual({
+            terms: ["mission", { text: "ruin", inverted: true }],
         });
     });
 });
