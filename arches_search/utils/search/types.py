@@ -21,7 +21,6 @@ DEFAULT_PAGE_SIZE = 20
 class SearchPayload:
     # A graph named here with no matching payload is returned unfiltered.
     graph_slugs: Optional[List[str]]
-    # The only filter that reaches outside the graph being searched.
     term_search: Optional[Dict[str, Any]]
     advanced_search_queries: Optional[List[Dict[str, Any]]]
 
