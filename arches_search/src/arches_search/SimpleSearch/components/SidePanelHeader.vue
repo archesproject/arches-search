@@ -21,16 +21,19 @@ const { $gettext } = useGettext();
     <div class="side-panel-header">
         <span class="side-panel-header-title">
             <i :class="icon" />
-            <span>{{ title }}</span>
+            <span class="side-panel-header-title-text">{{ title }}</span>
         </span>
-        <Button
-            icon="pi pi-times"
-            icon-pos="left"
-            class="side-panel-header-close-btn"
-            :label="$gettext('Close')"
-            :text="true"
-            @click="emit(CLOSE_EVENT)"
-        />
+        <span class="side-panel-header-actions">
+            <slot name="actions" />
+            <Button
+                icon="pi pi-times"
+                icon-pos="left"
+                class="side-panel-header-close-btn"
+                :label="$gettext('Close')"
+                :text="true"
+                @click="emit(CLOSE_EVENT)"
+            />
+        </span>
     </div>
 </template>
 
@@ -39,6 +42,7 @@ const { $gettext } = useGettext();
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 1.2rem;
     flex-shrink: 0;
     padding-inline: 1.6rem;
     min-height: 5.5rem;
@@ -47,6 +51,27 @@ const { $gettext } = useGettext();
     color: var(--p-text-color);
     background: var(--arches-search-page-bg);
     border-block-end: 0.1rem solid var(--p-content-border-color);
+}
+
+/* A resource's name can be long: it shortens rather than pushing the
+   actions out of the header. */
+.side-panel-header .side-panel-header-title {
+    display: flex;
+    align-items: center;
+    min-inline-size: 0;
+}
+
+.side-panel-header .side-panel-header-title-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.side-panel-header .side-panel-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-shrink: 0;
 }
 
 .side-panel-header .side-panel-header-title .pi {

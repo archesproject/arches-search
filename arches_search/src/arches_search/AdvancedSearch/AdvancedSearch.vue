@@ -21,6 +21,7 @@ import OperandPanel from "@/arches_search/AdvancedSearch/components/OperandPanel
 import PayloadAnalyzer from "@/arches_search/AdvancedSearch/components/PayloadAnalyzer/PayloadAnalyzer.vue";
 import QueryBuilder from "@/arches_search/AdvancedSearch/components/QueryBuilder/QueryBuilder.vue";
 import ResourceTypeChooser from "@/arches_search/AdvancedSearch/components/ResourceTypeChooser/ResourceTypeChooser.vue";
+import ResultPanelOverlay from "@/arches_search/ResultPanels/ResultPanelOverlay.vue";
 import SearchResults from "@/arches_search/SearchResults/SearchResults.vue";
 import ExportResultsPanel from "@/arches_search/SimpleSearch/components/ExportResultsPanel.vue";
 import ResultsToolbar from "@/arches_search/SimpleSearch/components/ResultsToolbar.vue";
@@ -117,6 +118,7 @@ const {
     isRelatedResourcesOpen,
     isSavedSearchesOpen,
     relatedResources,
+    resultPanelHost,
     resultsPanelSize,
     visibleSidePanelSize,
     sidePanelMinSize,
@@ -696,6 +698,7 @@ function onExportResults(exportRequest: ExportRequest): void {
                         @open-help="isHelpRequested = true"
                     />
                 </div>
+                <ResultPanelOverlay :host="resultPanelHost" />
             </SplitterPanel>
         </Splitter>
 
@@ -868,7 +871,9 @@ body:has(.advanced-search) :is(.p-toast-summary, .p-toast-detail) {
     font-size: 1.3rem;
 }
 
+/* Positioned for the result panel overlay that slides in over it */
 .advanced-search .advanced-search-side-panel {
+    position: relative;
     display: flex;
     flex-direction: column;
     overflow: hidden;
