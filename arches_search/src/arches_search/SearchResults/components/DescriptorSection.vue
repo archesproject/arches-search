@@ -8,6 +8,11 @@ import Tag from "openvue/tag";
 import arches from "arches";
 
 import { generateArchesURL } from "@/arches_vue_components/application";
+import {
+    isPanelOpenFor,
+    REPORT_PANEL_ID,
+    useResultPanels,
+} from "@/arches_search/ResultPanels/result-panels.ts";
 import { useResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
 import { cleanDescription } from "@/arches_search/utils/resource-description.ts";
 
@@ -34,10 +39,13 @@ const descriptorData = inject("descriptorData") as Ref<
 const lifecycleState = inject(
     "lifecycleState",
 ) as Ref<ResourceInstanceLifecycleState | null>;
-const isExpanded = inject("searchResultExpanded") as Ref<boolean>;
+const graphSlug = inject("searchResultGraphSlug", null) as Ref<
+    string | null
+> | null;
 const viewRelatedResource = inject<
     ((resource: RelatedResource) => void) | null
 >("viewRelatedResource", null);
+const resultPanels = useResultPanels();
 const resultsMapSelection = useResultsMapSelection();
 const { $gettext } = useGettext();
 
@@ -53,12 +61,16 @@ const shouldShowSelectedTag = computed<boolean>(
         resultsMapSelection.pinnedResourceId.value !== resourceInstanceId,
 );
 
-const expandToggleIcon = computed<string>(() =>
-    isExpanded.value ? "pi pi-chevron-up" : "pi pi-chevron-down",
+// Without a result panel host, or before the result's model is known, View
+// Report opens the report in a new tab instead.
+const canOpenReportPanel = computed<boolean>(
+    () =>
+        resultPanels?.hasPanel(REPORT_PANEL_ID) === true &&
+        Boolean(graphSlug?.value),
 );
 
-const expandToggleLabel = computed<string>(() =>
-    isExpanded.value ? $gettext("Show less") : $gettext("Show more"),
+const isReportPanelOpen = computed<boolean>(() =>
+    isPanelOpenFor(resultPanels, resourceInstanceId, REPORT_PANEL_ID),
 );
 
 const activeDescriptors = computed(function () {
@@ -103,8 +115,19 @@ const lifecycleSeverity = computed<
     return LIFECYCLE_SEVERITY_SECONDARY;
 });
 
-function toggleExpanded(): void {
-    isExpanded.value = !isExpanded.value;
+function toggleReportPanel(): void {
+    if (!resultPanels || !graphSlug?.value) {
+        return;
+    }
+    if (isReportPanelOpen.value) {
+        resultPanels.close();
+        return;
+    }
+    resultPanels.open(REPORT_PANEL_ID, {
+        resourceInstanceId,
+        graphSlug: graphSlug.value,
+        displayName: resourceDisplayName.value,
+    });
 }
 
 function onViewRelated(): void {
@@ -163,12 +186,20 @@ function onShowOnMap(): void {
 
             <div class="descriptor-section-actions">
                 <Button
+                    v-if="canOpenReportPanel"
+                    class="descriptor-section-view-report-action"
+                    icon="pi pi-file"
                     variant="link"
-                    :icon="expandToggleIcon"
-                    :label="expandToggleLabel"
-                    @click="toggleExpanded"
+                    :class="{
+                        'descriptor-section-view-report-action-active':
+                            isReportPanelOpen,
+                    }"
+                    :aria-pressed="isReportPanelOpen"
+                    :label="$gettext('View Report')"
+                    @click="toggleReportPanel"
                 />
                 <Button
+                    v-else
                     as="a"
                     class="descriptor-section-view-report-action"
                     icon="pi pi-external-link"
@@ -273,6 +304,13 @@ function onShowOnMap(): void {
 .descriptor-section-actions
     :deep(.descriptor-section-view-report-action.p-button .p-button-label) {
     font-weight: 600;
+}
+
+/* Pressed while the card's report panel is open */
+.descriptor-section-actions
+    :deep(.descriptor-section-view-report-action-active.p-button) {
+    background: var(--p-highlight-background);
+    color: var(--p-highlight-color);
 }
 
 .descriptor-section-description {
