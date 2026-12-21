@@ -200,10 +200,10 @@ class SearchResultsResourceSetAPI(APIBase):
             return JSONResponse({"error": _("A name is required.")}, status=400)
         description = str(body.get("description") or "").strip()
         shared_group_ids = body.get("groups", [])
-        if not is_valid_sharing_ids([], shared_group_ids):
-            return JSONResponse({"error": INVALID_SHARING_IDS_ERROR}, status=400)
         if shared_group_ids and not request.user.has_perm(VIEW_GROUP_PERMISSION):
             return JSONResponse(status=403)
+        if not is_valid_sharing_ids([], shared_group_ids):
+            return JSONResponse({"error": INVALID_SHARING_IDS_ERROR}, status=400)
         search_body = {
             key: value
             for key, value in body.items()

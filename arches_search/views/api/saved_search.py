@@ -147,10 +147,10 @@ class SavedSearchAPI(APIBase):
 
         shared_user_ids = body.get("users", [])
         shared_group_ids = body.get("groups", [])
-        if not is_valid_sharing_ids(shared_user_ids, shared_group_ids):
-            return JSONResponse({"error": INVALID_SHARING_IDS_ERROR}, status=400)
         if shared_group_ids and not request.user.has_perm(VIEW_GROUP_PERMISSION):
             return JSONResponse(status=403)
+        if not is_valid_sharing_ids(shared_user_ids, shared_group_ids):
+            return JSONResponse({"error": INVALID_SHARING_IDS_ERROR}, status=400)
 
         saved_search = SavedSearch.objects.create(
             name=name,
@@ -193,10 +193,10 @@ class SavedSearchAPI(APIBase):
         if "groups" not in body:
             return JSONResponse({"error": "groups is required"}, status=400)
         shared_group_ids = body["groups"]
-        if not is_valid_sharing_ids([], shared_group_ids):
-            return JSONResponse({"error": INVALID_SHARING_IDS_ERROR}, status=400)
         if shared_group_ids and not request.user.has_perm(VIEW_GROUP_PERMISSION):
             return JSONResponse(status=403)
+        if not is_valid_sharing_ids([], shared_group_ids):
+            return JSONResponse({"error": INVALID_SHARING_IDS_ERROR}, status=400)
 
         with transaction.atomic():
             SharedSearchXGroup.objects.filter(saved_search=saved_search).delete()
