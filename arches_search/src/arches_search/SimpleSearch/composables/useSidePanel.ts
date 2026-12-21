@@ -2,7 +2,7 @@ import { computed, onUnmounted, provide, ref } from "vue";
 
 import { provideResultPanelHost } from "@/arches_search/ResultPanels/composables/useResultPanelHost.ts";
 import { DEFAULT_RESULT_PANELS } from "@/arches_search/ResultPanels/registry.ts";
-import { MAP_PANEL_SIZE } from "@/arches_search/SimpleSearch/utils/side-panel-sizes.ts";
+import { MAP_PANEL_SIZE } from "@/arches_search/SimpleSearch/side-panel-sizes.ts";
 
 import type { CSSProperties } from "vue";
 import type { ResultPanelDefinition } from "@/arches_search/ResultPanels/types.ts";
