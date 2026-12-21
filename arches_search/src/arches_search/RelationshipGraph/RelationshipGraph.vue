@@ -432,6 +432,7 @@ const truncatedNotice = computed<string>(() =>
 
 /* At least as large as the resource type chips in the search toolbar (1.2rem) */
 .relationship-graph .footer .footer-btn.p-button {
+    border-radius: 0.2rem;
     font-size: 1.4rem;
     font-weight: 600;
 }
