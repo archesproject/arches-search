@@ -3,9 +3,9 @@ import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
-import Button from "openvue/button";
 import Card from "openvue/card";
 
+import SearchNavLinks from "@/arches_search/components/SearchNavLinks/SearchNavLinks.vue";
 import { routeNames } from "@/arches_search/routes.ts";
 import { provideSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
 import { usePendingSearchStore } from "@/arches_search/stores/usePendingSearchStore.ts";
@@ -24,20 +24,9 @@ router.afterEach((to, _from, failure) => {
 
 const isSearchLanding = computed(() => route.name === routeNames.searchLanding);
 const isSimpleSearch = computed(() => route.name === routeNames.simpleSearch);
-
-const headerTitle = computed<string>(() => {
-    if (isSimpleSearch.value) {
-        return $gettext("Search the Collection");
-    }
-    return $gettext("Advanced Search");
-});
-
-const headerIcon = computed<string>(() => {
-    if (isSimpleSearch.value) {
-        return "pi pi-search";
-    }
-    return "pi pi-sliders-h";
-});
+const showHeader = computed(
+    () => !isSearchLanding.value && !isSimpleSearch.value,
+);
 </script>
 
 <template>
@@ -49,44 +38,14 @@ const headerIcon = computed<string>(() => {
     >
         <template #header>
             <header
-                v-if="!isSearchLanding"
+                v-if="showHeader"
                 class="search-header"
-                :class="{ 'search-header-advanced': !isSimpleSearch }"
             >
                 <h1 class="search-title">
-                    <i :class="headerIcon" />
-                    {{ headerTitle }}
+                    <i class="pi pi-sliders-h" />
+                    {{ $gettext("Advanced Search") }}
                 </h1>
-                <nav class="header-nav">
-                    <Button
-                        icon="pi pi-home"
-                        icon-pos="left"
-                        class="header-link"
-                        :label="$gettext('Search Home')"
-                        :text="true"
-                        @click="router.push({ name: routeNames.searchLanding })"
-                    />
-                    <Button
-                        v-if="isSimpleSearch"
-                        icon="pi pi-sliders-h"
-                        icon-pos="left"
-                        class="header-link"
-                        :label="$gettext('Advanced Search')"
-                        :text="true"
-                        @click="
-                            router.push({ name: routeNames.advancedSearch })
-                        "
-                    />
-                    <Button
-                        v-else
-                        icon="pi pi-arrow-left"
-                        icon-pos="left"
-                        class="header-link"
-                        :label="$gettext('Simple Search')"
-                        :text="true"
-                        @click="router.push({ name: routeNames.simpleSearch })"
-                    />
-                </nav>
+                <SearchNavLinks />
             </header>
         </template>
         <template #content>
@@ -123,13 +82,9 @@ const headerIcon = computed<string>(() => {
     align-items: center;
     justify-content: space-between;
     gap: 1.6rem;
-    padding: 2rem 2rem 0.4rem;
-    background-color: var(--arches-search-card-bg);
-}
-
-.search-header.search-header-advanced {
     padding: 1.4rem 2.4rem;
     border-block-end: 0.1rem solid var(--p-content-border-color);
+    background-color: var(--arches-search-card-bg);
 }
 
 .search-title {
@@ -169,29 +124,5 @@ const headerIcon = computed<string>(() => {
 
 .search-card :deep(.p-card-content) {
     min-block-size: 0;
-}
-
-.header-nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.8rem;
-}
-
-.header-link {
-    padding: 0.5rem 1.2rem;
-    color: var(--p-highlight-color);
-    border-radius: var(--arches-search-radius-pill);
-    background: var(--p-highlight-background);
-    font-size: 1.2rem;
-    font-weight: 600;
-    white-space: nowrap;
-    transition:
-        background 0.15s,
-        color 0.15s;
-}
-
-.header-link:hover {
-    background: var(--p-highlight-focus-background);
-    color: var(--p-highlight-focus-color);
 }
 </style>

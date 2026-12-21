@@ -173,6 +173,12 @@ function submitSearch(): void {
             :label="$gettext('Search')"
             @click="submitSearch"
         />
+        <div
+            v-if="$slots.actions"
+            class="search-bar-actions"
+        >
+            <slot name="actions" />
+        </div>
     </div>
 </template>
 
@@ -185,6 +191,10 @@ function submitSearch(): void {
     background-color: var(--p-content-background);
 }
 
+.search-bar .search-bar-actions {
+    margin-inline-start: auto;
+}
+
 .search-bar .search-icon {
     font-size: 1.5rem;
     color: var(--p-text-muted-color, var(--p-surface-500));
@@ -195,6 +205,8 @@ function submitSearch(): void {
     display: flex;
     align-items: center;
     flex: 1;
+    box-sizing: border-box;
+    block-size: 4.2rem;
     max-width: 40%;
     gap: 1rem;
     background-color: var(--arches-search-page-bg);
@@ -218,7 +230,7 @@ function submitSearch(): void {
 .search-bar :deep(.search-input .p-autocomplete-input) {
     border: none;
     box-shadow: none;
-    padding: 1.2rem 0;
+    padding: 0;
     font-size: 1.4rem;
     width: 100%;
     background-color: transparent;
@@ -236,9 +248,11 @@ function submitSearch(): void {
 }
 
 .search-bar .search-button {
-    font-size: var(--p-arches-search-font-size);
+    box-sizing: border-box;
+    block-size: 4.2rem;
+    font-size: 1.5rem;
     font-weight: 700;
-    padding: 1rem 2rem;
+    padding: 0 2rem;
     border-radius: 0.8rem;
     white-space: nowrap;
 }

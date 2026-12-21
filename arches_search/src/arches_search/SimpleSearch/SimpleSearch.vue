@@ -18,6 +18,7 @@ import Splitter from "openvue/splitter";
 import SplitterPanel from "openvue/splitterpanel";
 import Toast from "openvue/toast";
 
+import SearchNavLinks from "@/arches_search/components/SearchNavLinks/SearchNavLinks.vue";
 import SearchResults from "@/arches_search/SearchResults/SearchResults.vue";
 import ActiveFilters from "@/arches_search/SimpleSearch/components/ActiveFilters.vue";
 import AttributeFilters from "@/arches_search/SimpleSearch/components/attribute-filters/AttributeFilters.vue";
@@ -667,7 +668,11 @@ async function applySavedSearch(
 
 <template>
     <div class="simple-search">
-        <TermFilter :filter-key="TERM_FILTER_KEY" />
+        <TermFilter :filter-key="TERM_FILTER_KEY">
+            <template #actions>
+                <SearchNavLinks />
+            </template>
+        </TermFilter>
 
         <ResourceTypeFilter />
 
