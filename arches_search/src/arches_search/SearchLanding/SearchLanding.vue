@@ -139,8 +139,9 @@ function onSearchBarSubmit(payload: {
 
 .search-landing-tab-section-full-width {
     position: relative;
+    flex-grow: 1;
     max-inline-size: none;
-    padding-block-start: 0;
+    padding-block: 0;
     padding-inline: 0;
 }
 
@@ -163,5 +164,11 @@ function onSearchBarSubmit(payload: {
 .search-landing-tab-panel {
     min-block-size: 48rem;
     isolation: isolate;
+}
+
+.search-landing-tab-section-full-width .search-landing-tab-panel {
+    display: flex;
+    flex-direction: column;
+    flex-grow: 1;
 }
 </style>
