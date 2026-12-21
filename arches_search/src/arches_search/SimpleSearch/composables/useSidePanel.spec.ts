@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { REPORT_PANEL_ID } from "@/arches_search/ResultPanels/result-panels.ts";
 import { useSidePanel } from "@/arches_search/SimpleSearch/composables/useSidePanel.ts";
+import { MAP_PANEL_SIZE } from "@/arches_search/SimpleSearch/utils/side-panel-sizes.ts";
 
 const REPORT_TARGET = {
     resourceInstanceId: "resource-1",
@@ -73,28 +74,44 @@ describe("result panels over the side panel", () => {
     it("widens a narrower side panel for the report and narrows it after", () => {
         const { panel, wrapper } = mountPanel();
         const idleSize = panel.visibleSidePanelSize.value;
-        expect(idleSize).toBeLessThan(50);
+        expect(idleSize).toBeLessThan(MAP_PANEL_SIZE);
 
         panel.resultPanelHost.open(REPORT_PANEL_ID, REPORT_TARGET);
-        expect(panel.visibleSidePanelSize.value).toBe(50);
+        expect(panel.visibleSidePanelSize.value).toBe(MAP_PANEL_SIZE);
 
         panel.resultPanelHost.close();
         expect(panel.visibleSidePanelSize.value).toBe(idleSize);
         wrapper.unmount();
     });
 
-    it("leaves a wider side panel, such as the map, as wide as it is", () => {
+    it("opens the report as wide as the map panel", () => {
+        const { panel, wrapper } = mountPanel();
+        panel.resultPanelHost.open(REPORT_PANEL_ID, REPORT_TARGET);
+        const reportSize = panel.visibleSidePanelSize.value;
+        panel.resultPanelHost.close();
+
+        panel.openMapFilter();
+        vi.runAllTimers();
+        expect(panel.visibleSidePanelSize.value).toBe(reportSize);
+
+        panel.resultPanelHost.open(REPORT_PANEL_ID, REPORT_TARGET);
+        expect(panel.visibleSidePanelSize.value).toBe(reportSize);
+        panel.resultPanelHost.close();
+        expect(panel.visibleSidePanelSize.value).toBe(reportSize);
+        expect(panel.isMapFilterOpen.value).toBe(true);
+        wrapper.unmount();
+    });
+
+    it("leaves a side panel the user made wider as wide as it is", () => {
         const { panel, wrapper } = mountPanel();
         panel.openMapFilter();
         vi.runAllTimers();
-        const mapSize = panel.visibleSidePanelSize.value;
-        expect(mapSize).toBeGreaterThan(50);
+        panel.onSplitterResizeEnd({ sizes: [20, 80] });
 
         panel.resultPanelHost.open(REPORT_PANEL_ID, REPORT_TARGET);
-        expect(panel.visibleSidePanelSize.value).toBe(mapSize);
+        expect(panel.visibleSidePanelSize.value).toBe(80);
         panel.resultPanelHost.close();
-        expect(panel.visibleSidePanelSize.value).toBe(mapSize);
-        expect(panel.isMapFilterOpen.value).toBe(true);
+        expect(panel.visibleSidePanelSize.value).toBe(80);
         wrapper.unmount();
     });
 

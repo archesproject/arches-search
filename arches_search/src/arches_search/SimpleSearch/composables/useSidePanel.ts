@@ -2,6 +2,7 @@ import { computed, onUnmounted, provide, ref } from "vue";
 
 import { provideResultPanelHost } from "@/arches_search/ResultPanels/composables/useResultPanelHost.ts";
 import { DEFAULT_RESULT_PANELS } from "@/arches_search/ResultPanels/registry.ts";
+import { MAP_PANEL_SIZE } from "@/arches_search/SimpleSearch/utils/side-panel-sizes.ts";
 
 import type { CSSProperties } from "vue";
 import type { ResultPanelDefinition } from "@/arches_search/ResultPanels/types.ts";
@@ -59,7 +60,7 @@ const PANEL_SIZES: Record<SidePanelType, number> = {
     [IDLE_PANEL]: IDLE_PANEL_SIZE,
     [ATTRIBUTE_FILTERS_PANEL]: 27,
     [TIME_FILTER_PANEL]: SIDE_PANEL_SIZE,
-    [MAP_FILTER_PANEL]: 65,
+    [MAP_FILTER_PANEL]: MAP_PANEL_SIZE,
     [SAVED_SEARCHES_PANEL]: 27,
     [EXPORT_RESULTS_PANEL]: 27,
     [RELATED_RESOURCES_PANEL]: RELATED_RESOURCES_PANEL_SIZE,

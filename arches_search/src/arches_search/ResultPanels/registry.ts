@@ -1,6 +1,7 @@
 import { defineAsyncComponent } from "vue";
 
 import { REPORT_PANEL_ID } from "@/arches_search/ResultPanels/result-panels.ts";
+import { MAP_PANEL_SIZE } from "@/arches_search/SimpleSearch/utils/side-panel-sizes.ts";
 
 import type { ResultPanelDefinition } from "@/arches_search/ResultPanels/types.ts";
 
@@ -18,6 +19,7 @@ export const DEFAULT_RESULT_PANELS: ResultPanelDefinition[] = [
                     "@/arches_search/ResultPanels/components/ReportPanel/ReportPanel.vue"
                 ),
         ),
-        minSidePanelSize: 50,
+        // As wide as the map panel, which it may cover
+        minSidePanelSize: MAP_PANEL_SIZE,
     },
 ];
