@@ -45,6 +45,47 @@ function actionLabels(wrapper: ReturnType<typeof mountPopup>): string[] {
 describe("node details popup", () => {
     afterEach(() => vi.resetAllMocks());
 
+    // `undefined` stands for a description the server left out, which the
+    // type does not allow for
+    function mockDescription(description: string | undefined): void {
+        vi.mocked(fetchResourceDescriptors).mockResolvedValue({
+            resource: {
+                descriptors: {
+                    en: {
+                        name: "",
+                        description: description as string,
+                        map_popup: "",
+                    },
+                },
+                graph_id: "model",
+                has_geometry: false,
+                lifecycle_state_id: null,
+            },
+        });
+    }
+
+    it("shows the description when there is one", async () => {
+        mockDescription("A museum in London");
+        const wrapper = mountPopup();
+        await flushPromises();
+        const description = wrapper.find(".description");
+        expect(description.text()).toBe("A museum in London");
+        expect(description.classes()).not.toContain("description-missing");
+        wrapper.unmount();
+    });
+
+    for (const missing of ["undefined", "Undefined", " ", undefined]) {
+        it(`says no description is specified for ${JSON.stringify(missing)}`, async () => {
+            mockDescription(missing);
+            const wrapper = mountPopup();
+            await flushPromises();
+            const description = wrapper.find(".description");
+            expect(description.text()).toBe("No description specified");
+            expect(description.classes()).toContain("description-missing");
+            wrapper.unmount();
+        });
+    }
+
     it("offers the report and focus, and no editor", async () => {
         vi.mocked(fetchResourceDescriptors).mockResolvedValue({
             resource: {

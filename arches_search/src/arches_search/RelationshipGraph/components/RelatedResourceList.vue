@@ -119,6 +119,7 @@ function onScroll(event: Event): void {
 
 .related-resource-list .filter {
     font-size: 1.3rem;
+    border-radius: 0.2rem;
 }
 
 .related-resource-list .results {

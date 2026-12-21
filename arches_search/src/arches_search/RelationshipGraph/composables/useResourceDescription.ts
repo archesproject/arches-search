@@ -3,6 +3,7 @@ import { ref, toValue, watch } from "vue";
 import arches from "arches";
 
 import { fetchResourceDescriptors } from "@/arches_search/SearchResults/api.ts";
+import { cleanDescription } from "@/arches_search/utils/resource-description.ts";
 
 import type { MaybeRefOrGetter } from "vue";
 
@@ -29,9 +30,10 @@ export function useResourceDescription(resourceId: MaybeRefOrGetter<string>) {
         try {
             const descriptors = await fetchResourceDescriptors([id]);
             if (requestId !== latestRequestId) return;
-            description.value =
+            description.value = cleanDescription(
                 descriptors[id]?.descriptors?.[arches.activeLanguage]
-                    ?.description ?? "";
+                    ?.description,
+            );
         } catch {
             if (requestId === latestRequestId) hasFailed.value = true;
         } finally {

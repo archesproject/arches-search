@@ -40,7 +40,11 @@ function path(overrides: Partial<RelationshipPath> = {}): RelationshipPath {
 
 function mountSummary(
     pathOverrides: Partial<RelationshipPath> = {},
-    { isGraphVisible = true, isPathShown = false } = {},
+    {
+        isGraphVisible = true,
+        isPathShown = false,
+        graphResourceCount = null as number | null,
+    } = {},
 ) {
     return mount(ResourcePairSummary, {
         props: {
@@ -49,6 +53,7 @@ function mountSummary(
             pathState: { status: LOADED, path: path(pathOverrides) },
             isPathShown,
             isGraphVisible,
+            graphResourceCount,
         },
     });
 }
@@ -56,6 +61,21 @@ function mountSummary(
 enableAutoUnmount(afterEach);
 
 describe("resource pair summary", () => {
+    it("names both resources in the header", () => {
+        const wrapper = mountSummary();
+        expect(wrapper.find(".header .title").text()).toBe(
+            "Distance and paths connecting A and B:",
+        );
+    });
+
+    it("sets only the resource names in bold", () => {
+        const wrapper = mountSummary();
+        const names = wrapper
+            .findAll(".header .title .resource-name")
+            .map((name) => name.text());
+        expect(names).toEqual(["A", "B"]);
+    });
+
     it("speaks of one path when there is one", () => {
         const wrapper = mountSummary();
         expect(wrapper.find(".hops").text()).toBe("2 hops apart");
@@ -90,12 +110,77 @@ describe("resource pair summary", () => {
         }
     });
 
-    it("offers the path toggle only while the graph is showing", () => {
+    it("offers to show the paths while the graph is hidden", async () => {
         const wrapper = mountSummary(
             { path_count: 3 },
-            { isGraphVisible: false },
+            { isGraphVisible: false, isPathShown: true },
         );
         expect(wrapper.find(".hops").text()).toBe("2 hops apart · 3 paths");
+        const toggle = wrapper.find(".path-toggle");
+        expect(toggle.text()).toBe("Show the paths in the graph");
+        expect(toggle.attributes("aria-pressed")).toBe("false");
+
+        await toggle.trigger("click");
+        expect(wrapper.emitted("show-path")).toHaveLength(1);
+        expect(wrapper.emitted("toggle-path")).toBeUndefined();
+    });
+
+    it("toggles the path while the graph is showing", async () => {
+        const wrapper = mountSummary({}, { isPathShown: true });
+        const toggle = wrapper.find(".path-toggle");
+        expect(toggle.text()).toBe("Hide the path from the graph");
+
+        await toggle.trigger("click");
+        expect(wrapper.emitted("toggle-path")).toHaveLength(1);
+        expect(wrapper.emitted("show-path")).toBeUndefined();
+    });
+
+    it("counts the resources in the graph while it is showing", () => {
+        expect(
+            mountSummary({}, { graphResourceCount: 7 })
+                .find(".graph-resource-count")
+                .text(),
+        ).toBe("7 resources in the graph");
+        for (const options of [
+            { graphResourceCount: null },
+            { graphResourceCount: 7, isGraphVisible: false },
+        ]) {
+            expect(
+                mountSummary({}, options)
+                    .find(".graph-resource-count")
+                    .exists(),
+            ).toBe(false);
+        }
+    });
+
+    it("words a relationship with no inverse from the second resource", () => {
+        const wrapper = mountSummary({
+            hops: 1,
+            direct_relationships: [
+                {
+                    id: "forward",
+                    direction: "outgoing",
+                    relationship_type_id: "made",
+                    relationship_type_label: "made",
+                    is_reversed: false,
+                },
+                {
+                    id: "fallback",
+                    direction: "incoming",
+                    relationship_type_id: "created",
+                    relationship_type_label: "created",
+                    is_reversed: true,
+                },
+            ],
+        });
+        const sentences = wrapper
+            .findAll(".relationship")
+            .map((item) => item.text().replace(/\s+/g, " "));
+        expect(sentences).toEqual(["A made B", "B created A"]);
+    });
+
+    it("offers no path toggle when the resources are not connected", () => {
+        const wrapper = mountSummary({ hops: null }, { isGraphVisible: false });
         expect(wrapper.find(".path-toggle").exists()).toBe(false);
     });
 });
