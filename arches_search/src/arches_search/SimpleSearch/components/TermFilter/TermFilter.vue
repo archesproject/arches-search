@@ -9,6 +9,7 @@ import Tabs from "openvue/tabs";
 
 import SuggestionOption from "@/arches_search/SimpleSearch/components/TermFilter/components/SuggestionOption.vue";
 
+import { useSearchPlaceholder } from "@/arches_search/SearchLanding/composables/useSearchPlaceholder.ts";
 import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
 import { useTermSuggestions } from "@/arches_search/SimpleSearch/composables/useTermSuggestions.ts";
 import { getTermKind } from "@/arches_search/SimpleSearch/components/TermFilter/suggestion-utils.ts";
@@ -31,6 +32,7 @@ const { filterKey } = defineProps<{
 }>();
 
 const { $gettext } = useGettext();
+const searchPlaceholder = useSearchPlaceholder();
 const searchFilters = useSearchFilters();
 
 const {
@@ -125,7 +127,7 @@ function submitSearch(): void {
                 :auto-option-focus="true"
                 :empty-search-message="emptySearchMessage"
                 :fluid="true"
-                :placeholder="$gettext('Find an item, sample, supplier…')"
+                :placeholder="searchPlaceholder"
                 :suggestions="activeSuggestions"
                 @complete="onComplete"
                 @option-select="onSelect"

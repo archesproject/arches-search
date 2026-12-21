@@ -17,6 +17,11 @@ export interface LandingBranding {
     eyebrow: string | null;
     title: string | null;
     subtitle: string | null;
+    /**
+     * Placeholder text in the search bar, on Search Home and Simple Search.
+     * Leave it out for the generic default.
+     */
+    searchPlaceholder?: string | null;
 }
 
 /** A footer link: an arches-search route, or any URL. */
