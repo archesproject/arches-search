@@ -189,6 +189,7 @@ function getResourceTypeTooltip(resourceType: ResourceType): string {
     flex-shrink: 0;
     gap: 0.5rem;
     padding: 0.7rem 1.2rem;
+    block-size: 2.7rem;
     border: 0.15rem solid var(--arches-search-chip-border);
     border-radius: var(--arches-search-radius-pill);
     background: var(--p-content-background);
