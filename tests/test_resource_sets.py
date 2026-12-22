@@ -12,7 +12,11 @@ from arches.app.utils.permission_backend import assign_perm
 
 from arches_resource_sets.models import ResourceSet, ResourceSetMember
 
-from arches_search.models.models import SavedSearch, SharedSearchXGroup
+from arches_search.models.models import (
+    SavedSearch,
+    SharedSearchXGroup,
+    SharedSearchXUser,
+)
 from arches_search.tasks import create_resource_set_from_search
 
 # python manage.py test tests.test_resource_sets --settings="tests.test_settings"
@@ -196,6 +200,46 @@ class SearchResultsResourceSetAPITest(TestCase):
         response = self.search_within_set(others_set)
 
         self.assertEqual(response.status_code, 400)
+
+    def test_can_search_within_a_set_its_owner_shared_with_the_user(self):
+        others_set = self.make_set(self.other, self.granted)
+        saved_search = SavedSearch.objects.create(
+            name="Shared set",
+            query_definition={"resourceSetId": str(others_set.pk)},
+            creator=self.other,
+        )
+        SharedSearchXUser.objects.create(saved_search=saved_search, user=self.member)
+
+        response = self.search_within_set(others_set)
+
+        self.assertEqual(
+            [r["resourceinstanceid"] for r in response.json()["resources"]],
+            [str(self.granted.pk)],
+        )
+
+    def test_unsharing_closes_the_set_again(self):
+        others_set = self.make_set(self.other, self.granted)
+        saved_search = self.share_saved_search_naming(others_set, creator=self.other)
+        self.client.force_login(self.other)
+        self.client.patch(
+            reverse("saved_search", kwargs={"savedsearchid": saved_search.pk}),
+            json.dumps({"groups": []}),
+            content_type="application/json",
+        )
+        self.client.force_login(self.member)
+
+        response = self.search_within_set(others_set)
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_deleting_own_saved_search_deletes_set_another_user_named(self):
+        _, saved = self.save_results()
+        own_set = ResourceSet.objects.get(pk=saved["resource_set_id"])
+        self.share_saved_search_naming(own_set, creator=self.other)
+
+        self.delete_saved_search(saved["saved_search_id"])
+
+        self.assertFalse(ResourceSet.objects.filter(pk=own_set.pk).exists())
 
     def test_refuses_to_save_when_signed_out(self):
         self.client.logout()
