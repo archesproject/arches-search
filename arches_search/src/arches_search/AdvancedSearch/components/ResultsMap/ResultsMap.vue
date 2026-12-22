@@ -12,6 +12,7 @@ import { useQueryBuilder } from "@/arches_search/AdvancedSearch/composables/useQ
 import { useResultsMapFocus } from "@/arches_search/SimpleSearch/composables/useResultsMapFocus.ts";
 import { useResultsMapHover } from "@/arches_search/SimpleSearch/composables/useResultsMapHover.ts";
 import { useResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
+import { offerSearchMapExpand } from "@/arches_search/SimpleSearch/composables/useSearchMapExpandTarget.ts";
 import {
     resolveSearchMapSources,
     resolveSearchOverlayLayers,
@@ -48,6 +49,7 @@ const { $gettext, $ngettext } = useGettext();
 const queryBuilder = useQueryBuilder();
 const { conditions, areas } = useLocationConditions();
 const resultsMapSelection = useResultsMapSelection();
+offerSearchMapExpand();
 
 const mapComponentRef =
     useTemplateRef<InstanceType<typeof MapComponent>>("mapComponent");

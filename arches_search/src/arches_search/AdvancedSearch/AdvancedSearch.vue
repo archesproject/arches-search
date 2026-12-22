@@ -37,7 +37,6 @@ import {
     getRelatableNodesTreeForGraphPair as fetchRelatableNodesTreeForGraphPair,
 } from "@/arches_search/AdvancedSearch/api.ts";
 import { provideQueryBuilder } from "@/arches_search/AdvancedSearch/composables/useQueryBuilder.ts";
-import { provideSpatialFilterExpandTarget } from "@/arches_search/AdvancedSearch/composables/useSpatialFilterExpandTarget.ts";
 import { getFromCache } from "@/arches_search/AdvancedSearch/utils/async-cache.ts";
 import { groupFacetsByDatatype } from "@/arches_search/AdvancedSearch/utils/facets.ts";
 import { getClauseOperandComponent } from "@/arches_search/AdvancedSearch/utils/query-builder.ts";
@@ -50,6 +49,7 @@ import { provideResultsMapSelection } from "@/arches_search/SimpleSearch/composa
 import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
 import { useResultsExport } from "@/arches_search/SimpleSearch/composables/useResultsExport.ts";
 import { useSidePanel } from "@/arches_search/SimpleSearch/composables/useSidePanel.ts";
+import { provideSearchMapExpandTarget } from "@/arches_search/SimpleSearch/composables/useSearchMapExpandTarget.ts";
 import { MAP_PANEL_SIZE } from "@/arches_search/SimpleSearch/side-panel-sizes.ts";
 import {
     sortDirectionForSpecs,
@@ -168,7 +168,7 @@ const hasOpenedResultsMap = ref(false);
 // Where a map drawing a spatial filter goes when expanded: over the whole
 // page, query and results included
 const mapExpandTarget = useTemplateRef<HTMLDivElement>("mapExpandTarget");
-provideSpatialFilterExpandTarget(mapExpandTarget);
+provideSearchMapExpandTarget(mapExpandTarget);
 const resultsMapTileUrl = ref<string | null>(null);
 const resultsLocationSummary = ref<LocationSummary | null>(null);
 const hasResultsMapFailed = ref(false);

@@ -59,6 +59,7 @@ import {
 import { useResultsExport } from "@/arches_search/SimpleSearch/composables/useResultsExport.ts";
 import { provideResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
 import { useSidePanel } from "@/arches_search/SimpleSearch/composables/useSidePanel.ts";
+import { provideSearchMapExpandTarget } from "@/arches_search/SimpleSearch/composables/useSearchMapExpandTarget.ts";
 import { applyPendingSearch } from "@/arches_search/SimpleSearch/utils/apply-pending-search.ts";
 import {
     sortDirectionForSpecs,
@@ -179,6 +180,8 @@ const {
 const { exportState, exportResults } = useResultsExport();
 const mapFilterPanel =
     useTemplateRef<InstanceType<typeof MapFilterPanel>>("mapFilterPanel");
+const mapExpandTarget = useTemplateRef<HTMLDivElement>("mapExpandTarget");
+provideSearchMapExpandTarget(mapExpandTarget);
 const resultsMapSelection = provideResultsMapSelection({
     openMap: openMapToView,
 });
@@ -812,6 +815,10 @@ async function applySavedSearch(
                     <ResultPanelOverlay :host="resultPanelHost" />
                 </SplitterPanel>
             </Splitter>
+            <div
+                ref="mapExpandTarget"
+                class="map-expand-target"
+            />
         </div>
     </div>
 
@@ -884,10 +891,19 @@ async function applySavedSearch(
 }
 
 .simple-search .body {
+    position: relative;
     display: flex;
     flex: 1;
     min-block-size: 0;
     overflow: hidden;
+}
+
+/* An expanded map covers the results and side panel, below the search bar */
+.simple-search .body .map-expand-target {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
 }
 
 .simple-search .splitter {
