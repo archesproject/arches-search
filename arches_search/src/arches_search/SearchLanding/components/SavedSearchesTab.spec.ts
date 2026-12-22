@@ -1,6 +1,8 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import OpenVue from "openvue/config";
+
 import SavedSearchesTab from "@/arches_search/SearchLanding/components/SavedSearchesTab.vue";
 
 import {
@@ -104,21 +106,6 @@ vi.mock("openvue/skeleton", () => ({
     default: { name: "SkeletonStub", template: "<span class='skeleton' />" },
 }));
 
-// One button per page, so a test can go straight to any page.
-vi.mock("openvue/paginator", () => ({
-    default: {
-        name: "PaginatorStub",
-        props: {
-            first: { type: Number, default: 0 },
-            rows: { type: Number, default: 0 },
-            totalRecords: { type: Number, default: 0 },
-        },
-        emits: ["update:first", "page"],
-        template:
-            "<nav class='paginator-stub'><button v-for='page in Math.ceil(totalRecords / rows)' :key='page' type='button' class='paginator-stub-page' :aria-current='first === (page - 1) * rows ? \"page\" : undefined' @click=\"$emit('update:first', (page - 1) * rows); $emit('page', { page: page - 1 })\">{{ page }}</button></nav>",
-    },
-}));
-
 // The popup menu renders its items inline so a test can pick one.
 vi.mock("openvue/menu", () => ({
     default: {
@@ -182,7 +169,9 @@ function respondWith(mine: SavedSearch[], shared: SavedSearch[]): void {
 }
 
 async function mountTab() {
-    const wrapper = mount(SavedSearchesTab);
+    const wrapper = mount(SavedSearchesTab, {
+        global: { plugins: [OpenVue] },
+    });
     await flushPromises();
     return wrapper;
 }
@@ -201,10 +190,14 @@ function scopeTab(wrapper: TabWrapper, label: string) {
         .find((tab) => tab.text().includes(label))!;
 }
 
+function pageButtons(wrapper: TabWrapper) {
+    return wrapper.findAll(".saved-searches-paginator .p-paginator-page");
+}
+
 function pageButton(wrapper: TabWrapper, page: number) {
-    return wrapper
-        .findAll(".paginator-stub-page")
-        .find((button) => button.text() === String(page))!;
+    return pageButtons(wrapper).find(
+        (button) => button.text() === String(page),
+    )!;
 }
 
 function summaryText(wrapper: TabWrapper): string {
@@ -432,7 +425,7 @@ describe("SavedSearchesTab", () => {
             expect(cardNames(wrapper)).toHaveLength(12);
             expect(cardNames(wrapper)[0]).toBe("search-01");
             expect(summaryText(wrapper)).toBe("Showing 1–12 of 30 searches");
-            expect(wrapper.findAll(".paginator-stub-page")).toHaveLength(3);
+            expect(pageButtons(wrapper)).toHaveLength(3);
 
             await pageButton(wrapper, 3).trigger("click");
 
@@ -453,7 +446,9 @@ describe("SavedSearchesTab", () => {
             const wrapper = await mountTab();
 
             expect(cardNames(wrapper)).toHaveLength(12);
-            expect(wrapper.find(".paginator-stub").exists()).toBe(false);
+            expect(wrapper.find(".saved-searches-paginator").exists()).toBe(
+                false,
+            );
             expect(summaryText(wrapper)).toBe("12 searches");
         });
 
@@ -467,7 +462,19 @@ describe("SavedSearchesTab", () => {
             expect(summaryText(wrapper)).toBe(
                 "Showing 1–12 of 15 matching searches (30 in all)",
             );
-            expect(wrapper.findAll(".paginator-stub-page")).toHaveLength(2);
+            expect(pageButtons(wrapper)).toHaveLength(2);
+        });
+
+        it("goes back to the first page when a filter leaves fewer searches than the page started at", async () => {
+            const wrapper = await mountTab();
+
+            await pageButton(wrapper, 3).trigger("click");
+            await wrapper.find("input").setValue("even");
+
+            expect(cardNames(wrapper)[0]).toBe("search-02");
+            expect(summaryText(wrapper)).toBe(
+                "Showing 1–12 of 15 matching searches (30 in all)",
+            );
         });
 
         it("goes back to the first page when the filter, sort or scope changes", async () => {
@@ -505,7 +512,9 @@ describe("SavedSearchesTab", () => {
 
             expect(cardNames(wrapper)).toHaveLength(12);
             expect(cardNames(wrapper)[0]).toBe("search-01");
-            expect(wrapper.find(".paginator-stub").exists()).toBe(false);
+            expect(wrapper.find(".saved-searches-paginator").exists()).toBe(
+                false,
+            );
             expect(summaryText(wrapper)).toBe("12 searches");
         });
     });

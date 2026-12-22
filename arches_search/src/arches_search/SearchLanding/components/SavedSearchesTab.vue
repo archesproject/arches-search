@@ -132,6 +132,13 @@ const hasMultiplePages = computed<boolean>(
 
 const trimmedFilterText = computed<string>(() => filterText.value.trim());
 
+// A new list to page through gets a new paginator, starting on page 1. The
+// paginator moves itself to its last page when the list gets shorter than
+// the page it is on, which would undo going back to page 1.
+const pagedListKey = computed<string>(() =>
+    [activeScope.value, sortValue.value, filterText.value].join("\n"),
+);
+
 const isMineScope = computed<boolean>(() => activeScope.value === MINE_SCOPE);
 
 const summary = computed<string>(() => {
@@ -375,6 +382,7 @@ async function onDeleteSearch(search: SavedSearch): Promise<void> {
 
             <Paginator
                 v-if="hasMultiplePages"
+                :key="pagedListKey"
                 v-model:first="firstIndex"
                 class="saved-searches-paginator"
                 template="PrevPageLink PageLinks NextPageLink"
