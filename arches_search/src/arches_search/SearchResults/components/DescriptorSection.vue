@@ -13,6 +13,7 @@ import {
     REPORT_PANEL_ID,
     useResultPanels,
 } from "@/arches_search/ResultPanels/result-panels.ts";
+import { useRelatedResourceIds } from "@/arches_search/SimpleSearch/composables/useRelatedResourceIds.ts";
 import { useResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
 import { cleanDescription } from "@/arches_search/utils/resource-description.ts";
 
@@ -49,6 +50,7 @@ const viewRelatedResource = inject<
 >("viewRelatedResource", null);
 const resultPanels = useResultPanels();
 const resultsMapSelection = useResultsMapSelection();
+const relatedResourceIds = useRelatedResourceIds();
 const { $gettext } = useGettext();
 
 const canShowOnMap = computed<boolean>(
@@ -71,6 +73,10 @@ const isReportPanelOpen = computed<boolean>(() =>
 
 const isSelectedOnMap = computed<boolean>(
     () => resultsMapSelection?.selectedResourceId.value === resourceInstanceId,
+);
+
+const isShownInRelated = computed<boolean>(
+    () => relatedResourceIds?.value.includes(resourceInstanceId) === true,
 );
 
 // Shown after Show on map or View Report. Not on the pinned card, whose
@@ -203,8 +209,7 @@ function onShowOnMap(): void {
                     icon="pi pi-file"
                     variant="link"
                     :class="{
-                        'descriptor-section-view-report-action-active':
-                            isReportPanelOpen,
+                        'descriptor-section-action-active': isReportPanelOpen,
                     }"
                     :aria-pressed="isReportPanelOpen"
                     :label="$gettext('View Report')"
@@ -222,8 +227,12 @@ function onShowOnMap(): void {
                 />
                 <Button
                     v-if="canShowOnMap"
+                    class="descriptor-section-show-on-map-action"
                     icon="pi pi-map-marker"
                     variant="link"
+                    :class="{
+                        'descriptor-section-action-active': isSelectedOnMap,
+                    }"
                     :label="$gettext('Show on map')"
                     @click="onShowOnMap"
                 />
@@ -237,8 +246,12 @@ function onShowOnMap(): void {
                 />
                 <Button
                     v-if="viewRelatedResource"
+                    class="descriptor-section-related-action"
                     icon="pi pi-sitemap"
                     variant="link"
+                    :class="{
+                        'descriptor-section-action-active': isShownInRelated,
+                    }"
                     :label="$gettext('Related')"
                     @click="onViewRelated"
                 />
@@ -318,9 +331,9 @@ function onShowOnMap(): void {
     font-weight: 600;
 }
 
-/* Pressed while the card's report panel is open */
-.descriptor-section-actions
-    :deep(.descriptor-section-view-report-action-active.p-button) {
+/* While the card's report is open, it is selected on the map, or it is in the
+   related resources panel */
+.descriptor-section-actions :deep(.descriptor-section-action-active.p-button) {
     background: var(--p-highlight-background);
     color: var(--p-highlight-color);
 }

@@ -1,4 +1,4 @@
-import { computed, defineComponent, h, ref } from "vue";
+import { computed, defineComponent, h, nextTick, ref } from "vue";
 import { mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 
@@ -7,6 +7,8 @@ import {
     REPORT_PANEL_ID,
     RESULT_PANELS_KEY,
 } from "@/arches_search/ResultPanels/result-panels.ts";
+import { provideRelatedResourceIds } from "@/arches_search/SimpleSearch/composables/useRelatedResourceIds.ts";
+import { provideResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
 
 import type { Ref } from "vue";
 import type {
@@ -14,11 +16,15 @@ import type {
     ResultPanels,
     ResultPanelTarget,
 } from "@/arches_search/ResultPanels/result-panels.ts";
+import type { ResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
 
 const RESOURCE_ID = "resource-1";
 const OTHER_RESOURCE_ID = "resource-2";
 const GRAPH_SLUG = "physical_thing";
 const VIEW_REPORT_LABEL = "View Report";
+const SHOW_ON_MAP_LABEL = "Show on map";
+const RELATED_LABEL = "Related";
+const ACTIVE_ACTION_CLASS = "descriptor-section-action-active";
 
 vi.mock("arches", () => ({ default: { activeLanguage: "en" } }));
 
@@ -77,9 +83,13 @@ function resultPanelsStub(hasReportPanel = true): ResultPanelsStub {
 function mountSection({
     resultPanels = null,
     graphSlug = GRAPH_SLUG,
+    onMapSelection = null,
+    relatedResourceIds = null,
 }: {
     resultPanels?: ResultPanels | null;
     graphSlug?: string | null;
+    onMapSelection?: ((selection: ResultsMapSelection) => void) | null;
+    relatedResourceIds?: Ref<string[]> | null;
 } = {}): ReturnType<typeof mount> {
     const provides: Record<string | symbol, unknown> = {
         resourceInstanceId: RESOURCE_ID,
@@ -92,7 +102,7 @@ function mountSection({
                 },
             },
             graph_id: "graph",
-            has_geometry: false,
+            has_geometry: onMapSelection !== null,
             lifecycle_state_id: null,
         })),
         lifecycleState: ref(null),
@@ -101,8 +111,26 @@ function mountSection({
     if (resultPanels) {
         provides[RESULT_PANELS_KEY as symbol] = resultPanels;
     }
+    if (relatedResourceIds) {
+        provides.viewRelatedResource = (resource: { id: string }): void => {
+            relatedResourceIds.value = [
+                ...relatedResourceIds.value,
+                resource.id,
+            ];
+        };
+    }
     const Host = defineComponent({
         setup() {
+            if (onMapSelection) {
+                onMapSelection(
+                    provideResultsMapSelection({ openMap: vi.fn() }),
+                );
+            }
+            if (relatedResourceIds) {
+                provideRelatedResourceIds(
+                    computed(() => relatedResourceIds.value),
+                );
+            }
             return () =>
                 h(DescriptorSection, {
                     component: { component: "DescriptorSection", config: {} },
@@ -201,6 +229,100 @@ describe("DescriptorSection actions", () => {
         };
         const action = viewReportAction(mountSection({ resultPanels }));
         expect(action.attributes("aria-pressed")).toBe("false");
+    });
+});
+
+function showOnMapAction(wrapper: ReturnType<typeof mount>) {
+    const action = wrapper.find(".descriptor-section-show-on-map-action");
+    if (!action.exists() || action.text() !== SHOW_ON_MAP_LABEL) {
+        throw new Error("Show on map action not found");
+    }
+    return action;
+}
+
+describe("DescriptorSection Show on map action", () => {
+    it("is not active before it is clicked", () => {
+        const wrapper = mountSection({ onMapSelection: vi.fn() });
+        expect(showOnMapAction(wrapper).classes()).not.toContain(
+            ACTIVE_ACTION_CLASS,
+        );
+    });
+
+    it("is active once this result is selected on the map", async () => {
+        const wrapper = mountSection({ onMapSelection: vi.fn() });
+        await showOnMapAction(wrapper).trigger("click");
+        expect(showOnMapAction(wrapper).classes()).toContain(
+            ACTIVE_ACTION_CLASS,
+        );
+    });
+
+    it("is not active while another result is selected on the map", () => {
+        const wrapper = mountSection({
+            onMapSelection: (selection) => {
+                selection.selectedResourceId.value = OTHER_RESOURCE_ID;
+            },
+        });
+        expect(showOnMapAction(wrapper).classes()).not.toContain(
+            ACTIVE_ACTION_CLASS,
+        );
+    });
+
+    it("stops being active when the map selection is cleared", async () => {
+        let mapSelection: ResultsMapSelection | null = null;
+        const wrapper = mountSection({
+            onMapSelection: (selection) => {
+                mapSelection = selection;
+            },
+        });
+        await showOnMapAction(wrapper).trigger("click");
+        (mapSelection as ResultsMapSelection | null)?.clear();
+        await nextTick();
+        expect(showOnMapAction(wrapper).classes()).not.toContain(
+            ACTIVE_ACTION_CLASS,
+        );
+    });
+});
+
+function relatedAction(wrapper: ReturnType<typeof mount>) {
+    const action = wrapper.find(".descriptor-section-related-action");
+    if (!action.exists() || action.text() !== RELATED_LABEL) {
+        throw new Error("Related action not found");
+    }
+    return action;
+}
+
+describe("DescriptorSection Related action", () => {
+    it("is not active before it is clicked", () => {
+        const wrapper = mountSection({ relatedResourceIds: ref([]) });
+        expect(relatedAction(wrapper).classes()).not.toContain(
+            ACTIVE_ACTION_CLASS,
+        );
+    });
+
+    it("is active once this result is in the related resources panel", async () => {
+        const wrapper = mountSection({ relatedResourceIds: ref([]) });
+        await relatedAction(wrapper).trigger("click");
+        expect(relatedAction(wrapper).classes()).toContain(ACTIVE_ACTION_CLASS);
+    });
+
+    it("is not active when only other results are in the panel", () => {
+        const wrapper = mountSection({
+            relatedResourceIds: ref([OTHER_RESOURCE_ID]),
+        });
+        expect(relatedAction(wrapper).classes()).not.toContain(
+            ACTIVE_ACTION_CLASS,
+        );
+    });
+
+    it("stops being active when the result leaves the panel", async () => {
+        const relatedResourceIds = ref<string[]>([RESOURCE_ID]);
+        const wrapper = mountSection({ relatedResourceIds });
+        expect(relatedAction(wrapper).classes()).toContain(ACTIVE_ACTION_CLASS);
+        relatedResourceIds.value = [];
+        await nextTick();
+        expect(relatedAction(wrapper).classes()).not.toContain(
+            ACTIVE_ACTION_CLASS,
+        );
     });
 });
 

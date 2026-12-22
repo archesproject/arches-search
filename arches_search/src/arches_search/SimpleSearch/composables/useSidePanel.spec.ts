@@ -1,15 +1,18 @@
-import { defineComponent } from "vue";
+import { defineComponent, h, inject } from "vue";
 import { mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { REPORT_PANEL_ID } from "@/arches_search/ResultPanels/result-panels.ts";
+import { useRelatedResourceIds } from "@/arches_search/SimpleSearch/composables/useRelatedResourceIds.ts";
 import { useSidePanel } from "@/arches_search/SimpleSearch/composables/useSidePanel.ts";
 import {
     MAP_PANEL_SIZE,
     REPORT_PANEL_SIZE,
 } from "@/arches_search/SimpleSearch/side-panel-sizes.ts";
 
+import type { ComputedRef } from "vue";
 import type { ResultPanelDefinition } from "@/arches_search/ResultPanels/types.ts";
+import type { RelatedResource } from "@/arches_search/SimpleSearch/composables/useSidePanel.ts";
 
 const REPORT_TARGET = {
     resourceInstanceId: "resource-1",
@@ -192,6 +195,47 @@ describe("result panels over the side panel", () => {
         vi.runAllTimers();
         expect(panel.resultPanelHost.openPanel.value).toBeNull();
         expect(panel.isMapFilterOpen.value).toBe(true);
+        wrapper.unmount();
+    });
+});
+
+describe("related resource ids", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it("tells results which resources are in the related resources panel", () => {
+        let panel: ReturnType<typeof useSidePanel> | undefined;
+        let relatedResourceIds: ComputedRef<string[]> | null = null;
+        let viewRelatedResource: ((resource: RelatedResource) => void) | null =
+            null;
+        // A plain function child reads what the panel's host provides
+        function ResultStub(): null {
+            relatedResourceIds = useRelatedResourceIds();
+            viewRelatedResource = inject("viewRelatedResource", null);
+            return null;
+        }
+        const wrapper = mount({
+            setup() {
+                panel = useSidePanel();
+                return () => h(ResultStub);
+            },
+        });
+        if (!panel) throw new Error("Panel did not initialize");
+        const readIds = (): string[] | undefined =>
+            (relatedResourceIds as ComputedRef<string[]> | null)?.value;
+
+        expect(readIds()).toEqual([]);
+        (viewRelatedResource as ((resource: RelatedResource) => void) | null)?.(
+            {
+                id: "resource-1",
+                title: "Iron Pyrite",
+            },
+        );
+        vi.runAllTimers();
+        expect(readIds()).toEqual(["resource-1"]);
+        panel.closeSidePanel();
+        vi.runAllTimers();
+        expect(readIds()).toEqual([]);
         wrapper.unmount();
     });
 });

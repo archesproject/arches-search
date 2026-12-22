@@ -2,6 +2,7 @@ import { computed, onUnmounted, provide, ref } from "vue";
 
 import { provideResultPanelHost } from "@/arches_search/ResultPanels/composables/useResultPanelHost.ts";
 import { DEFAULT_RESULT_PANELS } from "@/arches_search/ResultPanels/registry.ts";
+import { provideRelatedResourceIds } from "@/arches_search/SimpleSearch/composables/useRelatedResourceIds.ts";
 import { MAP_PANEL_SIZE } from "@/arches_search/SimpleSearch/side-panel-sizes.ts";
 
 import type { CSSProperties } from "vue";
@@ -266,6 +267,11 @@ export function useSidePanel(
     }
 
     provide("viewRelatedResource", viewRelatedResource);
+    provideRelatedResourceIds(
+        computed<string[]>(() =>
+            relatedResources.value.map((related) => related.id),
+        ),
+    );
 
     function toggleSidePanel(panelType: SidePanelType): void {
         // Its button, pressed while a result panel covers it, uncovers it
