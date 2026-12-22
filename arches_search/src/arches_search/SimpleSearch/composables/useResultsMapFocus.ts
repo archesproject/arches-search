@@ -53,6 +53,8 @@ export function useResultsMapFocus(
             });
             void focusResource(focusRequest, abortController.signal);
         },
+        // A map first mounted by "Show on map" arrives after the request
+        { immediate: true },
     );
 
     watch(resultsTileUrl, clearSelection);

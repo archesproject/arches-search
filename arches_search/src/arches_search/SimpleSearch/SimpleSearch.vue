@@ -179,7 +179,9 @@ const {
 const { exportState, exportResults } = useResultsExport();
 const mapFilterPanel =
     useTemplateRef<InstanceType<typeof MapFilterPanel>>("mapFilterPanel");
-provideResultsMapSelection({ openMap: openMapToView });
+const resultsMapSelection = provideResultsMapSelection({
+    openMap: openMapToView,
+});
 
 const graphModels = ref<GraphModel[]>([]);
 // Set each time the map opens: Map Tools opens with it when the user opened
@@ -404,6 +406,14 @@ const allActiveFilters = computed<ActiveFilter[]>(() =>
         (activeFilter): activeFilter is ActiveFilter => activeFilter !== null,
     ),
 );
+
+// A selection belongs to the map (from "Show on map" or a map popup). A
+// report open over the map leaves it open, so this runs once both are closed.
+watch(isMapFilterOpen, (isOpen) => {
+    if (!isOpen) {
+        resultsMapSelection.clear();
+    }
+});
 
 watch(isExportResultsOpen, (isOpen) => {
     if (!isOpen) {
