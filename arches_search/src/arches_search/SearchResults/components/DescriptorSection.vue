@@ -27,6 +27,8 @@ import type {
 const LIFECYCLE_SEVERITY_WARN = "warn" as const;
 const LIFECYCLE_SEVERITY_SUCCESS = "success" as const;
 const LIFECYCLE_SEVERITY_SECONDARY = "secondary" as const;
+const SELECTED_ON_MAP_ICON = "pi pi-map-marker";
+const SELECTED_REPORT_ICON = "pi pi-file";
 
 defineProps<{
     component: SectionContent;
@@ -55,12 +57,6 @@ const canShowOnMap = computed<boolean>(
         descriptorData.value?.has_geometry === true,
 );
 
-const shouldShowSelectedTag = computed<boolean>(
-    () =>
-        resultsMapSelection?.selectedResourceId.value === resourceInstanceId &&
-        resultsMapSelection.pinnedResourceId.value !== resourceInstanceId,
-);
-
 // Without a result panel host, or before the result's model is known, View
 // Report opens the report in a new tab instead.
 const canOpenReportPanel = computed<boolean>(
@@ -71,6 +67,22 @@ const canOpenReportPanel = computed<boolean>(
 
 const isReportPanelOpen = computed<boolean>(() =>
     isPanelOpenFor(resultPanels, resourceInstanceId, REPORT_PANEL_ID),
+);
+
+const isSelectedOnMap = computed<boolean>(
+    () => resultsMapSelection?.selectedResourceId.value === resourceInstanceId,
+);
+
+// Shown after Show on map or View Report. Not on the pinned card, whose
+// header already says it is selected on the map.
+const shouldShowSelectedTag = computed<boolean>(
+    () =>
+        resultsMapSelection?.pinnedResourceId.value !== resourceInstanceId &&
+        (isSelectedOnMap.value || isReportPanelOpen.value),
+);
+
+const selectedTagIcon = computed<string>(() =>
+    isSelectedOnMap.value ? SELECTED_ON_MAP_ICON : SELECTED_REPORT_ICON,
 );
 
 const activeDescriptors = computed(function () {
@@ -163,7 +175,7 @@ function onShowOnMap(): void {
                 <Tag
                     v-if="shouldShowSelectedTag"
                     class="descriptor-section-selected-tag"
-                    icon="pi pi-map-marker"
+                    :icon="selectedTagIcon"
                     :value="$gettext('Selected')"
                     :rounded="true"
                 />

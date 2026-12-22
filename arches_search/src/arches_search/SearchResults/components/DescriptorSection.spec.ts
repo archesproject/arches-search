@@ -203,3 +203,36 @@ describe("DescriptorSection actions", () => {
         expect(action.attributes("aria-pressed")).toBe("false");
     });
 });
+
+describe("DescriptorSection selected tag", () => {
+    it("is hidden when nothing is open for this result", () => {
+        const wrapper = mountSection({ resultPanels: resultPanelsStub() });
+        expect(wrapper.find(".descriptor-section-selected-tag").exists()).toBe(
+            false,
+        );
+    });
+
+    it("shows after View Report opens this result's report", async () => {
+        const wrapper = mountSection({ resultPanels: resultPanelsStub() });
+        await viewReportAction(wrapper).trigger("click");
+        expect(wrapper.find(".descriptor-section-selected-tag").exists()).toBe(
+            true,
+        );
+    });
+
+    it("is hidden while another result's report is open", () => {
+        const resultPanels = resultPanelsStub();
+        resultPanels.openPanel.value = {
+            panelId: REPORT_PANEL_ID,
+            target: {
+                resourceInstanceId: OTHER_RESOURCE_ID,
+                graphSlug: GRAPH_SLUG,
+                displayName: "Other",
+            },
+        };
+        const wrapper = mountSection({ resultPanels });
+        expect(wrapper.find(".descriptor-section-selected-tag").exists()).toBe(
+            false,
+        );
+    });
+});
