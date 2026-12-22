@@ -1,5 +1,10 @@
 import { computed, onUnmounted, provide, ref } from "vue";
+
+import { provideResultPanelHost } from "@/arches_search/ResultPanels/composables/useResultPanelHost.ts";
+import { DEFAULT_RESULT_PANELS } from "@/arches_search/ResultPanels/registry.ts";
+
 import type { CSSProperties } from "vue";
+import type { ResultPanelDefinition } from "@/arches_search/ResultPanels/types.ts";
 
 const SIDE_PANEL_SIZE = 40;
 const IDLE_PANEL_SIZE = 27;
@@ -61,7 +66,12 @@ const PANEL_SIZES: Record<SidePanelType, number> = {
     [OPERAND_PANEL]: SIDE_PANEL_SIZE,
 };
 
-export function useSidePanel() {
+// Also hosts the page's result panels (a result's report, ...), which slide
+// in over the side panel: opening one widens the side panel to the panel's
+// minimum, and opening a side panel closes it.
+export function useSidePanel(
+    resultPanelDefinitions: ResultPanelDefinition[] = DEFAULT_RESULT_PANELS,
+) {
     // The side panel always shows *something* — it defaults to the idle
     // "explore your results" tile grid rather than collapsing away, so
     // activeSidePanel is never null.
@@ -76,6 +86,14 @@ export function useSidePanel() {
     let basisBeforeGraph: number | null = null;
     // How wide it was made, to tell whether the user has resized it since
     let basisWithGraph: number | null = null;
+    // The same two, for a result panel
+    let basisBeforeResultPanel: number | null = null;
+    let basisWithResultPanel: number | null = null;
+
+    const resultPanelHost = provideResultPanelHost(resultPanelDefinitions, {
+        onOpen: widenForResultPanel,
+        onClose: narrowAfterResultPanel,
+    });
 
     const isIdle = computed<boolean>(
         () => activeSidePanel.value === IDLE_PANEL,
@@ -172,6 +190,7 @@ export function useSidePanel() {
 
     function switchToPanel(nextPanel: SidePanelType): void {
         clearSwitchTimer();
+        resultPanelHost.close();
 
         if (nextPanel === activeSidePanel.value) {
             isSidePanelVisible.value = true;
@@ -235,9 +254,40 @@ export function useSidePanel() {
     provide("viewRelatedResource", viewRelatedResource);
 
     function toggleSidePanel(panelType: SidePanelType): void {
+        // Its button, pressed while a result panel covers it, uncovers it
+        // rather than closing it
+        if (
+            resultPanelHost.openPanel.value !== null &&
+            activeSidePanel.value === panelType
+        ) {
+            resultPanelHost.close();
+            return;
+        }
         const next =
             activeSidePanel.value === panelType ? IDLE_PANEL : panelType;
         switchToPanel(next);
+    }
+
+    // Like the relationship graph: a side panel already as wide is left as it
+    // is, and so is one the user has resized while the result panel was open.
+    function widenForResultPanel(definition: ResultPanelDefinition): void {
+        basisBeforeResultPanel ??= sidePanelBasis.value;
+        sidePanelBasis.value = Math.max(
+            sidePanelBasis.value,
+            definition.minSidePanelSize,
+        );
+        basisWithResultPanel = sidePanelBasis.value;
+    }
+
+    function narrowAfterResultPanel(): void {
+        if (
+            basisBeforeResultPanel !== null &&
+            sidePanelBasis.value === basisWithResultPanel
+        ) {
+            sidePanelBasis.value = basisBeforeResultPanel;
+        }
+        basisBeforeResultPanel = null;
+        basisWithResultPanel = null;
     }
 
     function onSplitterResize(event: SplitterResizeEvent): void {
@@ -312,6 +362,7 @@ export function useSidePanel() {
         isRelatedResourcesOpen,
         isOperandPanelOpen,
         relatedResources,
+        resultPanelHost,
         resultsPanelSize,
         visibleSidePanelSize,
         sidePanelMinSize,

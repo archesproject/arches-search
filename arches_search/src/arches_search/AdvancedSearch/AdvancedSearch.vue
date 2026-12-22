@@ -19,6 +19,7 @@ import AdvancedSearchHelp from "@/arches_search/AdvancedSearch/components/Advanc
 import OperandPanel from "@/arches_search/AdvancedSearch/components/OperandPanel/OperandPanel.vue";
 import PayloadAnalyzer from "@/arches_search/AdvancedSearch/components/PayloadAnalyzer/PayloadAnalyzer.vue";
 import QueryBuilder from "@/arches_search/AdvancedSearch/components/QueryBuilder/QueryBuilder.vue";
+import ResultPanelOverlay from "@/arches_search/ResultPanels/ResultPanelOverlay.vue";
 import SearchResults from "@/arches_search/SearchResults/SearchResults.vue";
 import ExportResultsPanel from "@/arches_search/SimpleSearch/components/ExportResultsPanel.vue";
 import ResultsToolbar from "@/arches_search/SimpleSearch/components/ResultsToolbar.vue";
@@ -90,6 +91,7 @@ const {
     isRelatedResourcesOpen,
     isSavedSearchesOpen,
     relatedResources,
+    resultPanelHost,
     resultsPanelSize,
     visibleSidePanelSize,
     sidePanelMinSize,
@@ -467,6 +469,7 @@ function onExportResults(exportRequest: ExportRequest): void {
                     />
                     <AdvancedSearchHelp v-else />
                 </div>
+                <ResultPanelOverlay :host="resultPanelHost" />
             </SplitterPanel>
         </Splitter>
 
@@ -523,7 +526,9 @@ function onExportResults(exportRequest: ExportRequest): void {
     font-size: 1.3rem;
 }
 
+/* Positioned for the result panel overlay that slides in over it */
 .advanced-search .advanced-search-side-panel {
+    position: relative;
     display: flex;
     flex-direction: column;
     overflow: hidden;

@@ -18,6 +18,7 @@ import Splitter from "openvue/splitter";
 import SplitterPanel from "openvue/splitterpanel";
 import Toast from "openvue/toast";
 
+import ResultPanelOverlay from "@/arches_search/ResultPanels/ResultPanelOverlay.vue";
 import SearchResults from "@/arches_search/SearchResults/SearchResults.vue";
 import ActiveFilters from "@/arches_search/SimpleSearch/components/ActiveFilters.vue";
 import AttributeFilters from "@/arches_search/SimpleSearch/components/attribute-filters/AttributeFilters.vue";
@@ -153,6 +154,7 @@ const {
     isTimeFilterOpen,
     isRelatedResourcesOpen,
     relatedResources,
+    resultPanelHost,
     resultsPanelSize,
     visibleSidePanelSize,
     sidePanelMinSize,
@@ -791,6 +793,7 @@ async function applySavedSearch(
                             @open-export-results="onToggleExportResults"
                         />
                     </div>
+                    <ResultPanelOverlay :host="resultPanelHost" />
                 </SplitterPanel>
             </Splitter>
         </div>
@@ -886,7 +889,9 @@ async function applySavedSearch(
     background-color: var(--p-content-background);
 }
 
+/* Positioned for the result panel overlay that slides in over it */
 .simple-search .side-panel {
+    position: relative;
     display: flex;
     flex-direction: column;
     overflow: hidden;
