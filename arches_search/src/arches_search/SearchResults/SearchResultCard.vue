@@ -13,6 +13,10 @@ import { useGettext } from "vue3-gettext";
 import arches from "arches";
 
 import { importComponents } from "@/arches_modular_reports/ModularReport/utils.ts";
+import {
+    isPanelOpenFor,
+    useResultPanels,
+} from "@/arches_search/ResultPanels/result-panels.ts";
 import { useResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
 
 import type { ComponentLookup } from "@/arches_modular_reports/ModularReport/types.ts";
@@ -42,6 +46,7 @@ const {
     lifecycleState: ResourceInstanceLifecycleState | null;
 }>();
 
+const resultPanels = useResultPanels();
 const resultsMapSelection = useResultsMapSelection();
 const { $gettext } = useGettext();
 
@@ -59,6 +64,10 @@ provide(
 provide(
     "lifecycleState",
     toRef(() => lifecycleState),
+);
+provide(
+    "searchResultGraphSlug",
+    toRef(() => graphModel?.slug ?? null),
 );
 
 // Read-only stubs for DataSection edit-path injections.
@@ -118,6 +127,11 @@ const isHovered = computed<boolean>(
 
 const isSelectedOnMap = computed<boolean>(
     () => resultsMapSelection?.selectedResourceId.value === resourceInstanceId,
+);
+
+// Kept highlighted while a result panel, such as its report, is open for it
+const hasOpenResultPanel = computed<boolean>(() =>
+    isPanelOpenFor(resultPanels, resourceInstanceId),
 );
 
 const shouldShowThumbnailImage = computed<boolean>(
@@ -195,6 +209,7 @@ function clearHovered(): void {
         :class="{
             'search-result-card-hovered': isHovered,
             'search-result-card-selected': isSelectedOnMap,
+            'search-result-card-panel-open': hasOpenResultPanel,
         }"
         @mouseenter="markHovered"
         @mouseleave="clearHovered"
@@ -255,6 +270,15 @@ function clearHovered(): void {
 .search-result-card.search-result-card-selected {
     box-shadow: var(--arches-search-card-shadow-hover);
     border-color: var(--p-primary-color);
+}
+
+/* Stronger than hover and map selection: a ring around the border, so the
+   card the open panel belongs to stands out while the pointer moves on. */
+.search-result-card.search-result-card-panel-open {
+    border-color: var(--p-primary-color);
+    box-shadow:
+        0 0 0 0.15rem var(--p-primary-color),
+        var(--arches-search-card-shadow-hover);
 }
 
 .search-result-card-body {

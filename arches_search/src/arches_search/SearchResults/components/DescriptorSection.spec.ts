@@ -3,8 +3,21 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 
 import DescriptorSection from "@/arches_search/SearchResults/components/DescriptorSection.vue";
+import {
+    REPORT_PANEL_ID,
+    RESULT_PANELS_KEY,
+} from "@/arches_search/ResultPanels/result-panels.ts";
+
+import type { Ref } from "vue";
+import type {
+    OpenResultPanel,
+    ResultPanels,
+    ResultPanelTarget,
+} from "@/arches_search/ResultPanels/result-panels.ts";
 
 const RESOURCE_ID = "resource-1";
+const OTHER_RESOURCE_ID = "resource-2";
+const GRAPH_SLUG = "physical_thing";
 const VIEW_REPORT_LABEL = "View Report";
 
 vi.mock("arches", () => ({ default: { activeLanguage: "en" } }));
@@ -40,8 +53,35 @@ vi.mock("openvue/tag", () => ({
     default: { name: "TagStub", template: "<span />" },
 }));
 
-function mountSection(): ReturnType<typeof mount> {
-    const provides: Record<string, unknown> = {
+interface ResultPanelsStub extends ResultPanels {
+    openPanel: Ref<OpenResultPanel | null>;
+}
+
+function resultPanelsStub(hasReportPanel = true): ResultPanelsStub {
+    const openPanel = ref<OpenResultPanel | null>(null);
+    return {
+        openPanel,
+        hasPanel: (panelId: string): boolean =>
+            hasReportPanel && panelId === REPORT_PANEL_ID,
+        open: vi.fn(
+            (panelId: string, target: ResultPanelTarget | null = null) => {
+                openPanel.value = { panelId, target };
+            },
+        ),
+        close: vi.fn(() => {
+            openPanel.value = null;
+        }),
+    };
+}
+
+function mountSection({
+    resultPanels = null,
+    graphSlug = GRAPH_SLUG,
+}: {
+    resultPanels?: ResultPanels | null;
+    graphSlug?: string | null;
+} = {}): ReturnType<typeof mount> {
+    const provides: Record<string | symbol, unknown> = {
         resourceInstanceId: RESOURCE_ID,
         descriptorData: computed(() => ({
             descriptors: {
@@ -56,7 +96,11 @@ function mountSection(): ReturnType<typeof mount> {
             lifecycle_state_id: null,
         })),
         lifecycleState: ref(null),
+        searchResultGraphSlug: computed(() => graphSlug),
     };
+    if (resultPanels) {
+        provides[RESULT_PANELS_KEY as symbol] = resultPanels;
+    }
     const Host = defineComponent({
         setup() {
             return () =>
@@ -85,14 +129,77 @@ function viewReportAction(wrapper: ReturnType<typeof mount>) {
 
 describe("DescriptorSection actions", () => {
     it("no longer offers Show more", () => {
-        expect(mountSection().text()).not.toContain("Show more");
+        const wrapper = mountSection({ resultPanels: resultPanelsStub() });
+        expect(wrapper.text()).not.toContain("Show more");
     });
 
-    it("links View Report to the report in a new tab", () => {
+    it("links View Report to the report in a new tab without a panel host", () => {
         const action = viewReportAction(mountSection());
         expect(action.element.tagName).toBe("A");
         expect(action.attributes("href")).toBe(
             `/arches:resource_report/${RESOURCE_ID}`,
         );
+    });
+
+    it("links View Report to a new tab while the model is unknown", () => {
+        const action = viewReportAction(
+            mountSection({
+                resultPanels: resultPanelsStub(),
+                graphSlug: null,
+            }),
+        );
+        expect(action.element.tagName).toBe("A");
+    });
+
+    it("links View Report to a new tab when the host has no report panel", () => {
+        const action = viewReportAction(
+            mountSection({ resultPanels: resultPanelsStub(false) }),
+        );
+        expect(action.element.tagName).toBe("A");
+    });
+
+    it("opens the report panel for its resource", async () => {
+        const resultPanels = resultPanelsStub();
+        const wrapper = mountSection({ resultPanels });
+        const action = viewReportAction(wrapper);
+        expect(action.element.tagName).toBe("BUTTON");
+        expect(action.attributes("aria-pressed")).toBe("false");
+
+        await action.trigger("click");
+
+        expect(resultPanels.open).toHaveBeenCalledWith(REPORT_PANEL_ID, {
+            resourceInstanceId: RESOURCE_ID,
+            graphSlug: GRAPH_SLUG,
+            displayName: "Iron Pyrite",
+        });
+        expect(viewReportAction(wrapper).attributes("aria-pressed")).toBe(
+            "true",
+        );
+    });
+
+    it("closes the report panel when pressed again", async () => {
+        const resultPanels = resultPanelsStub();
+        const wrapper = mountSection({ resultPanels });
+        await viewReportAction(wrapper).trigger("click");
+        await viewReportAction(wrapper).trigger("click");
+
+        expect(resultPanels.close).toHaveBeenCalledTimes(1);
+        expect(viewReportAction(wrapper).attributes("aria-pressed")).toBe(
+            "false",
+        );
+    });
+
+    it("is not pressed while another result's report is open", () => {
+        const resultPanels = resultPanelsStub();
+        resultPanels.openPanel.value = {
+            panelId: REPORT_PANEL_ID,
+            target: {
+                resourceInstanceId: OTHER_RESOURCE_ID,
+                graphSlug: GRAPH_SLUG,
+                displayName: "Other",
+            },
+        };
+        const action = viewReportAction(mountSection({ resultPanels }));
+        expect(action.attributes("aria-pressed")).toBe("false");
     });
 });
