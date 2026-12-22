@@ -1,0 +1,163 @@
+import { defineComponent, h, ref } from "vue";
+import { mount } from "@vue/test-utils";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import MapFilterPanel from "@/arches_search/SimpleSearch/components/MapFilterPanel.vue";
+
+const MAP_TOOLS_NAME = "map-tools";
+const OTHER_TOOL_NAME = "legend";
+
+// MapLibre can't render in jsdom, so the map is a stand-in that exposes the
+// panel controls MapFilterPanel uses and emits "ready" when asked.
+const mapStub = vi.hoisted(() => ({
+    openPanel: vi.fn(),
+    activeToolName: null as unknown as { value: string | null },
+}));
+
+vi.mock(
+    "@/arches_vue_components/components/MapComponent/MapComponent.vue",
+    () => ({
+        default: defineComponent({
+            name: "MapComponentStub",
+            emits: ["ready"],
+            setup(_, { expose }) {
+                expose({
+                    openPanel: (toolName: string) => {
+                        mapStub.openPanel(toolName);
+                        mapStub.activeToolName.value = toolName;
+                    },
+                    activeToolName: mapStub.activeToolName,
+                    context: null,
+                    map: null,
+                });
+                return () => h("div", { class: "map-component-stub" });
+            },
+        }),
+    }),
+);
+
+vi.mock(
+    "@/arches_vue_components/components/MapComponent/components/MapToolsPanel/MapToolsPanel.vue",
+    () => ({ default: { name: "MapToolsPanelStub", render: () => null } }),
+);
+
+vi.mock(
+    "@/arches_vue_components/components/MapComponent/composables/useDefaultMapInteractionTools.ts",
+    async () => {
+        const { default: MapToolsPanel } = await import(
+            "@/arches_vue_components/components/MapComponent/components/MapToolsPanel/MapToolsPanel.vue"
+        );
+        return {
+            useDefaultMapInteractionTools: () => [
+                { name: MAP_TOOLS_NAME, component: MapToolsPanel },
+            ],
+        };
+    },
+);
+
+vi.mock(
+    "@/arches_vue_components/components/MapComponent/composables/useMapContext.ts",
+    () => ({ resolveDefaultOverlayLayers: () => [] }),
+);
+
+vi.mock(
+    "@/arches_search/SimpleSearch/composables/useResultsMapFocus.ts",
+    () => ({
+        useResultsMapFocus: vi.fn(),
+    }),
+);
+
+vi.mock(
+    "@/arches_search/SimpleSearch/composables/useResultsMapHover.ts",
+    () => ({
+        useResultsMapHover: () => ({
+            addResultsHoverLayers: vi.fn(),
+            listenForResultsHover: vi.fn(),
+        }),
+    }),
+);
+
+vi.mock("@/arches_search/SimpleSearch/composables/useSearchFilters.ts", () => ({
+    useSearchFilters: () => ({ resultsTileUrl: ref(null) }),
+}));
+
+function mountPanel(props: { isVisible: boolean; openToolsOnShow: boolean }) {
+    return mount(MapFilterPanel, {
+        props: { modelValue: null, ...props },
+        global: { stubs: { SidePanelHeader: true } },
+    });
+}
+
+function emitMapReady(wrapper: ReturnType<typeof mountPanel>): void {
+    wrapper.findComponent({ name: "MapComponentStub" }).vm.$emit("ready");
+}
+
+describe("MapFilterPanel Map Tools on open", () => {
+    beforeEach(() => {
+        mapStub.openPanel.mockClear();
+        mapStub.activeToolName = ref<string | null>(null);
+    });
+
+    it("opens Map Tools when the map loads visible to draw a filter", () => {
+        const wrapper = mountPanel({ isVisible: true, openToolsOnShow: true });
+        emitMapReady(wrapper);
+
+        expect(mapStub.openPanel).toHaveBeenCalledWith(MAP_TOOLS_NAME);
+    });
+
+    it("leaves Map Tools closed when the map loads visible to view results", () => {
+        const wrapper = mountPanel({ isVisible: true, openToolsOnShow: false });
+        emitMapReady(wrapper);
+
+        expect(mapStub.openPanel).not.toHaveBeenCalled();
+        expect(mapStub.activeToolName.value).toBeNull();
+    });
+
+    it("does nothing while the map loads hidden", () => {
+        const wrapper = mountPanel({ isVisible: false, openToolsOnShow: true });
+        emitMapReady(wrapper);
+
+        expect(mapStub.openPanel).not.toHaveBeenCalled();
+    });
+
+    it("opens Map Tools each time it is shown to draw a filter", async () => {
+        const wrapper = mountPanel({ isVisible: false, openToolsOnShow: true });
+        emitMapReady(wrapper);
+
+        await wrapper.setProps({ isVisible: true });
+
+        expect(mapStub.openPanel).toHaveBeenCalledWith(MAP_TOOLS_NAME);
+    });
+
+    it("closes Map Tools left open when shown to view results", async () => {
+        const wrapper = mountPanel({ isVisible: true, openToolsOnShow: true });
+        emitMapReady(wrapper);
+        await wrapper.setProps({ isVisible: false, openToolsOnShow: false });
+
+        await wrapper.setProps({ isVisible: true });
+
+        expect(mapStub.activeToolName.value).toBeNull();
+    });
+
+    it("leaves another open panel alone when shown to view results", async () => {
+        const wrapper = mountPanel({
+            isVisible: false,
+            openToolsOnShow: false,
+        });
+        emitMapReady(wrapper);
+        mapStub.activeToolName.value = OTHER_TOOL_NAME;
+
+        await wrapper.setProps({ isVisible: true });
+
+        expect(mapStub.activeToolName.value).toBe(OTHER_TOOL_NAME);
+    });
+
+    it("opens Map Tools on request while already visible", () => {
+        const wrapper = mountPanel({ isVisible: true, openToolsOnShow: false });
+        emitMapReady(wrapper);
+
+        (wrapper.vm as unknown as { openMapTools: () => void }).openMapTools();
+
+        expect(mapStub.openPanel).toHaveBeenCalledWith(MAP_TOOLS_NAME);
+    });
+});

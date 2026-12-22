@@ -2,14 +2,27 @@ import { defineComponent } from "vue";
 import { mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { REPORT_PANEL_ID } from "@/arches_search/ResultPanels/result-panels.ts";
 import { useSidePanel } from "@/arches_search/SimpleSearch/composables/useSidePanel.ts";
+import {
+    MAP_PANEL_SIZE,
+    REPORT_PANEL_SIZE,
+} from "@/arches_search/SimpleSearch/side-panel-sizes.ts";
 
-function mountPanel() {
+import type { ResultPanelDefinition } from "@/arches_search/ResultPanels/types.ts";
+
+const REPORT_TARGET = {
+    resourceInstanceId: "resource-1",
+    graphSlug: "physical_thing",
+    displayName: "Iron Pyrite",
+};
+
+function mountPanel(resultPanelDefinitions?: ResultPanelDefinition[]) {
     let panel: ReturnType<typeof useSidePanel> | undefined;
     const wrapper = mount(
         defineComponent({
             setup() {
-                panel = useSidePanel();
+                panel = useSidePanel(resultPanelDefinitions);
                 return {};
             },
             render() {
@@ -55,6 +68,105 @@ describe("side panel transitions", () => {
         expect(
             panel.sidePanelContentClass.value["side-panel-content-open"],
         ).toBe(true);
+        wrapper.unmount();
+    });
+});
+
+describe("result panels over the side panel", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it("widens a narrower side panel for the report and narrows it after", () => {
+        const { panel, wrapper } = mountPanel();
+        const idleSize = panel.visibleSidePanelSize.value;
+        expect(idleSize).toBeLessThan(REPORT_PANEL_SIZE);
+
+        panel.resultPanelHost.open(REPORT_PANEL_ID, REPORT_TARGET);
+        expect(panel.visibleSidePanelSize.value).toBe(REPORT_PANEL_SIZE);
+
+        panel.resultPanelHost.close();
+        expect(panel.visibleSidePanelSize.value).toBe(idleSize);
+        wrapper.unmount();
+    });
+
+    it("opens the map at its configured width", () => {
+        const { panel, wrapper } = mountPanel();
+        panel.openMapFilter();
+        vi.runAllTimers();
+        expect(panel.visibleSidePanelSize.value).toBe(MAP_PANEL_SIZE);
+        wrapper.unmount();
+    });
+
+    it("covers the map at the wider of the two widths, then gives it back", () => {
+        const { panel, wrapper } = mountPanel();
+        panel.openMapFilter();
+        vi.runAllTimers();
+
+        panel.resultPanelHost.open(REPORT_PANEL_ID, REPORT_TARGET);
+        expect(panel.visibleSidePanelSize.value).toBe(
+            Math.max(MAP_PANEL_SIZE, REPORT_PANEL_SIZE),
+        );
+        panel.resultPanelHost.close();
+        expect(panel.visibleSidePanelSize.value).toBe(MAP_PANEL_SIZE);
+        expect(panel.isMapFilterOpen.value).toBe(true);
+        wrapper.unmount();
+    });
+
+    it("opens a project's own result panel at the width it sets", () => {
+        const { panel, wrapper } = mountPanel([
+            {
+                id: "result-set-summary",
+                component: { render: () => null },
+                minSidePanelSize: 72,
+            },
+        ]);
+        panel.resultPanelHost.open("result-set-summary");
+        expect(panel.visibleSidePanelSize.value).toBe(72);
+        wrapper.unmount();
+    });
+
+    it("leaves a side panel the user made wider as wide as it is", () => {
+        const { panel, wrapper } = mountPanel();
+        panel.openMapFilter();
+        vi.runAllTimers();
+        panel.onSplitterResizeEnd({ sizes: [20, 80] });
+
+        panel.resultPanelHost.open(REPORT_PANEL_ID, REPORT_TARGET);
+        expect(panel.visibleSidePanelSize.value).toBe(80);
+        panel.resultPanelHost.close();
+        expect(panel.visibleSidePanelSize.value).toBe(80);
+        wrapper.unmount();
+    });
+
+    it("keeps a width the user chose while the report was open", () => {
+        const { panel, wrapper } = mountPanel();
+        panel.resultPanelHost.open(REPORT_PANEL_ID, REPORT_TARGET);
+        panel.onSplitterResizeEnd({ sizes: [40, 60] });
+        panel.resultPanelHost.close();
+        expect(panel.visibleSidePanelSize.value).toBe(60);
+        wrapper.unmount();
+    });
+
+    it("closes the report when another side panel opens", () => {
+        const { panel, wrapper } = mountPanel();
+        panel.resultPanelHost.open(REPORT_PANEL_ID, REPORT_TARGET);
+        panel.onToggleSavedSearches();
+        expect(panel.resultPanelHost.openPanel.value).toBeNull();
+        vi.runAllTimers();
+        expect(panel.isSavedSearchesOpen.value).toBe(true);
+        wrapper.unmount();
+    });
+
+    it("uncovers, rather than closes, the side panel whose button is pressed", () => {
+        const { panel, wrapper } = mountPanel();
+        panel.onToggleMapFilter();
+        vi.runAllTimers();
+        panel.resultPanelHost.open(REPORT_PANEL_ID, REPORT_TARGET);
+
+        panel.onToggleMapFilter();
+        vi.runAllTimers();
+        expect(panel.resultPanelHost.openPanel.value).toBeNull();
+        expect(panel.isMapFilterOpen.value).toBe(true);
         wrapper.unmount();
     });
 });

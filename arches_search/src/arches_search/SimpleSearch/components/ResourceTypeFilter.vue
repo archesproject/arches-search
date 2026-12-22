@@ -16,6 +16,7 @@ const {
     activeGraphs,
     availableGraphs,
     loadAvailableGraphs,
+    resourceTypeCounts,
     searchResults,
 } = useSearchFilters();
 
@@ -44,8 +45,7 @@ const displayedResourceTypes = computed<ResourceType[]>(() => [
 
 const resourceTypeCountsByGraphId = computed<Map<string, number>>(() => {
     const countsByGraphId = new Map<string, number>();
-    for (const resourceTypeCount of searchResults.value.resource_type_counts ??
-        []) {
+    for (const resourceTypeCount of resourceTypeCounts.value) {
         countsByGraphId.set(
             resourceTypeCount.graph_id,
             resourceTypeCount.count,
@@ -85,12 +85,20 @@ function selectGraph(resourceType: ResourceType): void {
 }
 
 function getResourceTypeCount(resourceType: ResourceType): number | null {
-    // Only what the search returned is counted: "All" while it is selected, and
-    // each resource type the search included.
+    // Every resource type keeps its count while others are selected; "All"
+    // shows the search's own total while selected, and the sum otherwise.
     if (resourceType.id === null) {
-        return isResourceTypeSelected(resourceType)
-            ? searchResults.value.pagination.total_results
-            : null;
+        if (isResourceTypeSelected(resourceType)) {
+            return searchResults.value.pagination.total_results;
+        }
+        if (resourceTypeCountsByGraphId.value.size === 0) {
+            return null;
+        }
+        let totalCount = 0;
+        for (const count of resourceTypeCountsByGraphId.value.values()) {
+            totalCount += count;
+        }
+        return totalCount;
     }
 
     return resourceTypeCountsByGraphId.value.get(resourceType.id) ?? null;
@@ -196,10 +204,12 @@ function getResourceTypeTooltip(resourceType: ResourceType): string {
         color 0.12s;
 }
 
-.resource-type-filter .type-btn:hover {
-    background: var(--p-content-hover-background);
-    border: 0.15rem solid var(--p-text-muted-color);
-    color: var(--arches-search-sec-btn-text);
+/* The full border, not just its color: PrimeVue's own hover rule sets a 1px
+   border that would otherwise replace this button's width and shift the row. */
+.resource-type-filter .type-btn:not(:disabled):hover {
+    border: 0.15rem solid var(--p-primary-color);
+    background: var(--p-content-background);
+    color: var(--p-primary-color);
 }
 
 .resource-type-filter .type-btn.active {
@@ -208,7 +218,7 @@ function getResourceTypeTooltip(resourceType: ResourceType): string {
     color: var(--p-primary-contrast-color);
 }
 
-.resource-type-filter .type-btn.active:hover {
+.resource-type-filter .type-btn.active:not(:disabled):hover {
     background: var(--p-primary-color);
     border: 0.15rem solid var(--p-primary-color);
     color: var(--p-primary-contrast-color);

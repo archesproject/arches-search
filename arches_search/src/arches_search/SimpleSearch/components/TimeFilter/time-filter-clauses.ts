@@ -11,14 +11,16 @@ import type {
     LiteralClause,
 } from "@/arches_search/AdvancedSearch/types.ts";
 
-const OPERATOR_BETWEEN = "BETWEEN";
+export const OPERATOR_BETWEEN = "BETWEEN";
 
-// Without a node alias the clause matches any date in the model.
+// Without a node alias the clause matches any date in the model. values holds
+// as many dates as the operator takes: two for a range, none for "has any
+// value".
 export function buildTimeFilterClause(
     graphSlug: string,
     nodeAlias: string | null,
-    dateFrom: string,
-    dateTo: string,
+    values: string[],
+    operator: string = OPERATOR_BETWEEN,
 ): LiteralClause {
     let subject: ClauseSubject = {
         type: ClauseSubjectTypeToken.SEARCH_MODELS,
@@ -38,10 +40,10 @@ export function buildTimeFilterClause(
         type: CLAUSE_TYPE_LITERAL,
         quantifier: QUANTIFIER_ANY,
         subject,
-        operator: OPERATOR_BETWEEN,
-        operands: [
-            { type: OPERAND_TYPE_LITERAL, value: dateFrom },
-            { type: OPERAND_TYPE_LITERAL, value: dateTo },
-        ],
+        operator,
+        operands: values.map((value) => ({
+            type: OPERAND_TYPE_LITERAL,
+            value,
+        })),
     };
 }

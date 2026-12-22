@@ -3,7 +3,9 @@ import {
     computed,
     defineAsyncComponent,
     onMounted,
+    provide,
     ref,
+    useTemplateRef,
     watch,
     watchEffect,
 } from "vue";
@@ -11,10 +13,12 @@ import dayjs from "dayjs";
 import { useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
+import Button from "openvue/button";
 import Splitter from "openvue/splitter";
 import SplitterPanel from "openvue/splitterpanel";
 import Toast from "openvue/toast";
 
+import ResultPanelOverlay from "@/arches_search/ResultPanels/ResultPanelOverlay.vue";
 import SearchResults from "@/arches_search/SearchResults/SearchResults.vue";
 import ActiveFilters from "@/arches_search/SimpleSearch/components/ActiveFilters.vue";
 import AttributeFilters from "@/arches_search/SimpleSearch/components/attribute-filters/AttributeFilters.vue";
@@ -28,11 +32,16 @@ import MapFilterPanel from "@/arches_search/SimpleSearch/components/MapFilterPan
 import TimeFilter from "@/arches_search/SimpleSearch/components/TimeFilter/TimeFilter.vue";
 
 import { useToast } from "openvue/usetoast";
-import { getGraphs } from "@/arches_search/AdvancedSearch/api.ts";
+import {
+    getAdvancedSearchFacets,
+    getGraphs,
+} from "@/arches_search/AdvancedSearch/api.ts";
 import {
     GraphScopeToken,
     LogicToken,
 } from "@/arches_search/AdvancedSearch/types.ts";
+import { groupFacetsByDatatype } from "@/arches_search/AdvancedSearch/utils/facets.ts";
+import { operatorDisplayLabel } from "@/arches_search/AdvancedSearch/utils/operator-explanations.ts";
 import { routeNames } from "@/arches_search/routes.ts";
 import { formatAttributeFilterValue } from "@/arches_search/SimpleSearch/components/attribute-filters/registry.ts";
 import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
@@ -61,6 +70,7 @@ import { parseStoredDate } from "@/arches_search/SimpleSearch/components/TimeFil
 
 import type { FeatureCollection } from "geojson";
 import type {
+    AdvancedSearchFacet,
     GraphModel,
     LiteralClause,
 } from "@/arches_search/AdvancedSearch/types.ts";
@@ -72,6 +82,7 @@ import type {
     ResultsSortField,
     SearchDefinition,
 } from "@/arches_search/SimpleSearch/types.ts";
+import type { DroppedFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
 
 // Kept out of the search page's own code, as most visits never open it and it
 // brings a graph library with it
@@ -82,8 +93,16 @@ const RelationshipGraph = defineAsyncComponent(
 const INITIAL_RESULTS_PAGE = 1;
 const RESULTS_PANEL_MIN_SIZE = 20;
 const UNREPRESENTED_QUERIES_FILTER_ID = "unrepresentedQueries";
+const TIME_FILTER_OPERATOR_RANGE = "BETWEEN";
+// EDTF fields offer every date operator, so its labels cover both.
+const TIME_FILTER_LABEL_DATATYPE = "edtf";
+const TIME_FILTER_CHIP_DATE_FORMAT = "MMM D, YYYY";
+const DROPPED_FILTERS_TOAST_GROUP = "dropped-filters";
+// Long enough to read the explanation and reach Undo. The toast also pauses
+// while the pointer is over it.
+const DROPPED_FILTERS_TOAST_LIFE_MS = 10000;
 
-const { $gettext } = useGettext();
+const { $gettext, $ngettext } = useGettext();
 const toast = useToast();
 const router = useRouter();
 
@@ -116,6 +135,8 @@ const {
     singleActiveGraph,
     sort,
     toggleGraph,
+    droppedFilters,
+    restoreDroppedFilters,
     unrepresentedQueryKeys,
 } = useSearchFilters();
 
@@ -133,6 +154,7 @@ const {
     isTimeFilterOpen,
     isRelatedResourcesOpen,
     relatedResources,
+    resultPanelHost,
     resultsPanelSize,
     visibleSidePanelSize,
     sidePanelMinSize,
@@ -154,9 +176,19 @@ const {
     onSplitterResizeEnd,
 } = useSidePanel();
 const { exportState, exportResults } = useResultsExport();
-provideResultsMapSelection({ openMap: openMapFilter });
+const mapFilterPanel =
+    useTemplateRef<InstanceType<typeof MapFilterPanel>>("mapFilterPanel");
+provideResultsMapSelection({ openMap: openMapToView });
 
 const graphModels = ref<GraphModel[]>([]);
+// Set each time the map opens: Map Tools opens with it when the user opened
+// the map to draw a filter, and stays closed when they opened it to look.
+const shouldOpenMapTools = ref(false);
+// The time filter's operators, provided under the key Advanced Search uses.
+const datatypesToAdvancedSearchFacets = ref<
+    Record<string, AdvancedSearchFacet[]>
+>({});
+provide("datatypesToAdvancedSearchFacets", datatypesToAdvancedSearchFacets);
 
 const searchDefinition = computed<SearchDefinition>(() =>
     getSearchDefinition(),
@@ -267,7 +299,7 @@ const mapActiveFilter = computed<ActiveFilter | null>(() => {
         kind: ACTIVE_FILTER_KIND_MAP,
         category: $gettext("Area"),
         icon: "pi pi-map",
-        onEdit: openMapFilter,
+        onEdit: openMapToFilter,
     };
 });
 
@@ -280,6 +312,7 @@ const attributeActiveFilters = computed<ActiveFilter[]>(() => {
         const text = formatAttributeFilterValue(
             node,
             attributeFilterValues.value[node.node_alias],
+            $gettext,
         );
         if (!text) {
             return [];
@@ -379,6 +412,20 @@ watch(isExportResultsOpen, (isOpen) => {
 
 // Attribute and time filters are single-graph features, so their panels
 // close once more or fewer than one resource model is selected.
+watch(droppedFilters, (dropped) => {
+    toast.removeGroup(DROPPED_FILTERS_TOAST_GROUP);
+    if (!dropped) {
+        return;
+    }
+    toast.add({
+        group: DROPPED_FILTERS_TOAST_GROUP,
+        severity: "info",
+        life: DROPPED_FILTERS_TOAST_LIFE_MS,
+        summary: droppedFiltersSummary(dropped),
+        detail: droppedFiltersExplanation(dropped),
+    });
+});
+
 watch(singleActiveGraph, (graph) => {
     if (graph) {
         return;
@@ -392,13 +439,17 @@ watchEffect(() => {
     void initializeSearch();
 });
 
+watchEffect(() => {
+    void fetchOperatorFacets();
+});
+
 onMounted(() => {
     const pendingSearch = usePendingSearchStore().consume();
     if (pendingSearch) {
         applyPendingSearch(pendingSearch, {
             applySearchDefinition: applySavedSearch,
             clearAll,
-            openMapFilter,
+            openMapFilter: openMapToView,
             setGraphsBySlug,
             setMapFilter,
             setTermFilter,
@@ -466,6 +517,29 @@ function onRemoveTimeFilter(): void {
     clearQuery(TIME_FILTER_QUERY_KEY);
 }
 
+// The toolbar's Map button and the idle Map tile: with no area drawn yet the
+// user is most likely about to draw one.
+function onToggleMap(): void {
+    shouldOpenMapTools.value = mapFilter.value === null;
+    onToggleMapFilter();
+}
+
+function openMapToFilter(): void {
+    shouldOpenMapTools.value = true;
+    if (isMapFilterActive.value) {
+        mapFilterPanel.value?.openMapTools();
+        return;
+    }
+    openMapFilter();
+}
+
+// "Show on map" and saved searches with an area: the user wants to see
+// results, so Map Tools stays out of the way.
+function openMapToView(): void {
+    shouldOpenMapTools.value = false;
+    openMapFilter();
+}
+
 function onMapFilterUpdate(featureCollection: FeatureCollection): void {
     setMapFilter(featureCollection);
 }
@@ -474,20 +548,95 @@ function onRemoveMapFilter(): void {
     clearMapFilter();
 }
 
+// Without them the time filter offers only its date range, which needs no
+// list, so a failure is not reported.
+async function fetchOperatorFacets(): Promise<void> {
+    try {
+        datatypesToAdvancedSearchFacets.value = groupFacetsByDatatype(
+            await getAdvancedSearchFacets(),
+        );
+    } catch {
+        datatypesToAdvancedSearchFacets.value = {};
+    }
+}
+
+// A date as "Jan 1, 2025"; EDTF a date parser cannot read ("1940?") as typed.
+function formatTimeFilterValue(value: unknown): string {
+    const date = parseStoredDate(value);
+    if (date && /^-?\d{4}-\d{2}-\d{2}$/.test(String(value))) {
+        return dayjs(date).format(TIME_FILTER_CHIP_DATE_FORMAT);
+    }
+    return String(value ?? "");
+}
+
+function formatTimeFilterValues(clause: LiteralClause): string {
+    const [fromValue, toValue] = clause.operands.map((operand) =>
+        formatTimeFilterValue(operand.value),
+    );
+    if (toValue === undefined || toValue === fromValue) {
+        return fromValue ?? "";
+    }
+    return `${fromValue} – ${toValue}`;
+}
+
+// The range reads as its dates alone; any other operator leads with its
+// label: "is before Jan 1, 1950", "has any value".
 function formatTimeFilterLabel(clause: LiteralClause): string {
-    const from = parseStoredDate(clause.operands[0]?.value);
-    const to = parseStoredDate(clause.operands[1]?.value);
-
-    if (!from || !to) {
-        return $gettext("Custom range");
+    const valuesText = formatTimeFilterValues(clause);
+    if (!clause.operator || clause.operator === TIME_FILTER_OPERATOR_RANGE) {
+        return valuesText;
     }
-
-    const fromText = dayjs(from).format("MMM D, YYYY");
-    if (dayjs(from).isSame(to, "day")) {
-        return fromText;
+    const operatorLabel = operatorDisplayLabel(
+        TIME_FILTER_LABEL_DATATYPE,
+        datatypesToAdvancedSearchFacets.value[TIME_FILTER_LABEL_DATATYPE] ?? [],
+        clause.operator,
+        $gettext,
+    );
+    if (!valuesText) {
+        return operatorLabel;
     }
+    return $gettext("%{operator} %{dates}", {
+        operator: operatorLabel,
+        dates: valuesText,
+    });
+}
 
-    return `${fromText} – ${dayjs(to).format("MMM D, YYYY")}`;
+function droppedFiltersSummary(dropped: DroppedFilters): string {
+    if (dropped.hasTimeFilter && dropped.attributeFilterCount > 0) {
+        return $gettext("Date and attribute filters removed");
+    }
+    if (dropped.hasTimeFilter) {
+        return $gettext("Date filter removed");
+    }
+    return $ngettext(
+        "Attribute filter removed",
+        "%{count} attribute filters removed",
+        dropped.attributeFilterCount,
+        { count: String(dropped.attributeFilterCount) },
+    );
+}
+
+// Why the filters went: each resource type has its own date and attribute
+// fields, so these filters can only work within one type.
+function droppedFiltersExplanation(dropped: DroppedFilters): string {
+    if (dropped.nextGraphCount > 1) {
+        return $gettext(
+            "Date and attribute filters work within one resource type, because each type has its own fields. They were removed when you added another type to the results.",
+        );
+    }
+    if (dropped.nextGraphCount === 0) {
+        return $gettext(
+            "Date and attribute filters work within one resource type, because each type has its own fields. They were removed when you selected all types.",
+        );
+    }
+    return $gettext(
+        "Date and attribute filters work within one resource type, because each type has its own fields. They were removed when you switched to another type.",
+    );
+}
+
+function onUndoDroppedFilters(): void {
+    toast.removeGroup(DROPPED_FILTERS_TOAST_GROUP);
+    void restoreDroppedFilters();
 }
 
 function openAdvancedSearch(): void {
@@ -558,7 +707,7 @@ async function applySavedSearch(
                         @update:sort-field="onSortFieldUpdate"
                         @update:sort-direction="onSortDirectionUpdate"
                         @toggle-filters="onToggleAttributeFilters"
-                        @toggle-map="onToggleMapFilter"
+                        @toggle-map="onToggleMap"
                         @toggle-time="onToggleTimeFilter"
                         @toggle-saved-searches="onToggleSavedSearches"
                         @toggle-export-results="onToggleExportResults"
@@ -583,7 +732,10 @@ async function applySavedSearch(
                     >
                         <MapFilterPanel
                             v-show="isMapFilterActive"
+                            ref="mapFilterPanel"
                             :model-value="mapFilter"
+                            :is-visible="isMapFilterActive"
+                            :open-tools-on-show="shouldOpenMapTools"
                             @update:model-value="onMapFilterUpdate"
                             @remove="onRemoveMapFilter"
                             @close="closeSidePanel()"
@@ -635,21 +787,79 @@ async function applySavedSearch(
                             :hide-filters="!isSingleGraphSelected"
                             :hide-time="!isSingleGraphSelected"
                             @open-filters="onToggleAttributeFilters"
-                            @open-map="onToggleMapFilter"
+                            @open-map="onToggleMap"
                             @open-time="onToggleTimeFilter"
                             @open-saved-searches="onToggleSavedSearches"
                             @open-export-results="onToggleExportResults"
                         />
                     </div>
+                    <ResultPanelOverlay :host="resultPanelHost" />
                 </SplitterPanel>
             </Splitter>
         </div>
     </div>
 
     <Toast />
+    <Toast
+        class="dropped-filters-toast"
+        :group="DROPPED_FILTERS_TOAST_GROUP"
+    >
+        <template #message="{ message }">
+            <div class="dropped-filters-toast-content">
+                <span class="dropped-filters-toast-summary">
+                    {{ message.summary }}
+                </span>
+                <p class="dropped-filters-toast-detail">
+                    {{ message.detail }}
+                </p>
+                <Button
+                    class="dropped-filters-toast-undo"
+                    icon="pi pi-undo"
+                    :label="$gettext('Undo')"
+                    @click="onUndoDroppedFilters"
+                />
+            </div>
+        </template>
+    </Toast>
 </template>
 
 <style scoped>
+.dropped-filters-toast-content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.6rem;
+}
+
+.dropped-filters-toast-content .dropped-filters-toast-summary {
+    font-size: 1.4rem;
+    font-weight: 600;
+}
+
+.dropped-filters-toast-content .dropped-filters-toast-detail {
+    margin: 0;
+    font-size: 1.2rem;
+    line-height: 1.45;
+}
+
+/* The page's primary button, so the one action stands out on the toast. */
+.dropped-filters-toast-content .dropped-filters-toast-undo {
+    margin-block-start: 0.4rem;
+    padding-block: 0.6rem;
+    padding-inline: 1.6rem;
+    font-size: 1.3rem;
+    font-weight: 600;
+    border-radius: 0.2rem;
+}
+
+/* Wider than the theme's 25rem, so the explanation reads in a few lines.
+   The toast is rendered outside this component, so it is reached by class. */
+:global(.p-toast.dropped-filters-toast) {
+    inline-size: 40rem;
+    max-inline-size: calc(100vw - 3.2rem);
+}
+
 .simple-search {
     display: flex;
     flex-direction: column;
@@ -679,7 +889,9 @@ async function applySavedSearch(
     background-color: var(--p-content-background);
 }
 
+/* Positioned for the result panel overlay that slides in over it */
 .simple-search .side-panel {
+    position: relative;
     display: flex;
     flex-direction: column;
     overflow: hidden;

@@ -36,23 +36,23 @@ function buildTimeFilterGroup(clauses: LiteralClause[]): GroupPayload {
 }
 
 const allDateNodesTimeFilter = buildTimeFilterGroup([
-    buildTimeFilterClause(GRAPH_SLUG, null, "1900-01-01", "1950-12-31"),
+    buildTimeFilterClause(GRAPH_SLUG, null, ["1900-01-01", "1950-12-31"]),
 ]);
 const constructionDateTimeFilter = buildTimeFilterGroup([
-    buildTimeFilterClause(
-        GRAPH_SLUG,
-        "construction_date",
+    buildTimeFilterClause(GRAPH_SLUG, "construction_date", [
         "1900-01-01",
         "1950-12-31",
-    ),
+    ]),
 ]);
 const surveyDateTimeFilter = buildTimeFilterGroup([
-    buildTimeFilterClause(
-        GRAPH_SLUG,
-        "survey_date",
+    buildTimeFilterClause(GRAPH_SLUG, "survey_date", [
         "2000-01-01",
         "2010-12-31",
-    ),
+    ]),
+]);
+
+const allDateNodesBeforeTimeFilter = buildTimeFilterGroup([
+    buildTimeFilterClause(GRAPH_SLUG, null, ["1950-12-31"], "LESS_THAN"),
 ]);
 
 describe("buildRequestQuery", () => {
@@ -62,6 +62,12 @@ describe("buildRequestQuery", () => {
 
     it("leaves the all-date-nodes time filter out of the query", () => {
         expect(buildRequestQuery([allDateNodesTimeFilter])).toBeUndefined();
+    });
+
+    it("keeps an all-date-nodes time filter that is not a range in the query", () => {
+        expect(buildRequestQuery([allDateNodesBeforeTimeFilter])).toEqual(
+            allDateNodesBeforeTimeFilter,
+        );
     });
 
     it("keeps a node-specific time filter in the query", () => {
@@ -94,6 +100,12 @@ describe("buildRequestDateRange", () => {
         expect(buildRequestDateRange([constructionDateTimeFilter])).toBeNull();
     });
 
+    it("returns null for an all-date-nodes time filter that is not a range", () => {
+        expect(
+            buildRequestDateRange([allDateNodesBeforeTimeFilter]),
+        ).toBeNull();
+    });
+
     it("extracts the range from the all-date-nodes time filter", () => {
         expect(
             buildRequestDateRange([
@@ -104,12 +116,10 @@ describe("buildRequestDateRange", () => {
     });
 
     it("treats a single-date filter as a one-day range", () => {
-        const rangeClause = buildTimeFilterClause(
-            GRAPH_SLUG,
-            null,
+        const rangeClause = buildTimeFilterClause(GRAPH_SLUG, null, [
             "1900-01-01",
             "1900-01-01",
-        );
+        ]);
         const singleDateTimeFilter = buildTimeFilterGroup([
             { ...rangeClause, operands: rangeClause.operands.slice(0, 1) },
         ]);

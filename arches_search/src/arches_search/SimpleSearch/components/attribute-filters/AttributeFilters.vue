@@ -6,7 +6,8 @@ import Accordion from "openvue/accordion";
 import AccordionPanel from "openvue/accordionpanel";
 import AccordionHeader from "openvue/accordionheader";
 import AccordionContent from "openvue/accordioncontent";
-import Button from "openvue/button";
+
+import SidePanelHeader from "@/arches_search/SimpleSearch/components/SidePanelHeader.vue";
 
 import { getAttributeFilterEntry } from "@/arches_search/SimpleSearch/components/attribute-filters/registry.ts";
 
@@ -34,123 +35,93 @@ function componentFor(node: NodeFilterConfigNode): Component | null {
 
 <template>
     <div class="attribute-filters">
-        <div class="attribute-filters-header">
-            <h3 class="attribute-filters-title">
-                <i class="pi pi-filter" />
-                {{ $gettext("Attribute Filters") }}
-            </h3>
-            <Button
-                :label="$gettext('Close')"
-                icon="pi pi-times"
-                icon-pos="left"
-                :text="true"
-                class="attribute-filters-close-btn"
-                @click="emit('close')"
-            />
-        </div>
+        <SidePanelHeader
+            icon="pi pi-filter"
+            :title="$gettext('Attribute Filters')"
+            @close="emit('close')"
+        />
 
-        <span
-            v-if="nodes.length === 0"
-            class="attribute-filters-empty-state"
-        >
-            {{
-                $gettext(
-                    "No filters have been configured for this resource type.",
-                )
-            }}
-        </span>
-
-        <Accordion
-            v-else
-            v-model:value="expandedPanels"
-            :multiple="true"
-            :lazy="true"
-        >
-            <AccordionPanel
-                v-for="node in nodes"
-                :key="node.node_alias"
-                :value="node.node_alias"
+        <div class="attribute-filters-body">
+            <span
+                v-if="nodes.length === 0"
+                class="attribute-filters-empty-state"
             >
-                <AccordionHeader>{{ node.label }}</AccordionHeader>
-                <AccordionContent>
-                    <component
-                        :is="componentFor(node)"
-                        v-if="componentFor(node)"
-                        :node="node"
-                        :model-value="values[node.node_alias] ?? null"
-                        @update:model-value="
-                            emit('update:value', node.node_alias, $event)
-                        "
-                    />
-                    <div
-                        v-else
-                        class="unsupported"
-                    >
-                        {{
-                            $gettext(
-                                "Filtering is not supported for this field yet.",
-                            )
-                        }}
-                    </div>
-                </AccordionContent>
-            </AccordionPanel>
-        </Accordion>
+                {{
+                    $gettext(
+                        "No filters have been configured for this resource type.",
+                    )
+                }}
+            </span>
+
+            <Accordion
+                v-else
+                v-model:value="expandedPanels"
+                :multiple="true"
+                :lazy="true"
+            >
+                <AccordionPanel
+                    v-for="node in nodes"
+                    :key="node.node_alias"
+                    :value="node.node_alias"
+                >
+                    <AccordionHeader>{{ node.label }}</AccordionHeader>
+                    <AccordionContent>
+                        <component
+                            :is="componentFor(node)"
+                            v-if="componentFor(node)"
+                            :node="node"
+                            :model-value="values[node.node_alias] ?? null"
+                            @update:model-value="
+                                emit('update:value', node.node_alias, $event)
+                            "
+                        />
+                        <div
+                            v-else
+                            class="unsupported"
+                        >
+                            {{
+                                $gettext(
+                                    "Filtering is not supported for this field yet.",
+                                )
+                            }}
+                        </div>
+                    </AccordionContent>
+                </AccordionPanel>
+            </Accordion>
+        </div>
     </div>
 </template>
 
 <style scoped>
 .attribute-filters {
-    height: 100%;
-    overflow-y: auto;
-    padding: 2rem;
     display: flex;
     flex-direction: column;
+    height: 100%;
+}
+
+.attribute-filters .attribute-filters-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
     gap: 1.6rem;
+    min-block-size: 0;
+    padding: 2rem;
+    overflow-y: auto;
 }
 
 .attribute-filters :deep(.p-accordioncontent-wrapper) {
     min-inline-size: 0;
 }
 
-.attribute-filters-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding-bottom: 0.75rem;
-    border-bottom: 0.125rem solid var(--p-content-border-color);
-}
-
-.attribute-filters-title {
-    margin: 0;
-    font-weight: 700;
-    font-size: 1.5rem;
-    color: var(--p-text-color);
-}
-
-.attribute-filters-title .pi {
-    margin-inline-end: 0.6rem;
-    color: var(--p-primary-color);
-}
-
-.attribute-filters-close-btn {
-    padding: 0.3rem 0.8rem;
-    font-size: 1.2rem;
-    font-weight: 500;
-    color: var(--p-text-muted-color);
-    border-radius: 0.4rem;
-}
-
-.attribute-filters-close-btn:hover {
-    background: var(--p-content-hover-background);
-    color: var(--p-text-color);
+.attribute-filters :deep(.p-accordionheader) {
+    font-size: 1.4rem;
 }
 
 .attribute-filters-empty-state {
     display: block;
     padding: 1rem;
-    border: 0.125rem solid var(--p-content-border-color);
     border-radius: 0.5rem;
-    font-size: 1rem;
+    font-size: 1.2rem;
     color: var(--p-text-muted-color);
     line-height: 1.5;
 }

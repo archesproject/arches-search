@@ -4,6 +4,7 @@ import {
     ClauseSubjectTypeToken,
     LogicToken,
 } from "@/arches_search/AdvancedSearch/types.ts";
+import { OPERATOR_BETWEEN } from "@/arches_search/SimpleSearch/components/TimeFilter/time-filter-clauses.ts";
 import {
     ADVANCED_QUERY_KEY,
     TERM_KIND_CONTROLLED_TERM,
@@ -53,11 +54,15 @@ export function buildRequestTerms(
 
 // The "all date nodes" time filter is stored as a single SEARCH_MODELS clause
 // on one graph, but is sent as a date range that filters every searched graph
-// rather than as part of the query — see buildRequestDateRange.
+// rather than as part of the query — see buildRequestDateRange. A date range
+// holds only "between", so any other operator ("is before", "has any value")
+// is sent as the query it is, for its own graph.
 function isNodeAgnosticDateQuery(payload: GroupPayload): boolean {
     return (
         payload.clauses.length === 1 &&
-        payload.clauses[0].subject.type === ClauseSubjectTypeToken.SEARCH_MODELS
+        payload.clauses[0].subject.type ===
+            ClauseSubjectTypeToken.SEARCH_MODELS &&
+        payload.clauses[0].operator === OPERATOR_BETWEEN
     );
 }
 
