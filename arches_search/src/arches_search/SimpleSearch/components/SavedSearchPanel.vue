@@ -780,6 +780,7 @@ function queryTypeLabel(search: SavedSearch): string {
 .filter-input,
 :deep(.sort-select) {
     border-radius: 0.2rem;
+    font-size: 1.3rem;
 }
 
 .panel-controls {
