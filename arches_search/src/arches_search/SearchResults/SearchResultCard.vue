@@ -13,7 +13,6 @@ import { useGettext } from "vue3-gettext";
 import arches from "arches";
 
 import { importComponents } from "@/arches_modular_reports/ModularReport/utils.ts";
-import ExpandedResultSection from "@/arches_search/SearchResults/components/ExpandedResultSection.vue";
 import { useResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
 
 import type { ComponentLookup } from "@/arches_modular_reports/ModularReport/types.ts";
@@ -49,7 +48,6 @@ const { $gettext } = useGettext();
 const componentLookup: ComponentLookup = {};
 let hasAttemptedThumbnailLoad = false;
 
-const isExpanded = ref(false);
 const hasLoadedThumbnailImage = ref(false);
 const thumbnailContainerElement = ref<HTMLDivElement | null>(null);
 
@@ -62,7 +60,6 @@ provide(
     "lifecycleState",
     toRef(() => lifecycleState),
 );
-provide("searchResultExpanded", isExpanded);
 
 // Read-only stubs for DataSection edit-path injections.
 // DataSection destructures these without null guards, so they must be provided.
@@ -231,7 +228,6 @@ function clearHovered(): void {
                 :component
                 :resource-instance-id="resourceInstanceId"
             />
-            <ExpandedResultSection />
         </div>
     </div>
 </template>

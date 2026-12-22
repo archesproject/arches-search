@@ -33,7 +33,6 @@ const descriptorData = inject("descriptorData") as Ref<
 const lifecycleState = inject(
     "lifecycleState",
 ) as Ref<ResourceInstanceLifecycleState | null>;
-const isExpanded = inject("searchResultExpanded") as Ref<boolean>;
 const viewRelatedResource = inject<
     ((resource: RelatedResource) => void) | null
 >("viewRelatedResource", null);
@@ -50,14 +49,6 @@ const shouldShowSelectedTag = computed<boolean>(
     () =>
         resultsMapSelection?.selectedResourceId.value === resourceInstanceId &&
         resultsMapSelection.pinnedResourceId.value !== resourceInstanceId,
-);
-
-const expandToggleIcon = computed<string>(() =>
-    isExpanded.value ? "pi pi-chevron-up" : "pi pi-chevron-down",
-);
-
-const expandToggleLabel = computed<string>(() =>
-    isExpanded.value ? $gettext("Show less") : $gettext("Show more"),
 );
 
 const activeDescriptors = computed(function () {
@@ -101,10 +92,6 @@ const lifecycleSeverity = computed<
     }
     return LIFECYCLE_SEVERITY_SECONDARY;
 });
-
-function toggleExpanded(): void {
-    isExpanded.value = !isExpanded.value;
-}
 
 function onViewRelated(): void {
     viewRelatedResource?.({
@@ -156,12 +143,6 @@ function onShowOnMap(): void {
             </div>
 
             <div class="descriptor-section-actions">
-                <Button
-                    variant="link"
-                    :icon="expandToggleIcon"
-                    :label="expandToggleLabel"
-                    @click="toggleExpanded"
-                />
                 <Button
                     as="a"
                     class="descriptor-section-view-report-action"
