@@ -146,7 +146,6 @@ watchEffect(async () => {
     flex: 1;
     min-block-size: 0;
     overflow-y: auto;
-    padding: 1.2rem 1.6rem;
 }
 
 .report-panel .report-panel-loading {
