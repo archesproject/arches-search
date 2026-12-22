@@ -75,6 +75,14 @@ class GeoAndDateSearchModelClauseTests(TestCase):
         cls.inside_second_feature = cls._resource()
         cls._add_point(cls.inside_second_feature, 30.0, 30.0)
 
+        cls.east_of_antimeridian = cls._resource()
+        cls.west_of_antimeridian = cls._resource()
+        cls._add_point(cls.east_of_antimeridian, 175.0, -40.0)
+        cls._add_point(cls.west_of_antimeridian, -175.0, -40.0)
+
+        cls.prime_meridian_same_latitude = cls._resource()
+        cls._add_point(cls.prime_meridian_same_latitude, 0.0, -40.0)
+
         cls.date_in_window = cls._resource()
         cls.date_outside_window = cls._resource()
         cls._add_date(cls.date_in_window, "1950-01-01")
@@ -190,9 +198,7 @@ class GeoAndDateSearchModelClauseTests(TestCase):
 
     def test_several_features_union(self):
         """
-        Two disjoint features union to a MultiPolygon -- the shape the
-        antimeridian splitter cannot walk, which is why the FeatureCollection
-        path deliberately skips it.
+        Two disjoint features union to a MultiPolygon.
         """
         two_features = {
             "type": "FeatureCollection",
@@ -251,3 +257,68 @@ class GeoAndDateSearchModelClauseTests(TestCase):
         )
         self.assertNotIn(self.date_outside_window.pk, matched)
         self.assertNotIn(self.range_disjoint.pk, matched)
+
+    def test_a_box_drawn_across_the_antimeridian_matches_both_sides(self):
+        box_across_antimeridian = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {},
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [
+                            [
+                                [170.0, -45.0],
+                                [190.0, -45.0],
+                                [190.0, -35.0],
+                                [170.0, -35.0],
+                                [170.0, -45.0],
+                            ]
+                        ],
+                    },
+                }
+            ],
+        }
+        matched = self._via_clause(
+            ["GeometrySearch"],
+            "GEO_INTERSECTS",
+            [{"type": "GEO_LITERAL", "value": box_across_antimeridian}],
+        )
+        self.assertEqual(
+            matched, {self.east_of_antimeridian.pk, self.west_of_antimeridian.pk}
+        )
+
+    def test_a_buffer_touching_the_antimeridian_reaches_across_it(self):
+        buffered_box_at_antimeridian = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {
+                        "buffer_distance": 600,
+                        "buffer_units": "kilometers",
+                    },
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [
+                            [
+                                [170.0, -45.0],
+                                [180.0, -45.0],
+                                [180.0, -35.0],
+                                [170.0, -35.0],
+                                [170.0, -45.0],
+                            ]
+                        ],
+                    },
+                }
+            ],
+        }
+        matched = self._via_clause(
+            ["GeometrySearch"],
+            "GEO_INTERSECTS",
+            [{"type": "GEO_LITERAL", "value": buffered_box_at_antimeridian}],
+        )
+        self.assertEqual(
+            matched, {self.east_of_antimeridian.pk, self.west_of_antimeridian.pk}
+        )
