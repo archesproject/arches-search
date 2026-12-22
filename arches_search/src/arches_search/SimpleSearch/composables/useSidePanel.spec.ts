@@ -97,6 +97,31 @@ describe("result panels over the side panel", () => {
         wrapper.unmount();
     });
 
+    it("opens the operand panel at a width its editor asks for", () => {
+        const { panel, wrapper } = mountPanel();
+        panel.openOperandPanel();
+        vi.runAllTimers();
+        const defaultSize = panel.visibleSidePanelSize.value;
+
+        panel.openOperandPanel(MAP_PANEL_SIZE);
+        expect(panel.visibleSidePanelSize.value).toBe(MAP_PANEL_SIZE);
+
+        panel.openOperandPanel();
+        expect(panel.visibleSidePanelSize.value).toBe(defaultSize);
+        wrapper.unmount();
+    });
+
+    it("keeps a width the user chose when the same editor opens again", () => {
+        const { panel, wrapper } = mountPanel();
+        panel.openOperandPanel(MAP_PANEL_SIZE);
+        vi.runAllTimers();
+        panel.onSplitterResize({ sizes: [30, 70] });
+
+        panel.openOperandPanel(MAP_PANEL_SIZE);
+        expect(panel.visibleSidePanelSize.value).toBe(70);
+        wrapper.unmount();
+    });
+
     it("covers the map at the wider of the two widths, then gives it back", () => {
         const { panel, wrapper } = mountPanel();
         panel.openMapFilter();

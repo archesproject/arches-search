@@ -4,12 +4,12 @@ import {
     defineAsyncComponent,
     provide,
     ref,
+    useTemplateRef,
     watch,
     watchEffect,
 } from "vue";
 import { useGettext } from "vue3-gettext";
 
-import Button from "openvue/button";
 import Message from "openvue/message";
 import Skeleton from "openvue/skeleton";
 import Splitter from "openvue/splitter";
@@ -37,8 +37,10 @@ import {
     getRelatableNodesTreeForGraphPair as fetchRelatableNodesTreeForGraphPair,
 } from "@/arches_search/AdvancedSearch/api.ts";
 import { provideQueryBuilder } from "@/arches_search/AdvancedSearch/composables/useQueryBuilder.ts";
+import { provideSpatialFilterExpandTarget } from "@/arches_search/AdvancedSearch/composables/useSpatialFilterExpandTarget.ts";
 import { getFromCache } from "@/arches_search/AdvancedSearch/utils/async-cache.ts";
 import { groupFacetsByDatatype } from "@/arches_search/AdvancedSearch/utils/facets.ts";
+import { getClauseOperandComponent } from "@/arches_search/AdvancedSearch/utils/query-builder.ts";
 import {
     createSearchMVTContext,
     fetchSearchResults,
@@ -48,6 +50,7 @@ import { provideResultsMapSelection } from "@/arches_search/SimpleSearch/composa
 import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
 import { useResultsExport } from "@/arches_search/SimpleSearch/composables/useResultsExport.ts";
 import { useSidePanel } from "@/arches_search/SimpleSearch/composables/useSidePanel.ts";
+import { MAP_PANEL_SIZE } from "@/arches_search/SimpleSearch/side-panel-sizes.ts";
 import {
     sortDirectionForSpecs,
     sortFieldForSpecs,
@@ -100,9 +103,9 @@ const ModelRelationshipsPanel = defineAsyncComponent(
 
 const FIRST_RESULTS_PAGE = 1;
 const DATATYPE_GEOJSON = "geojson-feature-collection";
-const RESULTS_VIEW_LIST = "list" as const;
-const RESULTS_VIEW_MAP = "map" as const;
 const RESULTS_PANEL_MIN_SIZE = 20;
+// The operand component that draws an area on a map (seeded in migration 0026)
+const MAP_OPERAND_COMPONENT_SLUG = "map";
 
 const { $gettext } = useGettext();
 const toast = useToast();
@@ -114,6 +117,7 @@ const {
 } = useSearchFilters();
 const {
     isExportResultsOpen,
+    isMapFilterOpen: isResultsMapOpen,
     isOperandPanelOpen,
     isRelatedResourcesOpen,
     isSavedSearchesOpen,
@@ -129,7 +133,9 @@ const {
     removeRelatedResource,
     setRelatedResourcesGraphVisible,
     onToggleExportResults,
+    onToggleMapFilter,
     onToggleSavedSearches,
+    openMapFilter,
     onSplitterResizeStart,
     onSplitterResize,
     onSplitterResizeEnd,
@@ -156,12 +162,13 @@ const isDescribeVisible = ref(false);
 // Whether the idle side panel shows the help instead of the relationships of
 // the chosen model
 const isHelpRequested = ref(false);
-const resultsView = ref<typeof RESULTS_VIEW_LIST | typeof RESULTS_VIEW_MAP>(
-    RESULTS_VIEW_LIST,
-);
 // The map is built the first time it is opened, then kept, so switching back
 // and forth keeps its place
 const hasOpenedResultsMap = ref(false);
+// Where a map drawing a spatial filter goes when expanded: over the whole
+// page, query and results included
+const mapExpandTarget = useTemplateRef<HTMLDivElement>("mapExpandTarget");
+provideSpatialFilterExpandTarget(mapExpandTarget);
 const resultsMapTileUrl = ref<string | null>(null);
 const resultsLocationSummary = ref<LocationSummary | null>(null);
 const hasResultsMapFailed = ref(false);
@@ -182,6 +189,8 @@ const {
     prunedPayload,
     hasUnsearchedChanges,
     panelRowId,
+    panelRow,
+    lookups,
     startQuery,
     closeRowPanel,
 } = provideQueryBuilder({
@@ -193,7 +202,7 @@ const {
 
 // Lets result cards offer "Show on map", which opens the results map
 const resultsMapSelection = provideResultsMapSelection({
-    openMap: showResultsMap,
+    openMap: openResultsMap,
 });
 
 // The models a query can start from, as the query builder offers them
@@ -215,6 +224,17 @@ const resultCount = computed<number>(
 
 // A map of results needs results: before the first search there is nothing
 // to show, and a map must not look like a place to start a query
+// A map condition's editor opens as wide as the other map panels
+const isMapOperandRow = computed<boolean>(() => {
+    if (!panelRow.value) {
+        return false;
+    }
+    return (
+        getClauseOperandComponent(panelRow.value.clause, lookups)?.slug ===
+        MAP_OPERAND_COMPONENT_SLUG
+    );
+});
+
 const canShowResultsMap = computed<boolean>(
     () =>
         searchedModelHasLocations.value &&
@@ -257,14 +277,22 @@ watchEffect(async () => {
 watch(searchedGraphSlug, loadSearchedModelHasLocations, { immediate: true });
 
 watch(canShowResultsMap, (canShow) => {
-    if (!canShow) {
-        showResultsList();
+    if (!canShow && isResultsMapOpen.value) {
+        closeSidePanel();
+    }
+});
+
+// A selection belongs to the map (from "Show on map" or a map popup). A
+// report open over the map leaves it open, so this runs once both are closed.
+watch(isResultsMapOpen, (isOpen) => {
+    if (!isOpen) {
+        resultsMapSelection.clear();
     }
 });
 
 watch(panelRowId, (rowId) => {
     if (rowId) {
-        openOperandPanel();
+        openOperandPanel(isMapOperandRow.value ? MAP_PANEL_SIZE : undefined);
         return;
     }
     if (isOperandPanelOpen.value) {
@@ -410,19 +438,17 @@ async function loadSearchedModelHasLocations(
     }
 }
 
-// A selection belongs to the map (from "Show on map" or a map popup), so the
-// list shows no resource as selected
-function showResultsList(): void {
-    resultsView.value = RESULTS_VIEW_LIST;
-    resultsMapSelection.focusRequest.value = null;
-    resultsMapSelection.unpin();
-    resultsMapSelection.selectedResourceId.value = null;
-}
-
-function showResultsMap(): void {
+// The map opens in the side panel, beside the list, as on Simple Search
+function openResultsMap(): void {
     if (!canShowResultsMap.value) return;
     hasOpenedResultsMap.value = true;
-    resultsView.value = RESULTS_VIEW_MAP;
+    openMapFilter();
+}
+
+function onToggleResultsMap(): void {
+    if (!canShowResultsMap.value) return;
+    hasOpenedResultsMap.value = true;
+    onToggleMapFilter();
 }
 
 function searchAppliedQuery(): void {
@@ -582,42 +608,15 @@ function onExportResults(exportRequest: ExportRequest): void {
                     :show-export-results="isExportResultsOpen"
                     :hide-filters-button="true"
                     :hide-time-button="true"
-                    :hide-map-button="true"
+                    :show-map="isResultsMapOpen"
+                    :hide-map-button="!canShowResultsMap"
                     :hide-include-related="true"
                     @update:sort-field="onSortFieldUpdate"
                     @update:sort-direction="onSortDirectionUpdate"
                     @toggle-saved-searches="onToggleSavedSearches"
                     @toggle-export-results="onToggleExportResults"
-                >
-                    <template #view-switch>
-                        <div
-                            v-if="searchedModelHasLocations"
-                            class="results-view-switch"
-                            role="group"
-                            :aria-label="$gettext('Show results as')"
-                        >
-                            <Button
-                                class="results-view-option"
-                                icon="pi pi-list"
-                                size="small"
-                                :label="$gettext('List')"
-                                :aria-pressed="
-                                    resultsView === RESULTS_VIEW_LIST
-                                "
-                                @click="showResultsList"
-                            />
-                            <Button
-                                class="results-view-option"
-                                icon="pi pi-map"
-                                size="small"
-                                :label="$gettext('Map')"
-                                :aria-pressed="resultsView === RESULTS_VIEW_MAP"
-                                :disabled="!canShowResultsMap"
-                                @click="showResultsMap"
-                            />
-                        </div>
-                    </template>
-                </ResultsToolbar>
+                    @toggle-map="onToggleResultsMap"
+                />
                 <Message
                     v-if="searchError"
                     severity="error"
@@ -627,22 +626,11 @@ function onExportResults(exportRequest: ExportRequest): void {
                 </Message>
                 <template v-else-if="searchResults">
                     <SearchResults
-                        v-show="resultsView === RESULTS_VIEW_LIST"
                         :key="searchResultsInstanceKey"
                         :results="searchResults"
                         :is-searching="isSearching"
                         :graph-models="graphs"
                         @request-page="onRequestPage"
-                    />
-                    <ResultsMap
-                        v-if="hasOpenedResultsMap"
-                        v-show="resultsView === RESULTS_VIEW_MAP"
-                        :tile-url="resultsMapTileUrl"
-                        :location-summary="resultsLocationSummary"
-                        :total-count="resultCount"
-                        :is-stale="hasUnsearchedChanges"
-                        :has-failed="hasResultsMapFailed"
-                        @search="onSearch"
                     />
                 </template>
                 <span
@@ -663,6 +651,17 @@ function onExportResults(exportRequest: ExportRequest): void {
                     class="advanced-search-side-panel-content"
                     :class="sidePanelContentClass"
                 >
+                    <ResultsMap
+                        v-if="hasOpenedResultsMap"
+                        v-show="isResultsMapOpen"
+                        :tile-url="resultsMapTileUrl"
+                        :location-summary="resultsLocationSummary"
+                        :total-count="resultCount"
+                        :is-stale="hasUnsearchedChanges"
+                        :has-failed="hasResultsMapFailed"
+                        @search="onSearch"
+                        @close="closeSidePanel()"
+                    />
                     <OperandPanel v-if="isOperandPanelOpen" />
                     <RelationshipGraph
                         v-else-if="isRelatedResourcesOpen"
@@ -693,7 +692,7 @@ function onExportResults(exportRequest: ExportRequest): void {
                         @back="isHelpRequested = false"
                     />
                     <ModelRelationshipsPanel
-                        v-else
+                        v-else-if="!isResultsMapOpen"
                         :graph-slug="root.graphSlug"
                         @open-help="isHelpRequested = true"
                     />
@@ -701,6 +700,10 @@ function onExportResults(exportRequest: ExportRequest): void {
                 <ResultPanelOverlay :host="resultPanelHost" />
             </SplitterPanel>
         </Splitter>
+        <div
+            ref="mapExpandTarget"
+            class="advanced-search-map-expand-target"
+        />
 
         <PayloadAnalyzer
             v-if="prunedPayload"
@@ -748,6 +751,7 @@ body:has(.advanced-search) :is(.p-toast-summary, .p-toast-detail) {
 
 <style scoped>
 .advanced-search {
+    position: relative;
     display: flex;
     flex-direction: column;
     block-size: 100%;
@@ -789,6 +793,15 @@ body:has(.advanced-search) :is(.p-toast-summary, .p-toast-detail) {
     border-radius: 0.2rem;
 }
 
+/* Holds a spatial filter's map while it is expanded. It lets clicks through when
+   empty; the expanded map takes them. */
+.advanced-search .advanced-search-map-expand-target {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+}
+
 .advanced-search .advanced-search-loading {
     block-size: 100%;
 }
@@ -805,60 +818,6 @@ body:has(.advanced-search) :is(.p-toast-summary, .p-toast-detail) {
     flex-direction: column;
     min-inline-size: 0;
     overflow: hidden;
-}
-
-/* List and Map read as one control, the pressed one filled */
-.advanced-search .results-view-switch {
-    display: inline-flex;
-    margin-inline-start: 0.8rem;
-}
-
-.advanced-search .results-view-switch .results-view-option.p-button {
-    gap: 0.4rem;
-    padding-block: 0.4rem;
-    padding-inline: 1rem;
-    border: 0.1rem solid var(--arches-search-icon-btn-border);
-    border-radius: 0;
-    background: var(--arches-search-card-bg);
-    color: var(--arches-search-sec-btn-text);
-    font-size: 1.2rem;
-}
-
-.advanced-search
-    .results-view-switch
-    .results-view-option.p-button:first-child {
-    border-start-start-radius: 0.4rem;
-    border-end-start-radius: 0.4rem;
-}
-
-.advanced-search .results-view-switch .results-view-option.p-button:last-child {
-    border-inline-start: 0;
-    border-start-end-radius: 0.4rem;
-    border-end-end-radius: 0.4rem;
-}
-
-.advanced-search
-    .results-view-switch
-    .results-view-option.p-button:not(:disabled):hover {
-    background: var(--arches-search-sec-btn-hover-bg);
-    color: var(--p-text-color);
-}
-
-.advanced-search
-    .results-view-switch
-    .results-view-option.p-button[aria-pressed="true"] {
-    background: var(--arches-search-primary-muted-bg);
-    color: var(--p-primary-color);
-    font-weight: 700;
-}
-
-/* Arches core forces a #005ecc ring on every button with !important, which
-   is under 3:1 on the dark theme, so this one needs !important too */
-.advanced-search
-    .results-view-switch
-    .results-view-option.p-button:focus-visible {
-    outline: 0.2rem solid var(--p-primary-color) !important;
-    outline-offset: 0.2rem !important;
 }
 
 .advanced-search .advanced-search-error {

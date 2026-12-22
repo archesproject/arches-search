@@ -5,6 +5,7 @@ import { useGettext } from "vue3-gettext";
 import Button from "openvue/button";
 
 import MapComponent from "@/arches_vue_components/components/MapComponent/MapComponent.vue";
+import SidePanelHeader from "@/arches_search/SimpleSearch/components/SidePanelHeader.vue";
 
 import { useLocationConditions } from "@/arches_search/AdvancedSearch/composables/useLocationConditions.ts";
 import { useQueryBuilder } from "@/arches_search/AdvancedSearch/composables/useQueryBuilder.ts";
@@ -26,6 +27,7 @@ import type { LocationSummary } from "@/arches_search/SimpleSearch/types.ts";
 const FIT_PADDING_PIXELS = 48;
 const FIT_MAX_ZOOM = 14;
 const SEARCH_EVENT = "search" as const;
+const CLOSE_EVENT = "close" as const;
 
 const { tileUrl, locationSummary, totalCount, isStale, hasFailed } =
     defineProps<{
@@ -39,6 +41,7 @@ const { tileUrl, locationSummary, totalCount, isStale, hasFailed } =
 
 const emit = defineEmits<{
     (event: typeof SEARCH_EVENT): void;
+    (event: typeof CLOSE_EVENT): void;
 }>();
 
 const { $gettext, $ngettext } = useGettext();
@@ -167,19 +170,16 @@ function addCondition(): void {
         class="results-map"
         :aria-label="$gettext('Map of results')"
     >
+        <SidePanelHeader
+            icon="pi pi-map"
+            :title="$gettext('Results Map')"
+            @close="emit(CLOSE_EVENT)"
+        />
         <div
             class="results-map-note"
             role="note"
         >
             <div class="results-map-note-body">
-                <p class="results-map-count">{{ countText }}</p>
-                <p class="results-map-explanation">
-                    {{
-                        $gettext(
-                            "This map shows where the results are. To change where the search looks, edit a location condition in the query.",
-                        )
-                    }}
-                </p>
                 <div
                     v-if="isStale"
                     class="results-map-stale"
@@ -195,7 +195,16 @@ function addCondition(): void {
                         @click="emit(SEARCH_EVENT)"
                     />
                 </div>
-
+                <div class="results-map-summary">
+                    <p class="results-map-count">{{ countText }}</p>
+                    <p class="results-map-explanation">
+                        {{
+                            $gettext(
+                                "This map shows where the results are. To change where the search looks, edit a location condition in the query.",
+                            )
+                        }}
+                    </p>
+                </div>
                 <div
                     v-if="conditions.length > 0"
                     class="results-map-conditions"
@@ -207,11 +216,6 @@ function addCondition(): void {
                             class="results-map-area-swatch"
                         />
                     </p>
-                    <span class="results-map-conditions-title">
-                        {{
-                            $gettext("Map filters come from these conditions:")
-                        }}
-                    </span>
                     <ul class="results-map-condition-list">
                         <li
                             v-for="condition in conditions"
@@ -283,32 +287,45 @@ function addCondition(): void {
 .results-map {
     display: flex;
     flex: 1;
-    flex-direction: row;
+    flex-direction: column;
     min-block-size: 0;
 }
 
-/* A column beside the map, scrolling on its own when the query has many
-   location conditions */
+/* Above the map, scrolling on its own when the query has many location
+   conditions, so the map keeps most of the panel */
 .results-map .results-map-note {
     display: flex;
     flex-shrink: 0;
     gap: 1rem;
-    inline-size: 30rem;
+    max-block-size: 40%;
     padding-block: 1rem;
     padding-inline: 1.6rem;
     overflow-y: auto;
-    border-inline-end: 0.1rem solid var(--p-content-border-color);
+    border-block-end: 0.1rem solid var(--p-content-border-color);
     background: var(--arches-search-primary-muted-bg);
     color: var(--p-text-color);
     font-size: 1.3rem;
     line-height: 1.5;
 }
 
+/* The summary and the location conditions share the width equally, under
+   the out-of-date warning when there is one */
 .results-map .results-map-note-body {
     display: flex;
     flex: 1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.8rem 2.4rem;
+    min-inline-size: 0;
+}
+
+/* The count is the explanation's title */
+.results-map .results-map-summary {
+    display: flex;
+    flex: 1 1 0;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.2rem;
     min-inline-size: 0;
 }
 
@@ -321,19 +338,18 @@ function addCondition(): void {
     font-weight: 700;
 }
 
-/* Sets the filters apart from the explanation above them. The swatch
-   beside it echoes how the map shades the filters' areas. */
+/* The swatch beside it echoes how the map shades the filters' areas */
 .results-map .results-map-note-body .results-map-filters-title {
     display: flex;
     align-items: center;
     gap: 0.6rem;
-    padding-block-start: 1rem;
 }
 
 /* Styled as Advanced Search's other warnings, so an out-of-date map is
    hard to miss */
 .results-map .results-map-note-body .results-map-stale {
     display: flex;
+    flex-basis: 100%;
     flex-direction: column;
     align-items: center;
     gap: 0.8rem;
@@ -377,12 +393,10 @@ function addCondition(): void {
 
 .results-map .results-map-conditions {
     display: flex;
+    flex: 1 1 0;
     flex-direction: column;
     gap: 0.2rem;
-}
-
-.results-map .results-map-conditions-title {
-    color: var(--p-text-muted-color);
+    min-inline-size: 0;
 }
 
 .results-map .results-map-condition-list {
@@ -440,7 +454,7 @@ function addCondition(): void {
     display: flex;
     flex: 1;
     flex-direction: column;
-    min-block-size: 0;
+    min-block-size: 24rem;
     min-inline-size: 0;
 }
 

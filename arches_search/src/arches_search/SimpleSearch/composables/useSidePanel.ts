@@ -78,6 +78,8 @@ export function useSidePanel(
     // activeSidePanel is never null.
     const activeSidePanel = ref<SidePanelType>(IDLE_PANEL);
     const sidePanelBasis = ref(PANEL_SIZES[IDLE_PANEL]);
+    // The width the active panel last opened at, before any user resizing
+    let requestedPanelSize = PANEL_SIZES[IDLE_PANEL];
     const isSplitterResizing = ref(false);
     const isSidePanelVisible = ref(true);
     const relatedResources = ref<RelatedResource[]>([]);
@@ -178,29 +180,40 @@ export function useSidePanel(
         }
     }
 
-    function applyPanel(nextPanel: SidePanelType): void {
+    function applyPanel(nextPanel: SidePanelType, panelSize: number): void {
         if (nextPanel !== RELATED_RESOURCES_PANEL) {
             relatedResources.value = [];
         }
         activeSidePanel.value = nextPanel;
-        sidePanelBasis.value = PANEL_SIZES[nextPanel];
+        sidePanelBasis.value = panelSize;
+        requestedPanelSize = panelSize;
         basisBeforeGraph = null;
         basisWithGraph = null;
         isSidePanelVisible.value = true;
     }
 
-    function switchToPanel(nextPanel: SidePanelType): void {
+    // A panel already open keeps a width the user chose, unless it is asked
+    // for a different width than it opened at (an operand panel moving from
+    // a date to a map, say)
+    function switchToPanel(
+        nextPanel: SidePanelType,
+        panelSize: number = PANEL_SIZES[nextPanel],
+    ): void {
         clearSwitchTimer();
         resultPanelHost.close();
 
         if (nextPanel === activeSidePanel.value) {
+            if (panelSize !== requestedPanelSize) {
+                sidePanelBasis.value = panelSize;
+                requestedPanelSize = panelSize;
+            }
             isSidePanelVisible.value = true;
             return;
         }
 
         isSidePanelVisible.value = false;
         switchTimer = setTimeout(() => {
-            applyPanel(nextPanel);
+            applyPanel(nextPanel, panelSize);
             switchTimer = null;
         }, SIDE_PANEL_SWITCH_DELAY_MS);
     }
@@ -342,8 +355,11 @@ export function useSidePanel(
         switchToPanel(MAP_FILTER_PANEL);
     }
 
-    function openOperandPanel(): void {
-        switchToPanel(OPERAND_PANEL);
+    // An operand editor that needs more room, such as a map, asks for it
+    function openOperandPanel(
+        panelSize: number = PANEL_SIZES[OPERAND_PANEL],
+    ): void {
+        switchToPanel(OPERAND_PANEL, panelSize);
     }
 
     onUnmounted(clearSwitchTimer);
