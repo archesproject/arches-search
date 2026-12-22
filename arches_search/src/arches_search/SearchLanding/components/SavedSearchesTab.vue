@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, useTemplateRef, watch } from "vue";
 import { useGettext } from "vue3-gettext";
 import { useRouter } from "vue-router";
 
@@ -7,6 +7,7 @@ import Button from "openvue/button";
 import IconField from "openvue/iconfield";
 import InputIcon from "openvue/inputicon";
 import InputText from "openvue/inputtext";
+import Paginator from "openvue/paginator";
 import Select from "openvue/select";
 import Skeleton from "openvue/skeleton";
 import { useToast } from "openvue/usetoast";
@@ -37,6 +38,8 @@ import type { SavedSearch } from "@/arches_search/SimpleSearch/types.ts";
 
 const RUN_SEARCH_EVENT = "run-search" as const;
 const PLACEHOLDER_CARD_COUNT = 8;
+// A multiple of 2, 3 and 4, so a full page fills the grid's last row.
+const PAGE_SIZE = 12;
 const ERROR_TOAST_LIFE_MILLISECONDS = 5000;
 
 interface ScopeOption {
@@ -75,6 +78,8 @@ const { searchesByScope, isLoading, hasLoadError, removeSearch } =
 const activeScope = ref<SavedSearchScope>(MINE_SCOPE);
 const filterText = ref("");
 const sortValue = ref<SavedSearchSortValue>(SORT_NEWEST);
+const firstIndex = ref(0);
+const summaryElement = useTemplateRef<HTMLElement>("summary");
 
 const scopeOptions: ScopeOption[] = [
     { value: MINE_SCOPE, label: $gettext("My searches"), icon: "pi pi-user" },
@@ -117,6 +122,14 @@ const visibleSearches = computed<SavedSearch[]>(() =>
     ),
 );
 
+const pageSearches = computed<SavedSearch[]>(() =>
+    visibleSearches.value.slice(firstIndex.value, firstIndex.value + PAGE_SIZE),
+);
+
+const hasMultiplePages = computed<boolean>(
+    () => visibleSearches.value.length > PAGE_SIZE,
+);
+
 const trimmedFilterText = computed<string>(() => filterText.value.trim());
 
 const isMineScope = computed<boolean>(() => activeScope.value === MINE_SCOPE);
@@ -125,6 +138,9 @@ const summary = computed<string>(() => {
     const total = scopeSearches.value.length;
     if (total === 0) {
         return "";
+    }
+    if (hasMultiplePages.value) {
+        return pageRangeSummary();
     }
     if (trimmedFilterText.value) {
         return $ngettext(
@@ -145,6 +161,53 @@ const summary = computed<string>(() => {
 const otherScopeLabel = computed<string>(() =>
     isMineScope.value ? $gettext("Shared with me") : $gettext("My searches"),
 );
+
+watch([activeScope, filterText, sortValue], () => {
+    firstIndex.value = 0;
+});
+
+// Deleting the only card on the last page would leave an empty page.
+watch(
+    () => visibleSearches.value.length,
+    (searchCount) => {
+        if (firstIndex.value >= searchCount) {
+            const lastPage = Math.max(
+                Math.ceil(searchCount / PAGE_SIZE) - 1,
+                0,
+            );
+            firstIndex.value = lastPage * PAGE_SIZE;
+        }
+    },
+);
+
+function pageRangeSummary(): string {
+    const shownCount = visibleSearches.value.length;
+    const range = {
+        first: String(firstIndex.value + 1),
+        last: String(pageSearches.value.length + firstIndex.value),
+        shown: String(shownCount),
+        total: String(scopeSearches.value.length),
+    };
+    if (trimmedFilterText.value) {
+        return $ngettext(
+            "Showing %{first}–%{last} of %{shown} matching search (%{total} in all)",
+            "Showing %{first}–%{last} of %{shown} matching searches (%{total} in all)",
+            shownCount,
+            range,
+        );
+    }
+    return $ngettext(
+        "Showing %{first}–%{last} of %{shown} search",
+        "Showing %{first}–%{last} of %{shown} searches",
+        shownCount,
+        range,
+    );
+}
+
+// Bring the top of the new page into view when the controls below it are used.
+function onPageChange(): void {
+    summaryElement.value?.scrollIntoView({ block: "nearest" });
+}
 
 function scopeCount(scope: SavedSearchScope): number {
     return searchesInScope.value[scope].length;
@@ -241,6 +304,7 @@ async function onDeleteSearch(search: SavedSearch): Promise<void> {
         </div>
 
         <p
+            ref="summary"
             class="saved-searches-summary"
             aria-live="polite"
         >
@@ -292,24 +356,33 @@ async function onDeleteSearch(search: SavedSearch): Promise<void> {
             </h3>
         </div>
 
-        <div
-            v-else-if="visibleSearches.length > 0"
-            class="saved-search-card-grid"
-        >
-            <SavedSearchCard
-                v-for="search in visibleSearches"
-                :key="search.savedsearchid"
-                :name="search.name"
-                :description="search.description"
-                :created-at="search.created_at"
-                :is-dynamic="isDynamicQuery(search)"
-                :owner-name="isMineScope ? null : search.creator.username"
-                :can-delete="isMineScope"
-                :filter-text="filterText"
-                @run="onRunSearch(search)"
-                @delete="onDeleteSearch(search)"
+        <template v-else-if="visibleSearches.length > 0">
+            <div class="saved-search-card-grid">
+                <SavedSearchCard
+                    v-for="search in pageSearches"
+                    :key="search.savedsearchid"
+                    :name="search.name"
+                    :description="search.description"
+                    :created-at="search.created_at"
+                    :is-dynamic="isDynamicQuery(search)"
+                    :owner-name="isMineScope ? null : search.creator.username"
+                    :can-delete="isMineScope"
+                    :filter-text="filterText"
+                    @run="onRunSearch(search)"
+                    @delete="onDeleteSearch(search)"
+                />
+            </div>
+
+            <Paginator
+                v-if="hasMultiplePages"
+                v-model:first="firstIndex"
+                class="saved-searches-paginator"
+                template="PrevPageLink PageLinks NextPageLink"
+                :rows="PAGE_SIZE"
+                :total-records="visibleSearches.length"
+                @page="onPageChange"
             />
-        </div>
+        </template>
 
         <div
             v-else-if="trimmedFilterText"
@@ -505,6 +578,11 @@ async function onDeleteSearch(search: SavedSearch): Promise<void> {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(28rem, 1fr));
     gap: 1.2rem;
+}
+
+.saved-searches-tab .saved-searches-paginator :deep(.p-paginator) {
+    padding: 0;
+    background: transparent;
 }
 
 .saved-searches-tab .saved-search-placeholder {
