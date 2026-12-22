@@ -1,6 +1,8 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import OpenVue from "openvue/config";
+
 import SavedSearchesTab from "@/arches_search/SearchLanding/components/SavedSearchesTab.vue";
 
 import {
@@ -149,6 +151,17 @@ const SHARED = [
     }),
 ];
 
+// Numbered so newest first is also counting order: search-01 is the newest.
+function makeNumberedSearches(count: number): SavedSearch[] {
+    return Array.from({ length: count }, (_, index) => {
+        const number = String(index + 1).padStart(2, "0");
+        return makeSearch(`search-${number}`, {
+            description: index % 2 === 1 ? "even" : "",
+            created_at: new Date(Date.UTC(2026, 10, 30 - index)).toISOString(),
+        });
+    });
+}
+
 function respondWith(mine: SavedSearch[], shared: SavedSearch[]): void {
     vi.mocked(getSavedSearches).mockImplementation(async (scope) =>
         scope === "shared" ? shared : mine,
@@ -156,7 +169,9 @@ function respondWith(mine: SavedSearch[], shared: SavedSearch[]): void {
 }
 
 async function mountTab() {
-    const wrapper = mount(SavedSearchesTab);
+    const wrapper = mount(SavedSearchesTab, {
+        global: { plugins: [OpenVue] },
+    });
     await flushPromises();
     return wrapper;
 }
@@ -173,6 +188,20 @@ function scopeTab(wrapper: TabWrapper, label: string) {
     return wrapper
         .findAll(".saved-searches-scope-option")
         .find((tab) => tab.text().includes(label))!;
+}
+
+function pageButtons(wrapper: TabWrapper) {
+    return wrapper.findAll(".saved-searches-paginator .p-paginator-page");
+}
+
+function pageButton(wrapper: TabWrapper, page: number) {
+    return pageButtons(wrapper).find(
+        (button) => button.text() === String(page),
+    )!;
+}
+
+function summaryText(wrapper: TabWrapper): string {
+    return wrapper.find(".saved-searches-summary").text();
 }
 
 function buttonLabelled(
@@ -381,6 +410,115 @@ describe("SavedSearchesTab", () => {
         );
         expect(deleteSavedSearch).not.toHaveBeenCalled();
     });
+    describe("paging", () => {
+        const scrollIntoView = vi.fn();
+
+        beforeEach(() => {
+            scrollIntoView.mockReset();
+            Element.prototype.scrollIntoView = scrollIntoView;
+            respondWith(makeNumberedSearches(30), SHARED);
+        });
+
+        it("shows 12 searches a page and pages through the rest", async () => {
+            const wrapper = await mountTab();
+
+            expect(cardNames(wrapper)).toHaveLength(12);
+            expect(cardNames(wrapper)[0]).toBe("search-01");
+            expect(summaryText(wrapper)).toBe("Showing 1–12 of 30 searches");
+            expect(pageButtons(wrapper)).toHaveLength(3);
+
+            await pageButton(wrapper, 3).trigger("click");
+
+            expect(cardNames(wrapper)).toEqual([
+                "search-25",
+                "search-26",
+                "search-27",
+                "search-28",
+                "search-29",
+                "search-30",
+            ]);
+            expect(summaryText(wrapper)).toBe("Showing 25–30 of 30 searches");
+            expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+        });
+
+        it("has no page controls when every search fits on one page", async () => {
+            respondWith(makeNumberedSearches(12), SHARED);
+            const wrapper = await mountTab();
+
+            expect(cardNames(wrapper)).toHaveLength(12);
+            expect(wrapper.find(".saved-searches-paginator").exists()).toBe(
+                false,
+            );
+            expect(summaryText(wrapper)).toBe("12 searches");
+        });
+
+        it("pages the filtered searches and says how many there are in all", async () => {
+            const wrapper = await mountTab();
+
+            await wrapper.find("input").setValue("even");
+
+            expect(cardNames(wrapper)).toHaveLength(12);
+            expect(cardNames(wrapper)[0]).toBe("search-02");
+            expect(summaryText(wrapper)).toBe(
+                "Showing 1–12 of 15 matching searches (30 in all)",
+            );
+            expect(pageButtons(wrapper)).toHaveLength(2);
+        });
+
+        it("goes back to the first page when a filter leaves fewer searches than the page started at", async () => {
+            const wrapper = await mountTab();
+
+            await pageButton(wrapper, 3).trigger("click");
+            await wrapper.find("input").setValue("even");
+
+            expect(cardNames(wrapper)[0]).toBe("search-02");
+            expect(summaryText(wrapper)).toBe(
+                "Showing 1–12 of 15 matching searches (30 in all)",
+            );
+        });
+
+        it("goes back to the first page when the filter, sort or scope changes", async () => {
+            const wrapper = await mountTab();
+
+            await pageButton(wrapper, 2).trigger("click");
+            await wrapper.find("select").setValue("oldest");
+            expect(cardNames(wrapper)[0]).toBe("search-30");
+
+            await pageButton(wrapper, 2).trigger("click");
+            await wrapper.find("input").setValue("search");
+            expect(cardNames(wrapper)[0]).toBe("search-30");
+
+            await pageButton(wrapper, 2).trigger("click");
+            await scopeTab(wrapper, "Shared with me").trigger("click");
+            await scopeTab(wrapper, "My searches").trigger("click");
+            expect(summaryText(wrapper)).toContain("Showing 1–12");
+        });
+
+        it("moves back a page when the last search on the last page is deleted", async () => {
+            vi.mocked(deleteSavedSearch).mockResolvedValue();
+            respondWith(makeNumberedSearches(13), SHARED);
+            const wrapper = await mountTab();
+
+            await pageButton(wrapper, 2).trigger("click");
+            expect(cardNames(wrapper)).toEqual(["search-13"]);
+
+            const lastCard = wrapper.find(".saved-search-card");
+            await buttonLabelled(lastCard, "Delete").trigger("click");
+            await buttonLabelled(
+                lastCard.find(".saved-search-card-confirm"),
+                "Delete",
+            ).trigger("click");
+            await flushPromises();
+
+            expect(cardNames(wrapper)).toHaveLength(12);
+            expect(cardNames(wrapper)[0]).toBe("search-01");
+            expect(wrapper.find(".saved-searches-paginator").exists()).toBe(
+                false,
+            );
+            expect(summaryText(wrapper)).toBe("12 searches");
+        });
+    });
+
     describe("in Advanced Search", () => {
         const ADVANCED_DEFINITION = {
             terms: [],
