@@ -20,6 +20,7 @@ import type {
     ResourceFieldFilter,
     ResourceFieldMetadata,
     SavedSearch,
+    SavedSearchChanges,
     SearchDefinition,
     SearchRequestTerm,
     SortSpec,
@@ -205,6 +206,28 @@ export async function createSavedSearch(
                 description,
                 query_definition: queryDefinition,
             }),
+        },
+    );
+    if (!response.ok) {
+        throw new Error(response.statusText);
+    }
+    return response.json();
+}
+
+/** Changes one of the user's own saved searches. */
+export async function updateSavedSearch(
+    savedsearchid: string,
+    changes: SavedSearchChanges,
+): Promise<SavedSearch> {
+    const response = await fetch(
+        generateArchesURL("arches_search:saved_search", { savedsearchid }),
+        {
+            method: "PATCH",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": Cookies.get("csrftoken") || "",
+            },
+            body: JSON.stringify(changes),
         },
     );
     if (!response.ok) {

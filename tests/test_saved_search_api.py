@@ -378,3 +378,139 @@ class SavedSearchAPITest(TestCase):
             reverse("saved_search", kwargs={"savedsearchid": uuid.uuid4()})
         )
         self.assertEqual(response.status_code, 404)
+
+    # --- PATCH ---
+
+    def _patch_search(self, savedsearchid, body):
+        return self.client.patch(
+            reverse("saved_search", kwargs={"savedsearchid": savedsearchid}),
+            json.dumps(body),
+            content_type="application/json",
+        )
+
+    def test_patch_by_creator_replaces_query_definition(self):
+        search = SavedSearch.objects.create(
+            name="To Update",
+            description="Keep me",
+            query_definition=SAMPLE_QUERY,
+            creator=self.alice,
+        )
+        new_query = {"terms": [], "queries": {"advancedQuery": {"graph_slug": "x"}}}
+
+        self.client.force_login(self.alice)
+        response = self._patch_search(
+            search.savedsearchid, {"query_definition": new_query}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(json.loads(response.content)["query_definition"], new_query)
+        search.refresh_from_db()
+        self.assertEqual(search.query_definition, new_query)
+        self.assertEqual(search.name, "To Update")
+        self.assertEqual(search.description, "Keep me")
+
+    def test_patch_changes_name_and_description_only(self):
+        search = SavedSearch.objects.create(
+            name="Original", query_definition=SAMPLE_QUERY, creator=self.alice
+        )
+
+        self.client.force_login(self.alice)
+        response = self._patch_search(
+            search.savedsearchid,
+            {"name": "  Renamed  ", "description": " New notes "},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(json.loads(response.content)["name"], "Renamed")
+        search.refresh_from_db()
+        self.assertEqual(search.name, "Renamed")
+        self.assertEqual(search.description, "New notes")
+        self.assertEqual(search.query_definition, SAMPLE_QUERY)
+
+    def test_patch_can_change_every_field_at_once(self):
+        search = SavedSearch.objects.create(
+            name="Original", query_definition=SAMPLE_QUERY, creator=self.alice
+        )
+        new_query = {"terms": []}
+
+        self.client.force_login(self.alice)
+        self._patch_search(
+            search.savedsearchid,
+            {"name": "Renamed", "description": "", "query_definition": new_query},
+        )
+
+        search.refresh_from_db()
+        self.assertEqual(search.name, "Renamed")
+        self.assertEqual(search.description, "")
+        self.assertEqual(search.query_definition, new_query)
+
+    def test_patch_blank_name_returns_400(self):
+        search = SavedSearch.objects.create(
+            name="Original", query_definition=SAMPLE_QUERY, creator=self.alice
+        )
+
+        self.client.force_login(self.alice)
+        response = self._patch_search(
+            search.savedsearchid, {"name": "   ", "description": "Changed"}
+        )
+
+        self.assertEqual(response.status_code, 400)
+        search.refresh_from_db()
+        self.assertEqual(search.name, "Original")
+        self.assertEqual(search.description, "")
+
+    def test_patch_too_long_name_returns_400(self):
+        search = SavedSearch.objects.create(
+            name="Original", query_definition=SAMPLE_QUERY, creator=self.alice
+        )
+
+        self.client.force_login(self.alice)
+        response = self._patch_search(search.savedsearchid, {"name": "x" * 256})
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_patch_non_object_query_definition_returns_400(self):
+        search = SavedSearch.objects.create(
+            name="Original", query_definition=SAMPLE_QUERY, creator=self.alice
+        )
+
+        self.client.force_login(self.alice)
+        response = self._patch_search(
+            search.savedsearchid, {"query_definition": ["not", "an", "object"]}
+        )
+
+        self.assertEqual(response.status_code, 400)
+        search.refresh_from_db()
+        self.assertEqual(search.query_definition, SAMPLE_QUERY)
+
+    def test_patch_with_no_fields_returns_400(self):
+        search = SavedSearch.objects.create(
+            name="To Update", query_definition=SAMPLE_QUERY, creator=self.alice
+        )
+
+        self.client.force_login(self.alice)
+        response = self._patch_search(search.savedsearchid, {})
+
+        self.assertEqual(response.status_code, 400)
+        search.refresh_from_db()
+        self.assertEqual(search.query_definition, SAMPLE_QUERY)
+
+    def test_patch_by_non_creator_returns_404(self):
+        search = SavedSearch.objects.create(
+            name="Alice's Search", query_definition=SAMPLE_QUERY, creator=self.alice
+        )
+        SharedSearchXUser.objects.create(saved_search=search, user=self.bob)
+
+        self.client.force_login(self.bob)
+        response = self._patch_search(
+            search.savedsearchid, {"query_definition": {"terms": []}}
+        )
+
+        self.assertEqual(response.status_code, 404)
+        search.refresh_from_db()
+        self.assertEqual(search.query_definition, SAMPLE_QUERY)
+
+    def test_patch_nonexistent_returns_404(self):
+        self.client.force_login(self.alice)
+        response = self._patch_search(uuid.uuid4(), {"query_definition": {}})
+        self.assertEqual(response.status_code, 404)
