@@ -352,7 +352,7 @@ function addCondition(): void {
 .results-map .results-map-note-body .results-map-stale {
     display: flex;
     flex-basis: 100%;
-    flex-direction: column;
+    flex-direction: row;
     align-items: center;
     gap: 0.8rem;
     padding: 1rem;
@@ -370,10 +370,10 @@ function addCondition(): void {
     padding-block: 0.4rem;
     padding-inline: 1.2rem;
     border: 0.1rem solid var(--arches-search-warn-message-text);
-    border-radius: 0.4rem;
+    border-radius: 0.2rem;
     background: var(--arches-search-warn-message-text);
     color: var(--arches-search-warn-bg);
-    font-size: 1.2rem;
+    font-size: 1.3rem;
     font-weight: 600;
 }
 
