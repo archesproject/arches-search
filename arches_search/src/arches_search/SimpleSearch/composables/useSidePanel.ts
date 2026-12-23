@@ -1,5 +1,12 @@
 import { computed, onUnmounted, provide, ref } from "vue";
+
+import { provideResultPanelHost } from "@/arches_search/ResultPanels/composables/useResultPanelHost.ts";
+import { DEFAULT_RESULT_PANELS } from "@/arches_search/ResultPanels/registry.ts";
+import { provideRelatedResourceIds } from "@/arches_search/SimpleSearch/composables/useRelatedResourceIds.ts";
+import { MAP_PANEL_SIZE } from "@/arches_search/SimpleSearch/side-panel-sizes.ts";
+
 import type { CSSProperties } from "vue";
+import type { ResultPanelDefinition } from "@/arches_search/ResultPanels/types.ts";
 
 const SIDE_PANEL_SIZE = 40;
 const IDLE_PANEL_SIZE = 27;
@@ -54,19 +61,26 @@ const PANEL_SIZES: Record<SidePanelType, number> = {
     [IDLE_PANEL]: IDLE_PANEL_SIZE,
     [ATTRIBUTE_FILTERS_PANEL]: 27,
     [TIME_FILTER_PANEL]: SIDE_PANEL_SIZE,
-    [MAP_FILTER_PANEL]: 65,
+    [MAP_FILTER_PANEL]: MAP_PANEL_SIZE,
     [SAVED_SEARCHES_PANEL]: 27,
     [EXPORT_RESULTS_PANEL]: 27,
     [RELATED_RESOURCES_PANEL]: RELATED_RESOURCES_PANEL_SIZE,
     [OPERAND_PANEL]: SIDE_PANEL_SIZE,
 };
 
-export function useSidePanel() {
+// Also hosts the page's result panels (a result's report, ...), which slide
+// in over the side panel: opening one widens the side panel to the panel's
+// minimum, and opening a side panel closes it.
+export function useSidePanel(
+    resultPanelDefinitions: ResultPanelDefinition[] = DEFAULT_RESULT_PANELS,
+) {
     // The side panel always shows *something* — it defaults to the idle
     // "explore your results" tile grid rather than collapsing away, so
     // activeSidePanel is never null.
     const activeSidePanel = ref<SidePanelType>(IDLE_PANEL);
     const sidePanelBasis = ref(PANEL_SIZES[IDLE_PANEL]);
+    // The width the active panel last opened at, before any user resizing
+    let requestedPanelSize = PANEL_SIZES[IDLE_PANEL];
     const isSplitterResizing = ref(false);
     const isSidePanelVisible = ref(true);
     const relatedResources = ref<RelatedResource[]>([]);
@@ -76,6 +90,14 @@ export function useSidePanel() {
     let basisBeforeGraph: number | null = null;
     // How wide it was made, to tell whether the user has resized it since
     let basisWithGraph: number | null = null;
+    // The same two, for a result panel
+    let basisBeforeResultPanel: number | null = null;
+    let basisWithResultPanel: number | null = null;
+
+    const resultPanelHost = provideResultPanelHost(resultPanelDefinitions, {
+        onOpen: widenForResultPanel,
+        onClose: narrowAfterResultPanel,
+    });
 
     const isIdle = computed<boolean>(
         () => activeSidePanel.value === IDLE_PANEL,
@@ -159,28 +181,40 @@ export function useSidePanel() {
         }
     }
 
-    function applyPanel(nextPanel: SidePanelType): void {
+    function applyPanel(nextPanel: SidePanelType, panelSize: number): void {
         if (nextPanel !== RELATED_RESOURCES_PANEL) {
             relatedResources.value = [];
         }
         activeSidePanel.value = nextPanel;
-        sidePanelBasis.value = PANEL_SIZES[nextPanel];
+        sidePanelBasis.value = panelSize;
+        requestedPanelSize = panelSize;
         basisBeforeGraph = null;
         basisWithGraph = null;
         isSidePanelVisible.value = true;
     }
 
-    function switchToPanel(nextPanel: SidePanelType): void {
+    // A panel already open keeps a width the user chose, unless it is asked
+    // for a different width than it opened at (an operand panel moving from
+    // a date to a map, say)
+    function switchToPanel(
+        nextPanel: SidePanelType,
+        panelSize: number = PANEL_SIZES[nextPanel],
+    ): void {
         clearSwitchTimer();
+        resultPanelHost.close();
 
         if (nextPanel === activeSidePanel.value) {
+            if (panelSize !== requestedPanelSize) {
+                sidePanelBasis.value = panelSize;
+                requestedPanelSize = panelSize;
+            }
             isSidePanelVisible.value = true;
             return;
         }
 
         isSidePanelVisible.value = false;
         switchTimer = setTimeout(() => {
-            applyPanel(nextPanel);
+            applyPanel(nextPanel, panelSize);
             switchTimer = null;
         }, SIDE_PANEL_SWITCH_DELAY_MS);
     }
@@ -233,11 +267,47 @@ export function useSidePanel() {
     }
 
     provide("viewRelatedResource", viewRelatedResource);
+    provideRelatedResourceIds(
+        computed<string[]>(() =>
+            relatedResources.value.map((related) => related.id),
+        ),
+    );
 
     function toggleSidePanel(panelType: SidePanelType): void {
+        // Its button, pressed while a result panel covers it, uncovers it
+        // rather than closing it
+        if (
+            resultPanelHost.openPanel.value !== null &&
+            activeSidePanel.value === panelType
+        ) {
+            resultPanelHost.close();
+            return;
+        }
         const next =
             activeSidePanel.value === panelType ? IDLE_PANEL : panelType;
         switchToPanel(next);
+    }
+
+    // Like the relationship graph: a side panel already as wide is left as it
+    // is, and so is one the user has resized while the result panel was open.
+    function widenForResultPanel(definition: ResultPanelDefinition): void {
+        basisBeforeResultPanel ??= sidePanelBasis.value;
+        sidePanelBasis.value = Math.max(
+            sidePanelBasis.value,
+            definition.minSidePanelSize,
+        );
+        basisWithResultPanel = sidePanelBasis.value;
+    }
+
+    function narrowAfterResultPanel(): void {
+        if (
+            basisBeforeResultPanel !== null &&
+            sidePanelBasis.value === basisWithResultPanel
+        ) {
+            sidePanelBasis.value = basisBeforeResultPanel;
+        }
+        basisBeforeResultPanel = null;
+        basisWithResultPanel = null;
     }
 
     function onSplitterResize(event: SplitterResizeEvent): void {
@@ -291,8 +361,11 @@ export function useSidePanel() {
         switchToPanel(MAP_FILTER_PANEL);
     }
 
-    function openOperandPanel(): void {
-        switchToPanel(OPERAND_PANEL);
+    // An operand editor that needs more room, such as a map, asks for it
+    function openOperandPanel(
+        panelSize: number = PANEL_SIZES[OPERAND_PANEL],
+    ): void {
+        switchToPanel(OPERAND_PANEL, panelSize);
     }
 
     onUnmounted(clearSwitchTimer);
@@ -312,6 +385,7 @@ export function useSidePanel() {
         isRelatedResourcesOpen,
         isOperandPanelOpen,
         relatedResources,
+        resultPanelHost,
         resultsPanelSize,
         visibleSidePanelSize,
         sidePanelMinSize,

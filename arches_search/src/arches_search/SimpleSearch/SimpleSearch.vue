@@ -19,6 +19,7 @@ import SplitterPanel from "openvue/splitterpanel";
 import Toast from "openvue/toast";
 
 import SearchNavLinks from "@/arches_search/components/SearchNavLinks/SearchNavLinks.vue";
+import ResultPanelOverlay from "@/arches_search/ResultPanels/ResultPanelOverlay.vue";
 import SearchResults from "@/arches_search/SearchResults/SearchResults.vue";
 import ActiveFilters from "@/arches_search/SimpleSearch/components/ActiveFilters.vue";
 import AttributeFilters from "@/arches_search/SimpleSearch/components/attribute-filters/AttributeFilters.vue";
@@ -58,6 +59,7 @@ import {
 import { useResultsExport } from "@/arches_search/SimpleSearch/composables/useResultsExport.ts";
 import { provideResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
 import { useSidePanel } from "@/arches_search/SimpleSearch/composables/useSidePanel.ts";
+import { provideSearchMapExpandTarget } from "@/arches_search/SimpleSearch/composables/useSearchMapExpandTarget.ts";
 import { applyPendingSearch } from "@/arches_search/SimpleSearch/utils/apply-pending-search.ts";
 import {
     sortDirectionForSpecs,
@@ -154,6 +156,7 @@ const {
     isTimeFilterOpen,
     isRelatedResourcesOpen,
     relatedResources,
+    resultPanelHost,
     resultsPanelSize,
     visibleSidePanelSize,
     sidePanelMinSize,
@@ -177,7 +180,11 @@ const {
 const { exportState, exportResults } = useResultsExport();
 const mapFilterPanel =
     useTemplateRef<InstanceType<typeof MapFilterPanel>>("mapFilterPanel");
-provideResultsMapSelection({ openMap: openMapToView });
+const mapExpandTarget = useTemplateRef<HTMLDivElement>("mapExpandTarget");
+provideSearchMapExpandTarget(mapExpandTarget);
+const resultsMapSelection = provideResultsMapSelection({
+    openMap: openMapToView,
+});
 
 const graphModels = ref<GraphModel[]>([]);
 // Set each time the map opens: Map Tools opens with it when the user opened
@@ -402,6 +409,14 @@ const allActiveFilters = computed<ActiveFilter[]>(() =>
         (activeFilter): activeFilter is ActiveFilter => activeFilter !== null,
     ),
 );
+
+// A selection belongs to the map (from "Show on map" or a map popup). A
+// report open over the map leaves it open, so this runs once both are closed.
+watch(isMapFilterOpen, (isOpen) => {
+    if (!isOpen) {
+        resultsMapSelection.clear();
+    }
+});
 
 watch(isExportResultsOpen, (isOpen) => {
     if (!isOpen) {
@@ -797,8 +812,13 @@ async function applySavedSearch(
                             @open-export-results="onToggleExportResults"
                         />
                     </div>
+                    <ResultPanelOverlay :host="resultPanelHost" />
                 </SplitterPanel>
             </Splitter>
+            <div
+                ref="mapExpandTarget"
+                class="map-expand-target"
+            />
         </div>
     </div>
 
@@ -871,10 +891,19 @@ async function applySavedSearch(
 }
 
 .simple-search .body {
+    position: relative;
     display: flex;
     flex: 1;
     min-block-size: 0;
     overflow: hidden;
+}
+
+/* An expanded map covers the results and side panel, below the search bar */
+.simple-search .body .map-expand-target {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
 }
 
 .simple-search .splitter {
@@ -892,7 +921,9 @@ async function applySavedSearch(
     background-color: var(--p-content-background);
 }
 
+/* Positioned for the result panel overlay that slides in over it */
 .simple-search .side-panel {
+    position: relative;
     display: flex;
     flex-direction: column;
     overflow: hidden;
