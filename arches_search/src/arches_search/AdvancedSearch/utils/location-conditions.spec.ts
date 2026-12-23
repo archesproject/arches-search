@@ -89,7 +89,7 @@ function root(items: QueryBuilderItem[]): QueryBuilderGroup {
 }
 
 describe("collectLocationConditions", () => {
-    it("finds finished location conditions at any depth, on related records too", () => {
+    it("finds finished location conditions at any depth, on related resources too", () => {
         const conditions = collectLocationConditions(
             root([
                 row(

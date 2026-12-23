@@ -73,10 +73,10 @@ const emptyHint = computed<string>(() => {
         // it has been searched; until then older results may be
         return hasUnsearchedChanges.value
             ? $gettext(
-                  "No conditions yet, so Search will find every record of this model. Add conditions to narrow it down.",
+                  "No conditions yet, so Search will find every resource of this model. Add conditions to narrow it down.",
               )
             : $gettext(
-                  "Showing every record of this model. Add conditions to narrow it down.",
+                  "Showing every resource of this model. Add conditions to narrow it down.",
               );
     }
     return $gettext("Empty group. Add conditions with the buttons below.");
@@ -116,7 +116,7 @@ function groupEmptyMessage(
         graphs.value.find((graph) => graph.slug === item.targetGraphSlug)
             ?.name ?? item.targetGraphSlug;
     return $gettext(
-        "Any related %{model} record counts. Add conditions to narrow it down.",
+        "Any related %{model} resource counts. Add conditions to narrow it down.",
         { model: targetGraphName },
     );
 }

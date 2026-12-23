@@ -72,7 +72,7 @@ const hasRelatedModels = computed<boolean>(
 
 const introText = computed<string>(() =>
     $gettext(
-        "%{model} records can be searched by the records they are linked to. Choose a field below to add a Relationship filter that follows it.",
+        "%{model} resources can be searched by the resources they are linked to. Choose a field below to add a linked resource condition that follows it.",
         { model: anchorName.value },
         true,
     ),
@@ -153,7 +153,7 @@ function visibleFields(row: LinkRow): ModelLinkField[] {
 
 function addFilterLabel(row: LinkRow, field: ModelLinkField): string {
     return $gettext(
-        "Add relationship filter: %{field} (%{model})",
+        "Add linked resource condition: %{field} (%{model})",
         { field: field.label, model: row.otherName },
         true,
     );
@@ -176,7 +176,7 @@ function addRelationshipFilter(row: LinkRow, field: ModelLinkField): void {
     announcement.value = "";
     void nextTick(() => {
         announcement.value = $gettext(
-            "Added a relationship filter on %{model} records, through %{field}.",
+            "Added a linked resource condition on %{model} resources, through %{field}.",
             { model: row.otherName, field: field.label },
             true,
         );
@@ -293,7 +293,7 @@ function toggleRow(rowId: string): void {
                     :aria-label="$gettext('Links to other resource models')"
                 >
                     <h4 class="links-title">
-                        {{ $gettext("Links") }}
+                        {{ $gettext("Linked Resources") }}
                     </h4>
                     <ul class="link-list">
                         <li

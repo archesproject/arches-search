@@ -156,7 +156,7 @@ const RESOURCE_EXPLANATIONS: OperatorExplanations = {
             facets,
             [
                 {
-                    label: $gettext("Match records"),
+                    label: $gettext("Match resources"),
                     operators: [
                         REFERENCES_ANY,
                         REFERENCES_ALL,
@@ -284,54 +284,54 @@ export function describeVocabularyOperator(
     switch (operator) {
         case REFERENCES_ANY:
             return $gettext(
-                "Records where %{field} includes %{terms} or a narrower term.",
+                "Resources where %{field} includes %{terms} or a narrower term.",
                 values,
                 true,
             );
         case REFERENCES_EXACTLY:
             return $gettext(
-                "Records where %{field} includes %{terms} itself. Narrower terms don't count.",
+                "Resources where %{field} includes %{terms} itself. Narrower terms don't count.",
                 values,
                 true,
             );
         case REFERENCES_ALL:
             return $gettext(
-                "Records where %{field} includes all of %{terms}. Other terms can also be listed.",
+                "Resources where %{field} includes all of %{terms}. Other terms can also be listed.",
                 values,
                 true,
             );
         case REFERENCES_ONLY:
             return $gettext(
-                "Records where %{field} has exactly %{terms} and nothing else.",
+                "Resources where %{field} has exactly %{terms} and nothing else.",
                 values,
                 true,
             );
         case REFERENCES_NONE_OF:
             return $gettext(
-                "Records where %{field} includes none of %{terms} and no narrower term.",
+                "Resources where %{field} includes none of %{terms} and no narrower term.",
                 values,
                 true,
             );
         case DESCENDANT_OF:
             return $gettext(
-                "Records where %{field} includes a term narrower than %{terms}. The picked terms themselves don't count.",
+                "Resources where %{field} includes a term narrower than %{terms}. The picked terms themselves don't count.",
                 values,
                 true,
             );
         case ANCESTOR_OF:
             return $gettext(
-                "Records where %{field} includes a term broader than %{terms}.",
+                "Resources where %{field} includes a term broader than %{terms}.",
                 values,
                 true,
             );
         case HAS_ANY_VALUE:
             return $gettext(
-                "Records where %{field} has at least one term.",
+                "Resources where %{field} has at least one term.",
                 values,
                 true,
             );
         case HAS_NO_VALUE:
-            return $gettext("Records where %{field} is empty.", values, true);
+            return $gettext("Resources where %{field} is empty.", values, true);
     }
     return null;
 }
@@ -348,67 +348,67 @@ export function describeResourceOperator(
         field: context.fieldLabel || $gettext("this field"),
         records:
             (!isNumber && context.valuesText) ||
-            $gettext("the records you pick"),
+            $gettext("the resources you pick"),
         count: isNumber ? context.valuesText.trim() : "",
     };
     switch (operator) {
         case REFERENCES_ANY:
             return $gettext(
-                "Records where %{field} links to any of %{records}.",
+                "Resources where %{field} links to any of %{records}.",
                 values,
                 true,
             );
         case REFERENCES_ALL:
             return $gettext(
-                "Records where %{field} links to all of %{records}. Other records can also be linked.",
+                "Resources where %{field} links to all of %{records}. Other resources can also be linked.",
                 values,
                 true,
             );
         case REFERENCES_ONLY:
             return $gettext(
-                "Records where %{field} links to %{records} and nothing else.",
+                "Resources where %{field} links to %{records} and nothing else.",
                 values,
                 true,
             );
         case REFERENCES_NONE_OF:
             return $gettext(
-                "Records where %{field} links to none of %{records}.",
+                "Resources where %{field} links to none of %{records}.",
                 values,
                 true,
             );
         case COUNT_GREATER_THAN:
             return isNumber
                 ? $gettext(
-                      "Records where %{field} links to more than %{count} records.",
+                      "Resources where %{field} links to more than %{count} resources.",
                       values,
                       true,
                   )
                 : $gettext(
-                      "Records where %{field} links to more records than the number you enter.",
+                      "Resources where %{field} links to more resources than the number you enter.",
                       values,
                       true,
                   );
         case COUNT_LESS_THAN:
             return isNumber
                 ? $gettext(
-                      "Records where %{field} links to fewer than %{count} records.",
+                      "Resources where %{field} links to fewer than %{count} resources.",
                       values,
                       true,
                   )
                 : $gettext(
-                      "Records where %{field} links to fewer records than the number you enter.",
+                      "Resources where %{field} links to fewer resources than the number you enter.",
                       values,
                       true,
                   );
         case HAS_ANY_VALUE:
             return $gettext(
-                "Records where %{field} links to at least one record.",
+                "Resources where %{field} links to at least one resource.",
                 values,
                 true,
             );
         case HAS_NO_VALUE:
             return $gettext(
-                "Records where %{field} links to no records.",
+                "Resources where %{field} links to no resources.",
                 values,
                 true,
             );
@@ -445,80 +445,80 @@ export function describeEdtfOperator(
         case BETWEEN:
         case OVERLAPS:
             return $gettext(
-                "Records whose %{field} overlaps %{range}, even partly.",
+                "Resources whose %{field} overlaps %{range}, even partly.",
                 values,
                 true,
             );
         case NOT_BETWEEN:
             return $gettext(
-                "Records whose %{field} falls completely outside %{range}.",
+                "Resources whose %{field} falls completely outside %{range}.",
                 values,
                 true,
             );
         case DURING:
             return $gettext(
-                "Records whose %{field} falls entirely within %{range}.",
+                "Resources whose %{field} falls entirely within %{range}.",
                 values,
                 true,
             );
         case CONTAINS:
             return $gettext(
-                "Records whose %{field} spans all of %{range}.",
+                "Resources whose %{field} spans all of %{range}.",
                 values,
                 true,
             );
         case EQUALS:
             return $gettext(
-                "Records whose %{field} includes %{date}.",
+                "Resources whose %{field} includes %{date}.",
                 values,
                 true,
             );
         case NOT_EQUALS:
             return $gettext(
-                "Records whose %{field} does not include %{date}.",
+                "Resources whose %{field} does not include %{date}.",
                 values,
                 true,
             );
         case LESS_THAN:
             return $gettext(
-                "Records whose %{field} ends before %{date}.",
+                "Resources whose %{field} ends before %{date}.",
                 values,
                 true,
             );
         case LESS_THAN_OR_EQUALS:
             return $gettext(
-                "Records whose %{field} ends on or before %{date}.",
+                "Resources whose %{field} ends on or before %{date}.",
                 values,
                 true,
             );
         case GREATER_THAN:
             return $gettext(
-                "Records whose %{field} starts after %{date}.",
+                "Resources whose %{field} starts after %{date}.",
                 values,
                 true,
             );
         case GREATER_THAN_OR_EQUALS:
             return $gettext(
-                "Records whose %{field} starts on or after %{date}.",
+                "Resources whose %{field} starts on or after %{date}.",
                 values,
                 true,
             );
         case STARTS_AT:
             return $gettext(
-                "Records whose %{field} starts on %{date}.",
+                "Resources whose %{field} starts on %{date}.",
                 values,
                 true,
             );
         case FINISHES_AT:
             return $gettext(
-                "Records whose %{field} ends on %{date}.",
+                "Resources whose %{field} ends on %{date}.",
                 values,
                 true,
             );
         case HAS_ANY_VALUE:
-            return $gettext("Records that have a %{field}.", values, true);
+            return $gettext("Resources that have a %{field}.", values, true);
         case HAS_NO_VALUE:
-            return $gettext("Records with no %{field}.", values, true);
+            return $gettext("Resources with no %{field}.", values, true);
     }
     return null;
 }
@@ -533,52 +533,56 @@ export function describeDateOperator(
     switch (operator) {
         case BETWEEN:
             return $gettext(
-                "Records whose %{field} falls within %{range}.",
+                "Resources whose %{field} falls within %{range}.",
                 values,
                 true,
             );
         case NOT_BETWEEN:
             return $gettext(
-                "Records whose %{field} falls outside %{range}.",
+                "Resources whose %{field} falls outside %{range}.",
                 values,
                 true,
             );
         case EQUALS:
-            return $gettext("Records whose %{field} is %{date}.", values, true);
+            return $gettext(
+                "Resources whose %{field} is %{date}.",
+                values,
+                true,
+            );
         case NOT_EQUALS:
             return $gettext(
-                "Records whose %{field} is not %{date}.",
+                "Resources whose %{field} is not %{date}.",
                 values,
                 true,
             );
         case LESS_THAN:
             return $gettext(
-                "Records whose %{field} is before %{date}.",
+                "Resources whose %{field} is before %{date}.",
                 values,
                 true,
             );
         case LESS_THAN_OR_EQUALS:
             return $gettext(
-                "Records whose %{field} is on or before %{date}.",
+                "Resources whose %{field} is on or before %{date}.",
                 values,
                 true,
             );
         case GREATER_THAN:
             return $gettext(
-                "Records whose %{field} is after %{date}.",
+                "Resources whose %{field} is after %{date}.",
                 values,
                 true,
             );
         case GREATER_THAN_OR_EQUALS:
             return $gettext(
-                "Records whose %{field} is on or after %{date}.",
+                "Resources whose %{field} is on or after %{date}.",
                 values,
                 true,
             );
         case HAS_ANY_VALUE:
-            return $gettext("Records that have a %{field}.", values, true);
+            return $gettext("Resources that have a %{field}.", values, true);
         case HAS_NO_VALUE:
-            return $gettext("Records with no %{field}.", values, true);
+            return $gettext("Resources with no %{field}.", values, true);
     }
     return null;
 }

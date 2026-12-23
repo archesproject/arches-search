@@ -192,7 +192,7 @@ function removeNode(alias: string): void {
                 :for="NODE_SELECT_ID"
             >
                 {{
-                    interpolate($gettext("%{graphLabel} Time attribute:"), {
+                    interpolate($gettext("%{graphLabel} date field:"), {
                         graphLabel: graphLabel ?? $gettext("Resource"),
                     })
                 }}
@@ -205,9 +205,9 @@ function removeNode(alias: string): void {
                 style="font-size: 1.2rem"
                 :disabled="!hasSelectableNodes"
                 filter
-                :filter-placeholder="$gettext('Search nodes...')"
+                :filter-placeholder="$gettext('Search fields…')"
                 :loading="loading"
-                :placeholder="$gettext('Select node...')"
+                :placeholder="$gettext('Choose a date field…')"
                 :expanded-keys="expandedKeys"
                 :options="nodeOptions"
                 class="node-selection__select"

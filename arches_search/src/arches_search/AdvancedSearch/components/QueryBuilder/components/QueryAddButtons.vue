@@ -17,16 +17,16 @@ const { isSelecting, selectedItemIds, canGroupSelection } = queryBuilder;
 
 const attributeLabel = computed<string>(() => {
     if (isNested) {
-        return $gettext("Attribute");
+        return $gettext("Field");
     }
-    return $gettext("Add attribute filter");
+    return $gettext("Add field condition");
 });
 
 const relatedLabel = computed<string>(() => {
     if (isNested) {
-        return $gettext("Related");
+        return $gettext("Linked resource");
     }
-    return $gettext("Add relationship filter");
+    return $gettext("Add linked resource condition");
 });
 
 const groupLabel = computed<string>(() => {

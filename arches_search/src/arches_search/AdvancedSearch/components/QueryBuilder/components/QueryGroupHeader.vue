@@ -31,7 +31,7 @@ const iconClass = computed<string>(() => {
 
 const labelPlaceholder = computed<string>(() => {
     if (isRelated) {
-        return $gettext("Related records");
+        return $gettext("Related resources");
     }
     return $gettext("Group label (optional)");
 });

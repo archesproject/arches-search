@@ -51,7 +51,7 @@ function clearNodeTypes(): void {
     <div
         class="node-type-filter"
         role="group"
-        :aria-label="$gettext('Filter nodes by type')"
+        :aria-label="$gettext('Filter fields by type')"
     >
         <Button
             v-for="option in options"

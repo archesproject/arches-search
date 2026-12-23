@@ -71,7 +71,7 @@ const { $gettext } = useGettext();
                 <AccordionContent>
                     <div class="advanced-search-help-section">
                         <p>
-                            <strong>{{ $gettext("Attribute") }}</strong>
+                            <strong>{{ $gettext("Field condition") }}</strong>
                             <span>
                                 {{
                                     $gettext("filters on a field of the model.")
@@ -86,11 +86,13 @@ const { $gettext } = useGettext();
                             }}
                         </p>
                         <p>
-                            <strong>{{ $gettext("Relationship") }}</strong>
+                            <strong>{{
+                                $gettext("Linked resource condition")
+                            }}</strong>
                             <span>
                                 {{
                                     $gettext(
-                                        "follows a link field to another resource model. Conditions inside it filter those related records; with none, any related record counts.",
+                                        "follows a link field to another resource model. Conditions inside it filter those related resources; with none, any related resource counts.",
                                     )
                                 }}
                             </span>
@@ -98,7 +100,7 @@ const { $gettext } = useGettext();
                         <p>
                             {{
                                 $gettext(
-                                    "NOT on a condition matches the records the condition would leave out.",
+                                    "NOT on a condition matches the resources the condition would leave out.",
                                 )
                             }}
                         </p>

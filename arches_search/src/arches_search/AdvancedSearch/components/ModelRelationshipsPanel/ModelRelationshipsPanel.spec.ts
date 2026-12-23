@@ -193,7 +193,7 @@ describe("ModelRelationshipsPanel", () => {
         const chip = chipLabelled(wrapper, "Collector");
         expect(chip.attributes("type")).toBe("button");
         expect(chip.attributes("aria-label")).toBe(
-            "Add relationship filter: Collector (Person)",
+            "Add linked resource condition: Collector (Person)",
         );
         wrapper.unmount();
     });
@@ -249,7 +249,7 @@ describe("ModelRelationshipsPanel", () => {
         await flushPromises();
 
         expect(wrapper.find("[aria-live='polite']").text()).toBe(
-            "Added a relationship filter on Person records, through Collector.",
+            "Added a linked resource condition on Person resources, through Collector.",
         );
         wrapper.unmount();
     });

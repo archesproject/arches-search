@@ -40,7 +40,7 @@ const badgeKindClass = computed<string>(
 
 const notTitle = computed<string>(() => {
     if (canNegate) {
-        return $gettext("Match records where this is not true");
+        return $gettext("Match resources where this is not true");
     }
     return $gettext("NOT cannot be used while every value must match");
 });
