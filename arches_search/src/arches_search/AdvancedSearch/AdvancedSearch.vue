@@ -741,12 +741,6 @@ body:has(.advanced-search)
     border-radius: 0.2rem;
     font-size: 1.2rem;
 }
-
-/* Toasts are teleported too, and the theme sizes their summary and detail
-   on their own */
-body:has(.advanced-search) :is(.p-toast-summary, .p-toast-detail) {
-    font-size: 1.2rem;
-}
 </style>
 
 <style scoped>
