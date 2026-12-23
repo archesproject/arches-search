@@ -692,7 +692,6 @@ function queryTypeLabel(search: SavedSearch): string {
     flex: 1;
     min-inline-size: 0;
     padding: 0.5rem 0.625rem;
-    overflow: hidden;
     /* Only an underline, the same width on every tab, so the active one is no
        bigger than the rest */
     border: 0;
@@ -700,8 +699,11 @@ function queryTypeLabel(search: SavedSearch): string {
     border-radius: 0;
     font-size: 1.2rem;
     font-weight: 500;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    /* A narrow panel wraps a long label onto a second line rather than
+       cutting it off */
+    white-space: normal;
+    line-height: 1.3;
+    text-align: center;
     color: var(--p-text-muted-color);
     transition:
         background-color 0.12s,
