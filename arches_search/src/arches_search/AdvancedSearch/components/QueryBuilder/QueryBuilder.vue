@@ -24,6 +24,7 @@ const SEARCH_EVENT = "search" as const;
 const DESCRIBE_EVENT = "describe" as const;
 const CLEAR_ALL_EVENT = "clear-all" as const;
 const CHANGE_MODEL_EVENT = "change-model" as const;
+const EMPTY_HINT_ID = "query-builder-empty-hint";
 
 const { isSearching } = defineProps<{
     isSearching: boolean;
@@ -61,6 +62,15 @@ const resourceModelOptions = computed<{ label: string; value: string }[]>(() =>
         .filter((graph) => graph.isresource && graph.is_active)
         .map((graph) => ({ label: graph.name, value: graph.slug })),
 );
+
+// A disabled button shows no tooltip of its own in some browsers, so the
+// reason sits on a wrapper around it
+const describeDisabledReason = computed<string | undefined>(() => {
+    if (prunedPayload.value) {
+        return undefined;
+    }
+    return $gettext("Complete at least one condition to describe the query.");
+});
 
 const pendingGraphName = computed<string>(
     () =>
@@ -219,15 +229,23 @@ function onCancelGraphChange(): void {
                     severity="warn"
                     :value="$gettext('Not yet searched')"
                 />
-                <Button
-                    class="query-builder-describe"
-                    icon="pi pi-comment"
-                    severity="secondary"
-                    variant="outlined"
-                    :label="$gettext('Describe Query')"
-                    :disabled="!prunedPayload"
-                    @click="emit(DESCRIBE_EVENT)"
-                />
+                <span
+                    class="query-builder-describe-wrapper"
+                    :title="describeDisabledReason"
+                >
+                    <Button
+                        class="query-builder-describe"
+                        icon="pi pi-comment"
+                        severity="secondary"
+                        variant="outlined"
+                        :label="$gettext('Describe Query')"
+                        :disabled="!prunedPayload"
+                        :aria-describedby="
+                            prunedPayload ? undefined : EMPTY_HINT_ID
+                        "
+                        @click="emit(DESCRIBE_EVENT)"
+                    />
+                </span>
                 <Button
                     class="query-builder-clear"
                     severity="secondary"
@@ -238,9 +256,14 @@ function onCancelGraphChange(): void {
                 />
                 <span
                     v-if="!description"
+                    :id="EMPTY_HINT_ID"
                     class="query-builder-empty-hint"
                 >
-                    {{ $gettext("Add conditions above to build your query…") }}
+                    {{
+                        $gettext(
+                            "Add a condition above to narrow the search and describe the query.",
+                        )
+                    }}
                 </span>
             </div>
             <!-- Below the buttons, left-aligned, so a long query reads as a
@@ -374,6 +397,10 @@ function onCancelGraphChange(): void {
 .query-builder .query-builder-actions :deep(.p-button) {
     border-radius: 0.2rem;
     font-size: 1.2rem;
+}
+
+.query-builder .query-builder-actions .query-builder-describe-wrapper {
+    display: inline-flex;
 }
 
 .query-builder
