@@ -450,7 +450,7 @@ function toggleRow(rowId: string): void {
     margin: 0;
     color: var(--p-text-muted-color);
     font-size: 1.3rem;
-    line-height: 1.5;
+    line-height: 1.35;
 }
 
 .model-relationships-panel .body .graph-stage {
@@ -528,7 +528,7 @@ function toggleRow(rowId: string): void {
 .model-relationships-panel .body .links .link-models .field-count {
     margin-inline-start: auto;
     color: var(--p-text-muted-color);
-    font-size: 1.1rem;
+    font-size: 1.2rem;
     font-weight: 500;
 }
 
