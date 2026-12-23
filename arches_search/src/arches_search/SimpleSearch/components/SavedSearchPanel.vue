@@ -439,6 +439,7 @@ function queryTypeLabel(search: SavedSearch): string {
                         option-label="label"
                         option-value="value"
                         class="sort-select"
+                        overlay-class="saved-search-sort-overlay"
                         variant="filled"
                         :options="sortOptions"
                     />
@@ -809,6 +810,11 @@ function queryTypeLabel(search: SavedSearch): string {
 }
 
 :deep(.sort-select .p-select-label) {
+    font-size: 1.2rem;
+}
+
+/* The option list is teleported to <body>, outside the scoped root */
+:global(.saved-search-sort-overlay .p-select-option) {
     font-size: 1.2rem;
 }
 

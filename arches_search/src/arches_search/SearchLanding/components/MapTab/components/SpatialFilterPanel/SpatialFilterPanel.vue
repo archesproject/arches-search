@@ -372,6 +372,10 @@ function updateBufferDistance(event: InputNumberInputEvent): void {
     border-radius: 0.2rem;
 }
 
+.spatial-filter-buffer-units :deep(.p-select-label) {
+    font-size: 1.2rem;
+}
+
 /* The option list is teleported to <body>, outside the scoped root */
 :global(.spatial-filter-buffer-units-overlay .p-select-option) {
     font-size: 1.2rem;
