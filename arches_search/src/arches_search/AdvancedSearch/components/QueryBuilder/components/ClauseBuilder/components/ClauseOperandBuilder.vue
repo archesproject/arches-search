@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { ref, watchEffect } from "vue";
+import {
+    onBeforeUnmount,
+    onMounted,
+    ref,
+    useTemplateRef,
+    watchEffect,
+} from "vue";
 
 import GenericWidget from "@/arches_vue_components/generics/GenericWidget/GenericWidget.vue";
 
@@ -20,16 +26,29 @@ import type {
 
 const DATATYPE_REFERENCE = "reference";
 const UPDATE_MODEL_VALUE = "update:modelValue" as const;
+const FOCUSABLE_FIELD_SELECTOR =
+    "input:not([type='hidden']):not([disabled]), textarea:not([disabled])";
+const HIDDEN_ACCESSIBLE_CLASS = ".p-hidden-accessible";
+// The widget loads asynchronously; stop waiting for its input after this.
+const AUTOFOCUS_TIMEOUT_MS = 5000;
 
-const { modelValue, subjectTerminalNode, subjectTerminalGraph } = defineProps<{
+const {
+    modelValue,
+    subjectTerminalNode,
+    subjectTerminalGraph,
+    shouldAutofocus = false,
+} = defineProps<{
     modelValue: LiteralOperand | null;
     subjectTerminalNode: Node;
     subjectTerminalGraph: GraphModel;
+    shouldAutofocus?: boolean;
 }>();
 
 const emit = defineEmits<{
     (event: typeof UPDATE_MODEL_VALUE, updatedOperand: LiteralOperand): void;
 }>();
+
+const editorElement = useTemplateRef<HTMLElement>("editor");
 
 const initialValue = modelValue?.value ?? null;
 const aliasedNodeData = ref<AliasedNodeData | undefined>(
@@ -61,6 +80,51 @@ watchEffect(async () => {
         isLookingUpLabels.value = false;
     }
 });
+
+let autofocusObserver: MutationObserver | null = null;
+let autofocusTimeoutId: ReturnType<typeof setTimeout> | null = null;
+
+onMounted(() => {
+    if (shouldAutofocus) {
+        waitForFieldAndFocus();
+    }
+});
+
+onBeforeUnmount(stopWaitingForField);
+
+function waitForFieldAndFocus(): void {
+    const editor = editorElement.value;
+    if (!editor || focusFirstField(editor)) {
+        return;
+    }
+    autofocusObserver = new MutationObserver(() => {
+        if (focusFirstField(editor)) {
+            stopWaitingForField();
+        }
+    });
+    autofocusObserver.observe(editor, { childList: true, subtree: true });
+    autofocusTimeoutId = setTimeout(stopWaitingForField, AUTOFOCUS_TIMEOUT_MS);
+}
+
+function focusFirstField(editor: HTMLElement): boolean {
+    const field = Array.from(
+        editor.querySelectorAll<HTMLElement>(FOCUSABLE_FIELD_SELECTOR),
+    ).find((candidate) => !candidate.closest(HIDDEN_ACCESSIBLE_CLASS));
+    if (!field) {
+        return false;
+    }
+    field.focus();
+    return true;
+}
+
+function stopWaitingForField(): void {
+    autofocusObserver?.disconnect();
+    autofocusObserver = null;
+    if (autofocusTimeoutId !== null) {
+        clearTimeout(autofocusTimeoutId);
+        autofocusTimeoutId = null;
+    }
+}
 
 function labelsToLookUp(): { labels: string[]; listId: string } | null {
     const value = modelValue?.value;
@@ -129,7 +193,10 @@ function buildOperand(currentAliasedNodeData: AliasedNodeData): LiteralOperand {
 
 <template>
     <div class="clause-operand-builder">
-        <div class="clause-operand-editor">
+        <div
+            ref="editor"
+            class="clause-operand-editor"
+        >
             <GenericWidget
                 v-if="!isLookingUpLabels"
                 mode="edit"

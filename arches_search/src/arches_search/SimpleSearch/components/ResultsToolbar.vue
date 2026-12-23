@@ -121,6 +121,7 @@ const showDirectionToggle = computed<boolean>(
     <div class="results-toolbar">
         <div class="toolbar-left">
             <span class="results-label">{{ resultsLabelText }}</span>
+            <slot name="view-switch" />
             <Select
                 option-label="label"
                 option-value="value"
@@ -219,11 +220,11 @@ const showDirectionToggle = computed<boolean>(
     flex-wrap: wrap-reverse;
     flex-shrink: 0;
     gap: 1.2rem;
-    padding: 1rem;
+    padding: 0.5rem 1rem;
     padding-inline-start: 1.4rem;
     border-block-end: 0.15rem solid var(--p-content-border-color);
     background: var(--arches-search-page-bg);
-    min-height: 5.5rem;
+    min-height: 4rem;
 }
 
 .toolbar-left {
@@ -250,6 +251,11 @@ const showDirectionToggle = computed<boolean>(
 
 :deep(.sort-select .p-select) {
     padding: 0.4rem 0.8rem;
+}
+
+/* The option list is teleported to <body>, outside the scoped root */
+:global(.sort-select-overlay .p-select-option) {
+    font-size: 1.2rem;
 }
 
 .include-related {

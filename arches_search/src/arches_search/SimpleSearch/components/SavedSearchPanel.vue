@@ -1,21 +1,28 @@
 <script setup lang="ts">
-import { computed, ref, watch, watchEffect } from "vue";
+import { computed, nextTick, ref, watch, watchEffect } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
+import Checkbox from "openvue/checkbox";
 import InputText from "openvue/inputtext";
 import Select from "openvue/select";
 import Textarea from "openvue/textarea";
+
+import SidePanelHeader from "@/arches_search/SimpleSearch/components/SidePanelHeader.vue";
 
 import { useToast } from "openvue/usetoast";
 import {
     createSavedSearch,
     getSavedSearches,
     deleteSavedSearch,
+    updateSavedSearch,
 } from "@/arches_search/SimpleSearch/api.ts";
+import { hasAdvancedQuery } from "@/arches_search/SearchLanding/saved-searches.ts";
+import { ADVANCED_QUERY_KEY } from "@/arches_search/SimpleSearch/types.ts";
 
 import type {
     SavedSearch,
+    SavedSearchChanges,
     SearchDefinition,
     SortOption,
 } from "@/arches_search/SimpleSearch/types.ts";
@@ -32,6 +39,9 @@ const SORT_OLDEST = "oldest" as const;
 const RUN_QUERY_EVENT = "run-query" as const;
 const CLOSE_EVENT = "close" as const;
 
+const EDIT_NAME_ID_PREFIX = "saved-search-edit-name-";
+const EDIT_BUTTON_ID_PREFIX = "saved-search-edit-button-";
+
 type SavedSearchSortValue =
     | typeof SORT_A_TO_Z
     | typeof SORT_Z_TO_A
@@ -42,10 +52,15 @@ const {
     shouldShowHeader = true,
     shouldShowSaveTab = true,
     definitionToSave = null,
+    onlyAdvancedQueries = false,
+    showsAdvancedTag = false,
 } = defineProps<{
     shouldShowHeader?: boolean;
     shouldShowSaveTab?: boolean;
     definitionToSave?: SearchDefinition | null;
+    // Advanced Search can only run searches that hold an advanced query
+    onlyAdvancedQueries?: boolean;
+    showsAdvancedTag?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -57,20 +72,67 @@ const emit = defineEmits<{
     (event: typeof CLOSE_EVENT): void;
 }>();
 
-const { $gettext } = useGettext();
+const { $gettext, interpolate } = useGettext();
 const toast = useToast();
 
 const activeTab = ref<typeof SAVE_TAB | typeof MINE_TAB | typeof SHARED_TAB>(
     shouldShowSaveTab ? SAVE_TAB : MINE_TAB,
 );
 const filterText = ref("");
-const sortValue = ref<SavedSearchSortValue>(SORT_A_TO_Z);
+const sortValue = ref<SavedSearchSortValue>(SORT_NEWEST);
 const searches = ref<SavedSearch[]>([]);
 const isLoading = ref(false);
 
 const saveSearchName = ref("");
 const saveSearchDescription = ref("");
 const isSaving = ref(false);
+const editingId = ref<string | null>(null);
+const editName = ref("");
+const editDescription = ref("");
+const replacesQuery = ref(false);
+const isSavingEdit = ref(false);
+
+// Advanced Search lists only advanced searches, so replacing a query there
+// must keep one: with no conditions there is no advanced query to save.
+const needsConditionsToReplaceQuery = computed<boolean>(
+    () =>
+        onlyAdvancedQueries &&
+        definitionToSave !== null &&
+        !(ADVANCED_QUERY_KEY in definitionToSave.queries),
+);
+const canReplaceQuery = computed<boolean>(
+    () => definitionToSave !== null && !needsConditionsToReplaceQuery.value,
+);
+const editedSearch = computed<SavedSearch | undefined>(() =>
+    searches.value.find(
+        (savedSearch) => savedSearch.savedsearchid === editingId.value,
+    ),
+);
+const editChanges = computed<SavedSearchChanges>(() => {
+    const search = editedSearch.value;
+    const changes: SavedSearchChanges = {};
+    if (!search) {
+        return changes;
+    }
+    const name = editName.value.trim();
+    const description = editDescription.value.trim();
+    if (name !== search.name) {
+        changes.name = name;
+    }
+    if (description !== (search.description ?? "")) {
+        changes.description = description;
+    }
+    if (replacesQuery.value && canReplaceQuery.value && definitionToSave) {
+        changes.query_definition = definitionToSave;
+    }
+    return changes;
+});
+const isEditSaveDisabled = computed<boolean>(
+    () =>
+        isSavingEdit.value ||
+        editName.value.trim() === "" ||
+        Object.keys(editChanges.value).length === 0,
+);
 
 const isSaveDisabled = computed<boolean>(
     () =>
@@ -138,7 +200,10 @@ async function loadSearches(): Promise<void> {
             activeTab.value,
             filterText.value,
         );
-        searches.value = sortSearches(results);
+        const searchesInScope = onlyAdvancedQueries
+            ? results.filter(hasAdvancedQuery)
+            : results;
+        searches.value = sortSearches(searchesInScope);
     } catch {
         searches.value = [];
     } finally {
@@ -170,6 +235,66 @@ function sortSearches(items: SavedSearch[]): SavedSearch[] {
             sorted.sort((left, right) => left.name.localeCompare(right.name));
     }
     return sorted;
+}
+
+function startEditing(search: SavedSearch): void {
+    editingId.value = search.savedsearchid;
+    editName.value = search.name;
+    editDescription.value = search.description ?? "";
+    replacesQuery.value = false;
+    void nextTick(() => {
+        document
+            .getElementById(`${EDIT_NAME_ID_PREFIX}${search.savedsearchid}`)
+            ?.focus();
+    });
+}
+
+function stopEditing(): void {
+    const savedsearchid = editingId.value;
+    editingId.value = null;
+    // The form is gone, so return focus to the Edit button that opened it
+    void nextTick(() => {
+        document
+            .getElementById(`${EDIT_BUTTON_ID_PREFIX}${savedsearchid}`)
+            ?.focus();
+    });
+}
+
+async function onSaveEdit(): Promise<void> {
+    const search = editedSearch.value;
+    if (!search || isEditSaveDisabled.value) {
+        return;
+    }
+    isSavingEdit.value = true;
+    try {
+        const updatedSearch = await updateSavedSearch(
+            search.savedsearchid,
+            editChanges.value,
+        );
+        searches.value = searches.value.map((savedSearch) =>
+            savedSearch.savedsearchid === search.savedsearchid
+                ? { ...savedSearch, ...updatedSearch }
+                : savedSearch,
+        );
+        stopEditing();
+        toast.add({
+            severity: "success",
+            life: 3000,
+            summary: $gettext("Saved search updated"),
+            detail: interpolate($gettext("“%{name}” was saved."), {
+                name: updatedSearch.name,
+            }),
+        });
+    } catch (error) {
+        toast.add({
+            severity: "error",
+            life: 5000,
+            summary: $gettext("Failed to update search"),
+            detail: (error as Error).message,
+        });
+    } finally {
+        isSavingEdit.value = false;
+    }
 }
 
 async function onDelete(search: SavedSearch): Promise<void> {
@@ -218,23 +343,12 @@ function queryTypeLabel(search: SavedSearch): string {
 
 <template>
     <div class="saved-search-panel">
-        <div
+        <SidePanelHeader
             v-if="shouldShowHeader"
-            class="panel-header"
-        >
-            <span class="panel-header-title">
-                <i class="pi pi-bookmark-fill" />
-                {{ $gettext("Save Search") }}
-            </span>
-            <Button
-                icon="pi pi-times"
-                icon-pos="left"
-                class="panel-close-btn"
-                :label="$gettext('Close')"
-                :text="true"
-                @click="emit(CLOSE_EVENT)"
-            />
-        </div>
+            icon="pi pi-bookmark-fill"
+            :title="$gettext('Save Search')"
+            @close="emit(CLOSE_EVENT)"
+        />
 
         <div class="panel-tabs">
             <Button
@@ -301,6 +415,7 @@ function queryTypeLabel(search: SavedSearch): string {
             </div>
             <div class="save-form-actions">
                 <Button
+                    class="save-btn"
                     icon="pi pi-check"
                     :label="$gettext('Save')"
                     :loading="isSaving"
@@ -324,6 +439,7 @@ function queryTypeLabel(search: SavedSearch): string {
                         option-label="label"
                         option-value="value"
                         class="sort-select"
+                        overlay-class="saved-search-sort-overlay"
                         variant="filled"
                         :options="sortOptions"
                     />
@@ -341,7 +457,11 @@ function queryTypeLabel(search: SavedSearch): string {
                     v-else-if="searches.length === 0"
                     class="panel-empty"
                 >
-                    {{ $gettext("No saved searches found") }}
+                    {{
+                        onlyAdvancedQueries
+                            ? $gettext("No saved advanced searches found")
+                            : $gettext("No saved searches found")
+                    }}
                 </div>
                 <div
                     v-for="search in searches"
@@ -355,6 +475,13 @@ function queryTypeLabel(search: SavedSearch): string {
                             :class="queryTypeIconClasses(search)"
                         />
                         <span class="item-name">{{ search.name }}</span>
+                        <span
+                            v-if="showsAdvancedTag && hasAdvancedQuery(search)"
+                            class="item-advanced-tag"
+                        >
+                            <i class="pi pi-sliders-h" />
+                            <span>{{ $gettext("Advanced") }}</span>
+                        </span>
                     </div>
                     <div class="item-meta">
                         <span class="item-type">
@@ -377,7 +504,112 @@ function queryTypeLabel(search: SavedSearch): string {
                     >
                         {{ $gettext("No description provided") }}
                     </p>
-                    <div class="item-actions">
+                    <form
+                        v-if="editingId === search.savedsearchid"
+                        class="item-edit"
+                        :aria-label="
+                            interpolate($gettext('Edit %{name}'), {
+                                name: search.name,
+                            })
+                        "
+                        @submit.prevent="onSaveEdit"
+                        @keydown.esc="stopEditing"
+                    >
+                        <div class="save-form-field">
+                            <label
+                                class="save-form-label"
+                                :for="`${EDIT_NAME_ID_PREFIX}${search.savedsearchid}`"
+                            >
+                                {{ $gettext("Search name") }}
+                            </label>
+                            <InputText
+                                :id="`${EDIT_NAME_ID_PREFIX}${search.savedsearchid}`"
+                                v-model="editName"
+                                class="save-form-input"
+                                :fluid="true"
+                                :invalid="editName.trim() === ''"
+                            />
+                        </div>
+                        <div class="save-form-field">
+                            <label
+                                class="save-form-label"
+                                :for="`saved-search-edit-description-${search.savedsearchid}`"
+                            >
+                                {{ $gettext("Description") }}
+                            </label>
+                            <Textarea
+                                :id="`saved-search-edit-description-${search.savedsearchid}`"
+                                v-model="editDescription"
+                                class="save-form-input"
+                                rows="3"
+                                :fluid="true"
+                            />
+                        </div>
+                        <div
+                            v-if="isDynamicQuery(search)"
+                            class="item-edit-replace"
+                        >
+                            <Checkbox
+                                v-model="replacesQuery"
+                                :input-id="`saved-search-edit-replace-${search.savedsearchid}`"
+                                :binary="true"
+                                :disabled="!canReplaceQuery"
+                                :aria-describedby="
+                                    needsConditionsToReplaceQuery
+                                        ? `saved-search-edit-replace-hint-${search.savedsearchid}`
+                                        : undefined
+                                "
+                            />
+                            <label
+                                class="item-edit-replace-label"
+                                :for="`saved-search-edit-replace-${search.savedsearchid}`"
+                            >
+                                {{
+                                    $gettext(
+                                        "Replace the saved query with the current search",
+                                    )
+                                }}
+                            </label>
+                        </div>
+                        <p
+                            v-if="
+                                isDynamicQuery(search) &&
+                                needsConditionsToReplaceQuery
+                            "
+                            :id="`saved-search-edit-replace-hint-${search.savedsearchid}`"
+                            class="item-edit-hint"
+                        >
+                            {{
+                                $gettext(
+                                    "Add conditions to the current search to save it here.",
+                                )
+                            }}
+                        </p>
+                        <div class="item-edit-actions">
+                            <Button
+                                size="small"
+                                class="action-btn"
+                                type="button"
+                                :label="$gettext('Cancel')"
+                                :text="true"
+                                :disabled="isSavingEdit"
+                                @click="stopEditing"
+                            />
+                            <Button
+                                icon="pi pi-check"
+                                size="small"
+                                class="action-btn action-save-edit"
+                                type="submit"
+                                :label="$gettext('Save')"
+                                :loading="isSavingEdit"
+                                :disabled="isEditSaveDisabled"
+                            />
+                        </div>
+                    </form>
+                    <div
+                        v-else
+                        class="item-actions"
+                    >
                         <Button
                             v-if="isDynamicQuery(search)"
                             icon="pi pi-play"
@@ -406,6 +638,22 @@ function queryTypeLabel(search: SavedSearch): string {
                         />
                         <Button
                             v-if="activeTab === MINE_TAB"
+                            :id="`${EDIT_BUTTON_ID_PREFIX}${search.savedsearchid}`"
+                            icon="pi pi-pencil"
+                            icon-pos="left"
+                            size="small"
+                            class="action-btn"
+                            :label="$gettext('Edit')"
+                            :aria-label="
+                                interpolate($gettext('Edit %{name}'), {
+                                    name: search.name,
+                                })
+                            "
+                            :text="true"
+                            @click="startEditing(search)"
+                        />
+                        <Button
+                            v-if="activeTab === MINE_TAB"
                             icon="pi pi-times"
                             icon-pos="left"
                             size="small"
@@ -430,55 +678,32 @@ function queryTypeLabel(search: SavedSearch): string {
     background: var(--arches-search-card-bg);
 }
 
-.panel-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-shrink: 0;
-    padding-inline: 1.6rem;
-    min-height: 5.5rem;
-    font-weight: 600;
-    color: var(--p-text-color);
-    background: var(--arches-search-page-bg);
-    border-block-end: 0.1rem solid var(--p-content-border-color);
-}
-
-.panel-header-title .pi {
-    margin-inline-end: 0.6rem;
-    color: var(--p-primary-color);
-}
-
-.panel-close-btn {
-    padding: 0.3rem 0.8rem;
-    font-size: 1.2rem;
-    font-weight: 500;
-    color: var(--p-text-muted-color);
-    border-radius: 0.4rem;
-}
-
-.panel-close-btn:hover {
-    background: var(--p-content-hover-background);
-    color: var(--p-text-color);
-}
-
 .panel-tabs {
     display: flex;
     flex-shrink: 0;
     padding: 0.3125rem 0.75rem;
-    border-block-end: 0.0625rem solid var(--p-content-border-color);
+}
+
+.panel-tabs button {
+    font-size: 1.4rem;
 }
 
 .panel-tab {
     flex: 1;
     min-inline-size: 0;
     padding: 0.5rem 0.625rem;
-    overflow: hidden;
-    border-block-end: 0.125rem solid transparent;
+    /* Only an underline, the same width on every tab, so the active one is no
+       bigger than the rest */
+    border: 0;
+    border-block-end: 0.2rem solid transparent;
     border-radius: 0;
     font-size: 1.2rem;
     font-weight: 500;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    /* A narrow panel wraps a long label onto a second line rather than
+       cutting it off */
+    white-space: normal;
+    line-height: 1.3;
+    text-align: center;
     color: var(--p-text-muted-color);
     transition:
         background-color 0.12s,
@@ -495,6 +720,17 @@ function queryTypeLabel(search: SavedSearch): string {
 .panel-tab:hover:not(.active) {
     background-color: var(--p-content-hover-background);
     color: var(--p-text-color);
+}
+
+/* PrimeVue's button hover sets the whole border, 1px all round, which would
+   resize a tab under the pointer; the tab keeps its own border instead */
+.panel-tab.p-button:not(:disabled):hover {
+    border: 0;
+    border-block-end: 0.2rem solid transparent;
+}
+
+.panel-tab.active.p-button:not(:disabled):hover {
+    border-block-end-color: var(--p-primary-color);
 }
 
 .save-form {
@@ -537,6 +773,19 @@ function queryTypeLabel(search: SavedSearch): string {
     gap: 0.8rem;
 }
 
+.save-form-actions .save-btn.p-button {
+    font-size: 1.2rem;
+    border-radius: 0.2rem;
+}
+
+/* Every text box and dropdown in the panel */
+.save-form-input,
+.filter-input,
+:deep(.sort-select) {
+    border-radius: 0.2rem;
+    font-size: 1.3rem;
+}
+
 .panel-controls {
     display: flex;
     align-items: center;
@@ -553,7 +802,7 @@ function queryTypeLabel(search: SavedSearch): string {
 
 :deep(.filter-input .p-inputtext),
 :deep(.filter-input) {
-    font-size: var(--p-arches-search-font-size);
+    font-size: 1.2rem;
 }
 
 .sort-row {
@@ -563,7 +812,12 @@ function queryTypeLabel(search: SavedSearch): string {
 }
 
 :deep(.sort-select .p-select-label) {
-    font-size: var(--p-arches-search-font-size);
+    font-size: 1.2rem;
+}
+
+/* The option list is teleported to <body>, outside the scoped root */
+:global(.saved-search-sort-overlay .p-select-option) {
+    font-size: 1.2rem;
 }
 
 :deep(.sort-select) {
@@ -585,6 +839,7 @@ function queryTypeLabel(search: SavedSearch): string {
 
 .panel-empty {
     padding: 1.6rem;
+    font-size: 1.3rem;
     text-align: center;
     color: var(--p-text-muted-color);
 }
@@ -593,10 +848,9 @@ function queryTypeLabel(search: SavedSearch): string {
     border: 0.15rem solid var(--p-content-border-color);
     border-radius: 0.5rem;
     padding: 0.625rem 0.75rem;
-    background: var(--arches-search-page-bg);
+    background: var(--arches-search-query-builder-bg);
     display: flex;
     flex-direction: column;
-    gap: 0.375rem;
     transition:
         border-color 0.12s,
         box-shadow 0.12s;
@@ -640,12 +894,33 @@ function queryTypeLabel(search: SavedSearch): string {
 
 .item-name {
     font-weight: 600;
+    font-size: 1.4rem;
     color: var(--p-text-color);
     flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.item-advanced-tag {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.5rem;
+    padding-block: 0.4rem;
+    padding-inline: 1rem;
+    border-radius: var(--arches-search-radius-pill);
+    background: var(--arches-search-filter-attribute-bg);
+    color: var(--arches-search-filter-attribute-text);
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.item-advanced-tag .pi {
+    font-size: 1rem;
 }
 
 .item-meta {
@@ -658,11 +933,13 @@ function queryTypeLabel(search: SavedSearch): string {
 
 .item-description {
     margin: 0.2rem 0 0.4rem;
+    font-size: 1.3rem;
     color: var(--p-text-muted-color);
 }
 
 .item-no-description {
     font-style: italic;
+    font-size: 1.3rem;
     color: var(--p-text-muted-color);
 }
 
@@ -673,11 +950,11 @@ function queryTypeLabel(search: SavedSearch): string {
 }
 
 .action-btn {
-    font-size: 1.36rem;
+    font-size: 1.3rem;
     padding: 0.3rem 0.9rem;
     background: var(--p-content-background);
     border: 0.1rem solid var(--p-content-border-color);
-    border-radius: 0.5rem;
+    border-radius: 0.2rem;
     color: var(--p-text-muted-color);
     transition:
         background-color 0.12s,
@@ -691,5 +968,56 @@ function queryTypeLabel(search: SavedSearch): string {
 
 .action-delete {
     color: var(--p-red-500);
+}
+
+.item-edit {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    margin-block-start: 0.2rem;
+    padding: 1rem;
+    border: 0.1rem solid var(--p-content-border-color);
+    border-radius: 0.2rem;
+    background: var(--p-content-background);
+}
+
+.item-edit .save-form-input {
+    font-size: 1.3rem;
+}
+
+.item-edit .item-edit-replace {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+}
+
+.item-edit .item-edit-replace-label {
+    margin: 0;
+    font-size: 1.3rem;
+    font-weight: 400;
+    color: var(--p-text-color);
+}
+
+.item-edit .item-edit-hint {
+    margin: 0;
+    font-size: 1.2rem;
+    color: var(--p-text-muted-color);
+}
+
+.item-edit .item-edit-actions {
+    display: flex;
+    gap: 0.4rem;
+}
+
+.action-btn.action-save-edit {
+    border: 0.1rem solid var(--p-primary-color);
+    background: var(--p-primary-color);
+    color: var(--p-primary-contrast-color);
+}
+
+.action-btn.action-save-edit:not(:disabled):hover {
+    border: 0.1rem solid var(--p-primary-hover-color);
+    background: var(--p-primary-hover-color);
+    color: var(--p-primary-contrast-color);
 }
 </style>

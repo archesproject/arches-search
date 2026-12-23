@@ -407,6 +407,7 @@ function handleScroll(event: Event): void {
     flex-shrink: 0;
     text-align: center;
     padding: 1.6rem 2.4rem;
+    border-block-start: 0.1rem solid var(--p-content-border-color);
     font-size: 1.2rem;
     color: var(--p-text-muted-color);
 }

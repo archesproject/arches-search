@@ -123,8 +123,8 @@ defineEmits<{
     display: flex;
     align-items: center;
     flex-shrink: 0;
-    padding: 1rem;
-    min-height: 5.5rem;
+    padding: 0.5rem 1rem;
+    min-height: 4.5rem;
     font-size: 1.2rem;
     font-weight: 700;
     text-transform: uppercase;
@@ -153,16 +153,21 @@ defineEmits<{
     border-radius: 0.8rem;
     transition:
         border-color 0.12s,
-        box-shadow 0.12s,
-        background 0.12s;
+        background 0.12s,
+        color 0.12s;
 }
 
-.idle-info-tile:hover {
-    background: var(--p-primary-50);
-    border-color: var(--p-primary-color);
-    box-shadow:
-        0 0.4rem 1.2rem rgba(0, 0, 0, 0.09),
-        0 0.2rem 0.4rem rgba(0, 0, 0, 0.05);
+/* Matches the resource type buttons. The full border, not just its color:
+   PrimeVue's own hover rule sets a 1px border that would otherwise replace
+   this tile's width and shift the grid. */
+.idle-info-tile:not(:disabled):hover {
+    border: 0.15rem solid var(--p-primary-color);
+    background: var(--p-content-background);
+    color: var(--p-primary-color);
+}
+
+.idle-info-tile:not(:disabled):hover .idle-info-tile-title {
+    color: var(--p-primary-color);
 }
 
 .idle-info-tile-icon {

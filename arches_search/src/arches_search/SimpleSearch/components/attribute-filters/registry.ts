@@ -9,6 +9,7 @@ import {
     OPERAND_TYPE_LITERAL,
     QUANTIFIER_ANY,
 } from "@/arches_search/AdvancedSearch/types.ts";
+import { controlledListSize } from "@/arches_search/SimpleSearch/components/attribute-filters/controlled-list-sizes.ts";
 import {
     isLabelList,
     isReferenceValueList,
@@ -20,6 +21,7 @@ import type {
     GroupPayload,
     LiteralClause,
 } from "@/arches_search/AdvancedSearch/types.ts";
+import type { Gettext } from "@/arches_search/AdvancedSearch/utils/operator-explanations.ts";
 import type { NodeFilterConfigNode } from "@/arches_search/SimpleSearch/types.ts";
 import type {
     AttributeFilterEntry,
@@ -122,12 +124,33 @@ function buildNumericQuery(
     };
 }
 
-function formatReferenceValue(value: unknown): string {
+// Past this many items a chip gives a count instead of naming them all
+const MAX_NAMED_REFERENCE_VALUES = 3;
+
+function formatReferenceValue(value: unknown, $gettext: Gettext): string {
     const selected = (value as ReferenceFilterValue | null) ?? [];
-    if (isLabelList(selected)) {
-        return selected.join(", ");
+    const labels = isLabelList(selected)
+        ? selected
+        : selected.map(referenceValueLabel);
+    if (labels.length <= MAX_NAMED_REFERENCE_VALUES) {
+        return labels.join(", ");
     }
-    return selected.map(referenceValueLabel).join(", ");
+
+    const count = String(labels.length);
+    // A search saved before the filter kept list items names no list
+    const listSize = isLabelList(selected)
+        ? undefined
+        : controlledListSize(selected[0].list_id);
+    if (listSize === labels.length) {
+        return $gettext("all %{count} selected", { count });
+    }
+    if (listSize !== undefined) {
+        return $gettext("%{count} of %{total} selected", {
+            count,
+            total: String(listSize),
+        });
+    }
+    return $gettext("%{count} selected", { count });
 }
 
 function formatNumericValue(value: unknown): string {
@@ -206,8 +229,12 @@ export function buildAttributeFilterQuery(
 export function formatAttributeFilterValue(
     node: NodeFilterConfigNode,
     value: unknown,
+    $gettext: Gettext,
 ): string {
-    return getAttributeFilterEntry(node.datatype)?.formatValue(value) ?? "";
+    return (
+        getAttributeFilterEntry(node.datatype)?.formatValue(value, $gettext) ??
+        ""
+    );
 }
 
 export function parseAttributeFilterValue(

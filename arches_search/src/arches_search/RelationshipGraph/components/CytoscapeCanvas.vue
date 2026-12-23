@@ -17,6 +17,7 @@ import {
     readGraphTheme,
 } from "@/arches_search/RelationshipGraph/utils/graph-style.ts";
 import { registerCytoscapeLayouts } from "@/arches_search/RelationshipGraph/utils/register-cytoscape-layouts.ts";
+import { findReversedPathEdgeIds } from "@/arches_search/RelationshipGraph/utils/path-direction.ts";
 import { syncGraphElements } from "@/arches_search/RelationshipGraph/utils/sync-graph-elements.ts";
 
 import type { Core, LayoutOptions, Layouts } from "cytoscape";
@@ -44,9 +45,20 @@ const LAYOUT_NODE_SPACING = 16;
 const LAYOUT_MAX_SIMULATION_MS = 2500;
 const POPUP_GAP = 8;
 
-const { nodes, edges } = defineProps<{
+// `pathFromResourceId` is where the path on show starts, so its arrows can
+// all point away from it; null while no path is on show. `showsDetails` is off
+// where the nodes are not resources (a diagram of models), as the details
+// popup looks a node up as a resource.
+const {
+    nodes,
+    edges,
+    pathFromResourceId,
+    showsDetails = true,
+} = defineProps<{
     nodes: GraphNode[];
     edges: GraphEdge[];
+    pathFromResourceId: string | null;
+    showsDetails?: boolean;
 }>();
 
 defineExpose({ fitToGraph });
@@ -88,7 +100,7 @@ let anchorFrame: number | null = null;
 let themeObserver: MutationObserver | null = null;
 let theme: GraphTheme | null = null;
 
-watch(() => [nodes, edges], applyGraph);
+watch(() => [nodes, edges, pathFromResourceId], applyGraph);
 
 onMounted(() => {
     if (!containerElement.value) return;
@@ -103,7 +115,9 @@ onMounted(() => {
         wheelSensitivity: WHEEL_SENSITIVITY,
     });
 
-    cy.on("tap", "node, edge", (event) => selectElement(event.target.id()));
+    cy.on("tap", "node, edge", (event) => {
+        if (showsDetails) selectElement(event.target.id());
+    });
     cy.on("tap", (event) => {
         if (event.target === cy) closePopup();
     });
@@ -148,12 +162,17 @@ function applyGraph(): void {
     const isPathShown =
         nodes.some((node) => node.on_path) ||
         edges.some((edge) => edge.on_path);
+    const reversedEdgeIds = pathFromResourceId
+        ? findReversedPathEdgeIds(edges, pathFromResourceId)
+        : new Set<string>();
     const { addedNodeIds } = syncGraphElements(
         cy,
         nodes.map((node) =>
             toNodeElement(node, colorFor(node.model), isPathShown),
         ),
-        edges.map((edge) => toEdgeElement(edge, isPathShown)),
+        edges.map((edge) =>
+            toEdgeElement(edge, isPathShown, reversedEdgeIds.has(edge.id)),
+        ),
     );
     if (addedNodeIds.length > 0) {
         runLayout(addedNodeIds);

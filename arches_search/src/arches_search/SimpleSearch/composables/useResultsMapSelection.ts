@@ -13,6 +13,7 @@ export interface ResultsMapSelection {
     focusRequest: ShallowRef<ResultsMapFocusRequest | null>;
     showOnMap: (resourceId: string) => void;
     unpin: () => void;
+    clear: () => void;
 }
 
 const RESULTS_MAP_SELECTION_KEY: InjectionKey<ResultsMapSelection> = Symbol(
@@ -42,6 +43,13 @@ export function provideResultsMapSelection({
         pinnedResourceId.value = null;
     }
 
+    // Once the map is put away, no result is selected on it
+    function clear(): void {
+        focusRequest.value = null;
+        unpin();
+        selectedResourceId.value = null;
+    }
+
     const resultsMapSelection: ResultsMapSelection = {
         hoveredResourceId,
         selectedResourceId,
@@ -49,6 +57,7 @@ export function provideResultsMapSelection({
         focusRequest,
         showOnMap,
         unpin,
+        clear,
     };
     provide(RESULTS_MAP_SELECTION_KEY, resultsMapSelection);
     return resultsMapSelection;

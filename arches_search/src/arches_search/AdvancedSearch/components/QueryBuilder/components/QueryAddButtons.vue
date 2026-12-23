@@ -17,16 +17,16 @@ const { isSelecting, selectedItemIds, canGroupSelection } = queryBuilder;
 
 const attributeLabel = computed<string>(() => {
     if (isNested) {
-        return $gettext("Attribute");
+        return $gettext("Field");
     }
-    return $gettext("Add attribute filter");
+    return $gettext("Add field condition");
 });
 
 const relatedLabel = computed<string>(() => {
     if (isNested) {
-        return $gettext("Related");
+        return $gettext("Linked resource");
     }
-    return $gettext("Add relationship filter");
+    return $gettext("Add linked resource condition");
 });
 
 const groupLabel = computed<string>(() => {
@@ -165,6 +165,23 @@ function onGroupSelected(): void {
 .query-add-buttons.query-add-buttons-nested {
     padding-block-start: 0.8rem;
     border-block-start: 0.1rem dashed var(--p-content-border-color);
+}
+
+/* Same treatment as the report drawer trigger buttons in modular reports:
+   muted text on a light background, primary border and text on hover. The
+   background is a theme token so it stays distinct from the query-builder
+   panel in dark mode too. */
+.query-add-buttons .p-button-outlined {
+    --p-button-label-font-weight: 600;
+    border-color: var(--p-content-border-color);
+    background: var(--arches-search-query-add-button-bg);
+    color: var(--p-text-muted-color);
+}
+
+.query-add-buttons .p-button-outlined:not(:disabled):hover {
+    border-color: var(--p-primary-color);
+    background: var(--arches-search-query-add-button-bg);
+    color: var(--p-primary-color);
 }
 
 .query-add-buttons .query-add-buttons-label {

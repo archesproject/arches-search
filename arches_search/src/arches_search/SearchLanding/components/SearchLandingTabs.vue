@@ -116,15 +116,21 @@ function onTabSelect(value: string | number): void {
     background: var(--p-content-background);
     color: var(--arches-search-sec-btn-text);
     font-family: inherit;
+    transition:
+        background 0.12s,
+        border-color 0.12s,
+        color 0.12s;
 }
 
 .search-landing-tabs :deep(.p-tab .pi) {
     font-size: 1.1rem;
 }
 
-.search-landing-tabs :deep(.p-tab:hover) {
+/* Same hover as the Simple Search type chips: primary border and text on the
+   usual background. Specific enough to beat OpenVue's own tab hover rule. */
+.search-landing-tabs :deep(.p-tab:not(.p-tab-active):not(.p-disabled):hover) {
     border-color: var(--p-primary-color);
-    background: var(--arches-search-primary-muted-bg);
+    background: var(--p-content-background);
     color: var(--p-primary-color);
 }
 

@@ -4,6 +4,7 @@ import {
     defineAsyncComponent,
     provide,
     ref,
+    useTemplateRef,
     watch,
     watchEffect,
 } from "vue";
@@ -19,6 +20,8 @@ import AdvancedSearchHelp from "@/arches_search/AdvancedSearch/components/Advanc
 import OperandPanel from "@/arches_search/AdvancedSearch/components/OperandPanel/OperandPanel.vue";
 import PayloadAnalyzer from "@/arches_search/AdvancedSearch/components/PayloadAnalyzer/PayloadAnalyzer.vue";
 import QueryBuilder from "@/arches_search/AdvancedSearch/components/QueryBuilder/QueryBuilder.vue";
+import ResourceTypeChooser from "@/arches_search/AdvancedSearch/components/ResourceTypeChooser/ResourceTypeChooser.vue";
+import ResultPanelOverlay from "@/arches_search/ResultPanels/ResultPanelOverlay.vue";
 import SearchResults from "@/arches_search/SearchResults/SearchResults.vue";
 import ExportResultsPanel from "@/arches_search/SimpleSearch/components/ExportResultsPanel.vue";
 import ResultsToolbar from "@/arches_search/SimpleSearch/components/ResultsToolbar.vue";
@@ -35,10 +38,19 @@ import {
 } from "@/arches_search/AdvancedSearch/api.ts";
 import { provideQueryBuilder } from "@/arches_search/AdvancedSearch/composables/useQueryBuilder.ts";
 import { getFromCache } from "@/arches_search/AdvancedSearch/utils/async-cache.ts";
-import { fetchSearchResults } from "@/arches_search/SimpleSearch/api.ts";
+import { groupFacetsByDatatype } from "@/arches_search/AdvancedSearch/utils/facets.ts";
+import { getClauseOperandComponent } from "@/arches_search/AdvancedSearch/utils/query-builder.ts";
+import {
+    createSearchMVTContext,
+    fetchSearchResults,
+    searchMVTTileUrl,
+} from "@/arches_search/SimpleSearch/api.ts";
+import { provideResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
 import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
 import { useResultsExport } from "@/arches_search/SimpleSearch/composables/useResultsExport.ts";
 import { useSidePanel } from "@/arches_search/SimpleSearch/composables/useSidePanel.ts";
+import { provideSearchMapExpandTarget } from "@/arches_search/SimpleSearch/composables/useSearchMapExpandTarget.ts";
+import { MAP_PANEL_SIZE } from "@/arches_search/SimpleSearch/side-panel-sizes.ts";
 import {
     sortDirectionForSpecs,
     sortFieldForSpecs,
@@ -53,6 +65,7 @@ import type {
     AdvancedSearchFacet,
     AdvancedSearchOperandComponent,
     GraphModel,
+    GroupPayload,
     Node,
     RelatableNodesTreeForGraphPairResponse,
     RelatableNodesTreeResponse,
@@ -60,20 +73,39 @@ import type {
 } from "@/arches_search/AdvancedSearch/types.ts";
 import type {
     ExportRequest,
+    LocationSummary,
     ResultsSortDirection,
     ResultsSortField,
     SearchDefinition,
     SortSpec,
 } from "@/arches_search/SimpleSearch/types.ts";
+import type { SelectResourceTypeEvent } from "@/arches_search/components/ResourceTypeGrid/ResourceTypeGrid.vue";
 
 // Kept out of the search page's own code, as most visits never open it and it
 // brings a graph library with it
 const RelationshipGraph = defineAsyncComponent(
     () => import("@/arches_search/RelationshipGraph/RelationshipGraph.vue"),
 );
+// Brings the map library, and only loads once the results map is opened
+const ResultsMap = defineAsyncComponent(
+    () =>
+        import(
+            "@/arches_search/AdvancedSearch/components/ResultsMap/ResultsMap.vue"
+        ),
+);
+// Draws with the same graph library, so it is kept out the same way
+const ModelRelationshipsPanel = defineAsyncComponent(
+    () =>
+        import(
+            "@/arches_search/AdvancedSearch/components/ModelRelationshipsPanel/ModelRelationshipsPanel.vue"
+        ),
+);
 
 const FIRST_RESULTS_PAGE = 1;
+const DATATYPE_GEOJSON = "geojson-feature-collection";
 const RESULTS_PANEL_MIN_SIZE = 20;
+// The operand component that draws an area on a map (seeded in migration 0026)
+const MAP_OPERAND_COMPONENT_SLUG = "map";
 
 const { $gettext } = useGettext();
 const toast = useToast();
@@ -85,10 +117,12 @@ const {
 } = useSearchFilters();
 const {
     isExportResultsOpen,
+    isMapFilterOpen: isResultsMapOpen,
     isOperandPanelOpen,
     isRelatedResourcesOpen,
     isSavedSearchesOpen,
     relatedResources,
+    resultPanelHost,
     resultsPanelSize,
     visibleSidePanelSize,
     sidePanelMinSize,
@@ -99,7 +133,9 @@ const {
     removeRelatedResource,
     setRelatedResourcesGraphVisible,
     onToggleExportResults,
+    onToggleMapFilter,
     onToggleSavedSearches,
+    openMapFilter,
     onSplitterResizeStart,
     onSplitterResize,
     onSplitterResizeEnd,
@@ -123,6 +159,24 @@ const searchError = ref<Error | null>(null);
 const searchedGraphSlug = ref<string | null>(null);
 const sortSpecs = ref<SortSpec[]>([]);
 const isDescribeVisible = ref(false);
+// Whether the idle side panel shows the help instead of the relationships of
+// the chosen model
+const isHelpRequested = ref(false);
+// The map is built the first time it is opened, then kept, so switching back
+// and forth keeps its place
+const hasOpenedResultsMap = ref(false);
+// Where a map drawing a spatial filter goes when expanded: over the whole
+// page, query and results included
+const mapExpandTarget = useTemplateRef<HTMLDivElement>("mapExpandTarget");
+provideSearchMapExpandTarget(mapExpandTarget);
+const resultsMapTileUrl = ref<string | null>(null);
+const resultsLocationSummary = ref<LocationSummary | null>(null);
+const hasResultsMapFailed = ref(false);
+// Whether the searched model has a location field at all; without one its
+// records can never be drawn, so no map is offered
+const searchedModelHasLocations = ref(false);
+// Bumped on every map load, so a slow answer for an older search is dropped
+let resultsMapLoadCount = 0;
 
 provide("datatypesToAdvancedSearchFacets", datatypesToAdvancedSearchFacets);
 provide("graphs", graphs);
@@ -130,13 +184,31 @@ provide("getNodesForGraphId", getNodesForGraphId);
 provide("getRelatableNodesTreeForGraphId", getRelatableNodesTreeForGraphId);
 provide("getRelatableNodesTreeForGraphPair", getRelatableNodesTreeForGraphPair);
 
-const { root, prunedPayload, panelRowId, clearQuery, closeRowPanel } =
-    provideQueryBuilder({
-        graphs,
-        datatypesToAdvancedSearchFacets,
-        operandComponents,
-        getNodesForGraphId,
-    });
+const {
+    root,
+    prunedPayload,
+    hasUnsearchedChanges,
+    panelRowId,
+    panelRow,
+    lookups,
+    startQuery,
+    closeRowPanel,
+} = provideQueryBuilder({
+    graphs,
+    datatypesToAdvancedSearchFacets,
+    operandComponents,
+    getNodesForGraphId,
+});
+
+// Lets result cards offer "Show on map", which opens the results map
+const resultsMapSelection = provideResultsMapSelection({
+    openMap: openResultsMap,
+});
+
+// The models a query can start from, as the query builder offers them
+const searchableGraphs = computed<GraphModel[]>(() =>
+    graphs.value.filter((graph) => graph.isresource && graph.is_active),
+);
 
 const sortField = computed<ResultsSortField>(() =>
     sortFieldForSpecs(sortSpecs.value),
@@ -148,6 +220,26 @@ const sortDirection = computed<ResultsSortDirection>(() =>
 
 const resultCount = computed<number>(
     () => searchResults.value?.pagination.total_results ?? 0,
+);
+
+// A map of results needs results: before the first search there is nothing
+// to show, and a map must not look like a place to start a query
+// A map condition's editor opens as wide as the other map panels
+const isMapOperandRow = computed<boolean>(() => {
+    if (!panelRow.value) {
+        return false;
+    }
+    return (
+        getClauseOperandComponent(panelRow.value.clause, lookups)?.slug ===
+        MAP_OPERAND_COMPONENT_SLUG
+    );
+});
+
+const canShowResultsMap = computed<boolean>(
+    () =>
+        searchedModelHasLocations.value &&
+        searchResults.value !== null &&
+        searchError.value === null,
 );
 
 const definitionToSave = computed<SearchDefinition | null>(() => {
@@ -182,9 +274,25 @@ watchEffect(async () => {
     }
 });
 
+watch(searchedGraphSlug, loadSearchedModelHasLocations, { immediate: true });
+
+watch(canShowResultsMap, (canShow) => {
+    if (!canShow && isResultsMapOpen.value) {
+        closeSidePanel();
+    }
+});
+
+// A selection belongs to the map (from "Show on map" or a map popup). A
+// report open over the map leaves it open, so this runs once both are closed.
+watch(isResultsMapOpen, (isOpen) => {
+    if (!isOpen) {
+        resultsMapSelection.clear();
+    }
+});
+
 watch(panelRowId, (rowId) => {
     if (rowId) {
-        openOperandPanel();
+        openOperandPanel(isMapOperandRow.value ? MAP_PANEL_SIZE : undefined);
         return;
     }
     if (isOperandPanelOpen.value) {
@@ -226,15 +334,7 @@ async function getRelatableNodesTreeForGraphPair(
 
 async function fetchFacets(): Promise<void> {
     const facets: AdvancedSearchFacet[] = await getAdvancedSearchFacets();
-    datatypesToAdvancedSearchFacets.value = facets.reduce<
-        Record<string, AdvancedSearchFacet[]>
-    >((facetsByDatatype, facet) => {
-        facetsByDatatype[facet.datatype_id] = [
-            ...(facetsByDatatype[facet.datatype_id] ?? []),
-            facet,
-        ];
-        return facetsByDatatype;
-    }, {});
+    datatypesToAdvancedSearchFacets.value = groupFacetsByDatatype(facets);
 }
 
 async function fetchGraphs(): Promise<void> {
@@ -252,9 +352,13 @@ async function performSearch(page: number): Promise<void> {
 
     isSearching.value = true;
     searchError.value = null;
+    const queries = advancedQuery.value ? [advancedQuery.value] : [];
+    if (page === FIRST_RESULTS_PAGE) {
+        void loadResultsMap(queries, searchedGraphSlug.value);
+    }
     try {
         const results = await fetchSearchResults({
-            queries: advancedQuery.value ? [advancedQuery.value] : [],
+            queries,
             graphSlugs: [searchedGraphSlug.value],
             page,
             sort: sortSpecs.value,
@@ -279,6 +383,74 @@ async function performSearch(page: number): Promise<void> {
     }
 }
 
+// The tiles and the count of results with a location come from one request,
+// made beside the search so the list does not wait for it
+async function loadResultsMap(
+    queries: GroupPayload[],
+    graphSlug: string,
+): Promise<void> {
+    const loadId = ++resultsMapLoadCount;
+    hasResultsMapFailed.value = false;
+    try {
+        const context = await createSearchMVTContext({
+            queries,
+            graphSlugs: [graphSlug],
+            includeLocationSummary: true,
+        });
+        if (loadId !== resultsMapLoadCount) return;
+        resultsMapTileUrl.value = searchMVTTileUrl(context.context_id);
+        resultsLocationSummary.value = context.location_summary ?? null;
+    } catch (error) {
+        if (loadId !== resultsMapLoadCount) return;
+        console.error(error);
+        resultsMapTileUrl.value = null;
+        resultsLocationSummary.value = null;
+        hasResultsMapFailed.value = true;
+    }
+}
+
+function clearResultsMap(): void {
+    resultsMapLoadCount++;
+    resultsMapTileUrl.value = null;
+    resultsLocationSummary.value = null;
+    hasResultsMapFailed.value = false;
+}
+
+async function loadSearchedModelHasLocations(
+    graphSlug: string | null,
+): Promise<void> {
+    const graph = graphs.value.find(
+        (candidate) => candidate.slug === graphSlug,
+    );
+    if (!graph) {
+        searchedModelHasLocations.value = false;
+        return;
+    }
+    try {
+        const nodes = await getNodesForGraphId(graph.graphid);
+        if (searchedGraphSlug.value !== graphSlug) return;
+        searchedModelHasLocations.value = nodes.some(
+            (node) => node.datatype === DATATYPE_GEOJSON,
+        );
+    } catch {
+        // Offered anyway: the map says so if it then finds nothing to draw
+        searchedModelHasLocations.value = true;
+    }
+}
+
+// The map opens in the side panel, beside the list, as on Simple Search
+function openResultsMap(): void {
+    if (!canShowResultsMap.value) return;
+    hasOpenedResultsMap.value = true;
+    openMapFilter();
+}
+
+function onToggleResultsMap(): void {
+    if (!canShowResultsMap.value) return;
+    hasOpenedResultsMap.value = true;
+    onToggleMapFilter();
+}
+
 function searchAppliedQuery(): void {
     if (!advancedQuery.value) {
         return;
@@ -296,12 +468,31 @@ function onSearch(): void {
     void performSearch(FIRST_RESULTS_PAGE);
 }
 
+// A query with no conditions finds every record of its model, so the first
+// page of them is shown straight away, before any condition is added
+function onSelectResourceType({ graphSlug }: SelectResourceTypeEvent): void {
+    isHelpRequested.value = false;
+    startQuery(graphSlug);
+    searchNewModel();
+}
+
+// A sort chosen for the previous model may not apply to the new one
+function searchNewModel(): void {
+    sortSpecs.value = [];
+    onSearch();
+}
+
+// Clears the conditions but keeps the model, as going back to the choice of
+// model is a change of model, which the query builder offers on its own
 function onClearAll(): void {
-    clearQuery();
+    if (root.value) {
+        startQuery(root.value.graphSlug);
+    }
     applyAdvancedQuery(null);
     searchedGraphSlug.value = null;
     searchResults.value = null;
     searchError.value = null;
+    clearResultsMap();
 }
 
 function onSortFieldUpdate(nextField: ResultsSortField | null): void {
@@ -330,6 +521,7 @@ async function onRunSavedQuery(
     queryDefinition: Record<string, unknown>,
     searchName: string,
 ): Promise<void> {
+    isHelpRequested.value = false;
     const definition = parseSearchDefinition(queryDefinition);
     try {
         await applySearchDefinition(definition, searchName);
@@ -342,6 +534,7 @@ async function onRunSavedQuery(
     if (!advancedQuery.value) {
         searchedGraphSlug.value = null;
         searchResults.value = null;
+        clearResultsMap();
         toast.add({
             severity: "info",
             life: 5000,
@@ -379,6 +572,15 @@ function onExportResults(exportRequest: ExportRequest): void {
             {{ loadError.message }}
         </Message>
 
+        <ResourceTypeChooser
+            v-else-if="!root"
+            :resource-types="searchableGraphs"
+            @select-resource-type="onSelectResourceType"
+            @run-saved-search="
+                onRunSavedQuery($event.queryDefinition, $event.searchName)
+            "
+        />
+
         <Splitter
             v-else
             class="advanced-search-splitter"
@@ -396,6 +598,7 @@ function onExportResults(exportRequest: ExportRequest): void {
                     @search="onSearch"
                     @describe="isDescribeVisible = true"
                     @clear-all="onClearAll"
+                    @change-model="searchNewModel"
                 />
                 <ResultsToolbar
                     :total-results="resultCount"
@@ -405,12 +608,14 @@ function onExportResults(exportRequest: ExportRequest): void {
                     :show-export-results="isExportResultsOpen"
                     :hide-filters-button="true"
                     :hide-time-button="true"
-                    :hide-map-button="true"
+                    :show-map="isResultsMapOpen"
+                    :hide-map-button="!canShowResultsMap"
                     :hide-include-related="true"
                     @update:sort-field="onSortFieldUpdate"
                     @update:sort-direction="onSortDirectionUpdate"
                     @toggle-saved-searches="onToggleSavedSearches"
                     @toggle-export-results="onToggleExportResults"
+                    @toggle-map="onToggleResultsMap"
                 />
                 <Message
                     v-if="searchError"
@@ -419,23 +624,20 @@ function onExportResults(exportRequest: ExportRequest): void {
                 >
                     {{ searchError.message }}
                 </Message>
-                <SearchResults
-                    v-else-if="searchResults"
-                    :key="searchResultsInstanceKey"
-                    :results="searchResults"
-                    :is-searching="isSearching"
-                    :graph-models="graphs"
-                    @request-page="onRequestPage"
-                />
+                <template v-else-if="searchResults">
+                    <SearchResults
+                        :key="searchResultsInstanceKey"
+                        :results="searchResults"
+                        :is-searching="isSearching"
+                        :graph-models="graphs"
+                        @request-page="onRequestPage"
+                    />
+                </template>
                 <span
                     v-else
                     class="advanced-search-empty"
                 >
-                    {{
-                        $gettext(
-                            "Choose a resource model, add conditions and click Search.",
-                        )
-                    }}
+                    {{ $gettext("Add conditions and click Search.") }}
                 </span>
             </SplitterPanel>
 
@@ -449,6 +651,17 @@ function onExportResults(exportRequest: ExportRequest): void {
                     class="advanced-search-side-panel-content"
                     :class="sidePanelContentClass"
                 >
+                    <ResultsMap
+                        v-if="hasOpenedResultsMap"
+                        v-show="isResultsMapOpen"
+                        :tile-url="resultsMapTileUrl"
+                        :location-summary="resultsLocationSummary"
+                        :total-count="resultCount"
+                        :is-stale="hasUnsearchedChanges"
+                        :has-failed="hasResultsMapFailed"
+                        @search="onSearch"
+                        @close="closeSidePanel()"
+                    />
                     <OperandPanel v-if="isOperandPanelOpen" />
                     <RelationshipGraph
                         v-else-if="isRelatedResourcesOpen"
@@ -462,6 +675,7 @@ function onExportResults(exportRequest: ExportRequest): void {
                     <SavedSearchPanel
                         v-else-if="isSavedSearchesOpen"
                         :definition-to-save="definitionToSave"
+                        :only-advanced-queries="true"
                         @run-query="onRunSavedQuery"
                         @close="closeSidePanel()"
                     />
@@ -472,10 +686,24 @@ function onExportResults(exportRequest: ExportRequest): void {
                         @export="onExportResults"
                         @close="closeSidePanel()"
                     />
-                    <AdvancedSearchHelp v-else />
+                    <AdvancedSearchHelp
+                        v-else-if="isHelpRequested"
+                        :can-go-back="true"
+                        @back="isHelpRequested = false"
+                    />
+                    <ModelRelationshipsPanel
+                        v-else-if="!isResultsMapOpen"
+                        :graph-slug="root.graphSlug"
+                        @open-help="isHelpRequested = true"
+                    />
                 </div>
+                <ResultPanelOverlay :host="resultPanelHost" />
             </SplitterPanel>
         </Splitter>
+        <div
+            ref="mapExpandTarget"
+            class="advanced-search-map-expand-target"
+        />
 
         <PayloadAnalyzer
             v-if="prunedPayload"
@@ -491,8 +719,33 @@ function onExportResults(exportRequest: ExportRequest): void {
     </div>
 </template>
 
+<style>
+/* Dropdown overlays are teleported to <body>, outside the scoped root, so
+   target them globally — but only while Advanced Search is mounted. Option
+   rows inherit from the overlay; the filter input has a fixed theme size. */
+body:has(.advanced-search)
+    :is(
+        .p-select-overlay,
+        .p-treeselect-overlay,
+        .p-multiselect-overlay,
+        .p-cascadeselect-overlay
+    ),
+body:has(.advanced-search)
+    :is(
+        .p-select-overlay,
+        .p-treeselect-overlay,
+        .p-multiselect-overlay,
+        .p-cascadeselect-overlay
+    )
+    .p-inputtext {
+    border-radius: 0.2rem;
+    font-size: 1.2rem;
+}
+</style>
+
 <style scoped>
 .advanced-search {
+    position: relative;
     display: flex;
     flex-direction: column;
     block-size: 100%;
@@ -500,6 +753,47 @@ function onExportResults(exportRequest: ExportRequest): void {
     background: var(--p-content-background);
     color: var(--p-text-color);
     font-size: var(--p-arches-search-font-size);
+}
+
+/* Normalize every dropdown and text input to the same font size (and
+   therefore height). The theme hard-codes .p-select-label and .p-inputtext
+   to 1rem, while the other dropdown labels inherit, so set them all
+   explicitly. .p-inputtext also covers InputNumber and DatePicker inputs. */
+.advanced-search
+    :deep(
+        :is(
+                .p-select-label,
+                .p-treeselect-label,
+                .p-multiselect-label,
+                .p-cascadeselect-label,
+                .p-inputtext,
+                .p-textarea
+            )
+    ) {
+    font-size: 1.2rem;
+}
+
+.advanced-search
+    :deep(
+        :is(
+                .p-select,
+                .p-treeselect,
+                .p-multiselect,
+                .p-cascadeselect,
+                .p-inputtext,
+                .p-textarea
+            )
+    ) {
+    border-radius: 0.2rem;
+}
+
+/* Holds a spatial filter's map while it is expanded. It lets clicks through when
+   empty; the expanded map takes them. */
+.advanced-search .advanced-search-map-expand-target {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
 }
 
 .advanced-search .advanced-search-loading {
@@ -530,7 +824,9 @@ function onExportResults(exportRequest: ExportRequest): void {
     font-size: 1.3rem;
 }
 
+/* Positioned for the result panel overlay that slides in over it */
 .advanced-search .advanced-search-side-panel {
+    position: relative;
     display: flex;
     flex-direction: column;
     overflow: hidden;

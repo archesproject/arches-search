@@ -163,6 +163,7 @@ const toggleLabel = computed<string>(() => {
     min-inline-size: 0;
     padding: 0;
     text-align: start;
+    border-radius: 0.2rem;
 }
 
 .relationship-summary-row .expand:hover .model-name {
@@ -238,6 +239,7 @@ const toggleLabel = computed<string>(() => {
     flex-shrink: 0;
     inline-size: 3rem;
     block-size: 3rem;
+    border-radius: 0.2rem;
 }
 
 /* The icon takes its size from the theme, not from the button */

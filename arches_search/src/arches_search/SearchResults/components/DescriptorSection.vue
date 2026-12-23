@@ -8,7 +8,14 @@ import Tag from "openvue/tag";
 import arches from "arches";
 
 import { generateArchesURL } from "@/arches_vue_components/application";
+import {
+    isPanelOpenFor,
+    REPORT_PANEL_ID,
+    useResultPanels,
+} from "@/arches_search/ResultPanels/result-panels.ts";
+import { useRelatedResourceIds } from "@/arches_search/SimpleSearch/composables/useRelatedResourceIds.ts";
 import { useResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
+import { cleanDescription } from "@/arches_search/utils/resource-description.ts";
 
 import type { Ref } from "vue";
 import type { SectionContent } from "@/arches_modular_reports/ModularReport/types.ts";
@@ -21,6 +28,8 @@ import type {
 const LIFECYCLE_SEVERITY_WARN = "warn" as const;
 const LIFECYCLE_SEVERITY_SUCCESS = "success" as const;
 const LIFECYCLE_SEVERITY_SECONDARY = "secondary" as const;
+const SELECTED_ON_MAP_ICON = "pi pi-map-marker";
+const SELECTED_REPORT_ICON = "pi pi-file";
 
 defineProps<{
     component: SectionContent;
@@ -33,11 +42,15 @@ const descriptorData = inject("descriptorData") as Ref<
 const lifecycleState = inject(
     "lifecycleState",
 ) as Ref<ResourceInstanceLifecycleState | null>;
-const isExpanded = inject("searchResultExpanded") as Ref<boolean>;
+const graphSlug = inject("searchResultGraphSlug", null) as Ref<
+    string | null
+> | null;
 const viewRelatedResource = inject<
     ((resource: RelatedResource) => void) | null
 >("viewRelatedResource", null);
+const resultPanels = useResultPanels();
 const resultsMapSelection = useResultsMapSelection();
+const relatedResourceIds = useRelatedResourceIds();
 const { $gettext } = useGettext();
 
 const canShowOnMap = computed<boolean>(
@@ -46,18 +59,36 @@ const canShowOnMap = computed<boolean>(
         descriptorData.value?.has_geometry === true,
 );
 
+// Without a result panel host, or before the result's model is known, View
+// Report opens the report in a new tab instead.
+const canOpenReportPanel = computed<boolean>(
+    () =>
+        resultPanels?.hasPanel(REPORT_PANEL_ID) === true &&
+        Boolean(graphSlug?.value),
+);
+
+const isReportPanelOpen = computed<boolean>(() =>
+    isPanelOpenFor(resultPanels, resourceInstanceId, REPORT_PANEL_ID),
+);
+
+const isSelectedOnMap = computed<boolean>(
+    () => resultsMapSelection?.selectedResourceId.value === resourceInstanceId,
+);
+
+const isShownInRelated = computed<boolean>(
+    () => relatedResourceIds?.value.includes(resourceInstanceId) === true,
+);
+
+// Shown after Show on map or View Report. Not on the pinned card, whose
+// header already says it is selected on the map.
 const shouldShowSelectedTag = computed<boolean>(
     () =>
-        resultsMapSelection?.selectedResourceId.value === resourceInstanceId &&
-        resultsMapSelection.pinnedResourceId.value !== resourceInstanceId,
+        resultsMapSelection?.pinnedResourceId.value !== resourceInstanceId &&
+        (isSelectedOnMap.value || isReportPanelOpen.value),
 );
 
-const expandToggleIcon = computed<string>(() =>
-    isExpanded.value ? "pi pi-chevron-up" : "pi pi-chevron-down",
-);
-
-const expandToggleLabel = computed<string>(() =>
-    isExpanded.value ? $gettext("Show less") : $gettext("Show more"),
+const selectedTagIcon = computed<string>(() =>
+    isSelectedOnMap.value ? SELECTED_ON_MAP_ICON : SELECTED_REPORT_ICON,
 );
 
 const activeDescriptors = computed(function () {
@@ -69,7 +100,7 @@ const resourceDisplayName = computed<string>(function () {
 });
 
 const resourceDescriptionText = computed<string>(function () {
-    return activeDescriptors.value?.description || "";
+    return cleanDescription(activeDescriptors.value?.description);
 });
 
 const resourceEditorLink = computed<string>(function () {
@@ -102,8 +133,19 @@ const lifecycleSeverity = computed<
     return LIFECYCLE_SEVERITY_SECONDARY;
 });
 
-function toggleExpanded(): void {
-    isExpanded.value = !isExpanded.value;
+function toggleReportPanel(): void {
+    if (!resultPanels || !graphSlug?.value) {
+        return;
+    }
+    if (isReportPanelOpen.value) {
+        resultPanels.close();
+        return;
+    }
+    resultPanels.open(REPORT_PANEL_ID, {
+        resourceInstanceId,
+        graphSlug: graphSlug.value,
+        displayName: resourceDisplayName.value,
+    });
 }
 
 function onViewRelated(): void {
@@ -139,30 +181,42 @@ function onShowOnMap(): void {
                 <Tag
                     v-if="shouldShowSelectedTag"
                     class="descriptor-section-selected-tag"
-                    icon="pi pi-map-marker"
+                    :icon="selectedTagIcon"
                     :value="$gettext('Selected')"
                     :rounded="true"
                 />
             </div>
 
-            <div
-                v-if="resourceDescriptionText"
-                class="descriptor-section-description"
-            >
+            <div class="descriptor-section-description">
                 <span class="descriptor-section-description-label">
                     {{ $gettext("Description:") }}
                 </span>
-                <span>{{ resourceDescriptionText }}</span>
+                <span v-if="resourceDescriptionText">{{
+                    resourceDescriptionText
+                }}</span>
+                <span
+                    v-else
+                    class="descriptor-section-description-missing"
+                >
+                    {{ $gettext("No description specified") }}
+                </span>
             </div>
 
             <div class="descriptor-section-actions">
                 <Button
+                    v-if="canOpenReportPanel"
+                    class="descriptor-section-view-report-action"
+                    icon="pi pi-file"
                     variant="link"
-                    :icon="expandToggleIcon"
-                    :label="expandToggleLabel"
-                    @click="toggleExpanded"
+                    :class="{
+                        'descriptor-section-action-active': isReportPanelOpen,
+                    }"
+                    :aria-pressed="isReportPanelOpen"
+                    :label="$gettext('View Report')"
+                    @click="toggleReportPanel"
                 />
                 <Button
+                    v-else
                     as="a"
                     class="descriptor-section-view-report-action"
                     icon="pi pi-external-link"
@@ -173,8 +227,12 @@ function onShowOnMap(): void {
                 />
                 <Button
                     v-if="canShowOnMap"
+                    class="descriptor-section-show-on-map-action"
                     icon="pi pi-map-marker"
                     variant="link"
+                    :class="{
+                        'descriptor-section-action-active': isSelectedOnMap,
+                    }"
                     :label="$gettext('Show on map')"
                     @click="onShowOnMap"
                 />
@@ -188,8 +246,12 @@ function onShowOnMap(): void {
                 />
                 <Button
                     v-if="viewRelatedResource"
+                    class="descriptor-section-related-action"
                     icon="pi pi-sitemap"
                     variant="link"
+                    :class="{
+                        'descriptor-section-action-active': isShownInRelated,
+                    }"
                     :label="$gettext('Related')"
                     @click="onViewRelated"
                 />
@@ -207,7 +269,7 @@ function onShowOnMap(): void {
 .descriptor-section-content {
     display: flex;
     flex-direction: column;
-    gap: 0.625rem;
+    gap: 0.25rem;
     flex: 1;
     min-inline-size: 0;
     padding: 1.5rem 2rem;
@@ -223,7 +285,7 @@ function onShowOnMap(): void {
 .descriptor-section-title {
     font-size: 1.5rem;
     font-weight: 600;
-    color: var(--p-primary-color);
+    color: var(--p-text-muted-color);
     text-decoration: none;
     line-height: 1.3;
 }
@@ -265,13 +327,15 @@ function onShowOnMap(): void {
 }
 
 .descriptor-section-actions
-    :deep(.descriptor-section-view-report-action.p-button) {
-    color: var(--p-primary-color);
+    :deep(.descriptor-section-view-report-action.p-button .p-button-label) {
+    font-weight: 600;
 }
 
-.descriptor-section-actions
-    :deep(.descriptor-section-view-report-action.p-button .p-button-label) {
-    font-weight: 700;
+/* While the card's report is open, it is selected on the map, or it is in the
+   related resources panel */
+.descriptor-section-actions :deep(.descriptor-section-action-active.p-button) {
+    background: var(--p-highlight-background);
+    color: var(--p-highlight-color);
 }
 
 .descriptor-section-description {
@@ -281,6 +345,11 @@ function onShowOnMap(): void {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* Already muted, like the description, so set apart by its slant */
+.descriptor-section-description-missing {
+    font-style: italic;
 }
 
 .descriptor-section-description-label {

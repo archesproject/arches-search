@@ -9,10 +9,15 @@ import Tabs from "openvue/tabs";
 
 import SuggestionOption from "@/arches_search/SimpleSearch/components/TermFilter/components/SuggestionOption.vue";
 
+import { useSearchPlaceholder } from "@/arches_search/SearchLanding/composables/useSearchPlaceholder.ts";
 import { useTermSuggestions } from "@/arches_search/SimpleSearch/composables/useTermSuggestions.ts";
 import { getTermKind } from "@/arches_search/SimpleSearch/components/TermFilter/suggestion-utils.ts";
+import { toPlainText } from "@/arches_search/SimpleSearch/utils/plain-text.ts";
 
-import { TERM_KIND_RECORD } from "@/arches_search/SimpleSearch/types.ts";
+import {
+    TERM_KIND_CONTROLLED_TERM,
+    TERM_KIND_RECORD,
+} from "@/arches_search/SimpleSearch/types.ts";
 import type {
     TermKind,
     TermSuggestion,
@@ -22,16 +27,22 @@ interface TermSuggestionSelectEvent {
     value: TermSuggestion;
 }
 
+interface TermSearchSubmitEvent {
+    text: string;
+    termKind?: TermKind;
+    icon?: string;
+    itemId?: string;
+    datatype?: string;
+}
+
 const SUBMIT_EVENT = "submit" as const;
 
 const emit = defineEmits<{
-    (
-        event: "submit",
-        payload: { text: string; termKind?: TermKind; icon?: string },
-    ): void;
+    (event: typeof SUBMIT_EVENT, payload: TermSearchSubmitEvent): void;
 }>();
 
 const { $gettext } = useGettext();
+const searchPlaceholder = useSearchPlaceholder();
 
 const {
     autoCompleteRef,
@@ -49,12 +60,12 @@ const {
     markSuggestionHandled,
 } = useTermSuggestions();
 
-let stagedSuggestion: TermSuggestion | null = null;
-
+// Choosing a suggestion searches for it straight away, as the term filter on
+// the simple search page does.
 function onSelect(event: TermSuggestionSelectEvent): void {
-    stagedSuggestion = event.value;
-    inputText.value = event.value.text;
+    inputText.value = toPlainText(event.value.text);
     markSuggestionHandled();
+    emitSubmit(event.value);
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -66,14 +77,7 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 function submitSearch(): void {
-    const trimmedInputText = inputText.value.trim();
-    let suggestionToSubmit: TermSuggestion | null;
-    if (stagedSuggestion?.text === trimmedInputText) {
-        suggestionToSubmit = stagedSuggestion;
-    } else {
-        suggestionToSubmit = resolveSubmitCandidate();
-    }
-
+    const suggestionToSubmit = resolveSubmitCandidate();
     if (!suggestionToSubmit) {
         return;
     }
@@ -84,10 +88,13 @@ function submitSearch(): void {
 function emitSubmit(suggestion: TermSuggestion): void {
     const termKind = getTermKind(suggestion);
     const isRecordTerm = termKind === TERM_KIND_RECORD;
+    const isControlledTerm = termKind === TERM_KIND_CONTROLLED_TERM;
     emit(SUBMIT_EVENT, {
         text: suggestion.text,
         termKind,
         icon: isRecordTerm ? suggestion.graph_icon : undefined,
+        itemId: suggestion.item_id,
+        datatype: isControlledTerm ? suggestion.datatype : undefined,
     });
 }
 </script>
@@ -106,7 +113,7 @@ function emitSubmit(suggestion: TermSuggestion): void {
                 :auto-option-focus="true"
                 :empty-search-message="emptySearchMessage"
                 :fluid="true"
-                :placeholder="$gettext('Find an item, sample, supplier…')"
+                :placeholder="searchPlaceholder"
                 :suggestions="activeSuggestions"
                 @complete="onComplete"
                 @option-select="onSelect"
@@ -270,7 +277,7 @@ function emitSubmit(suggestion: TermSuggestion): void {
     font-family: inherit;
 }
 
-.suggestion-tab-bar :deep(.p-tab:hover) {
+.suggestion-tab-bar :deep(.p-tab:not(.p-tab-active):hover) {
     background: var(--arches-search-sec-btn-hover-bg);
 }
 
@@ -283,5 +290,10 @@ function emitSubmit(suggestion: TermSuggestion): void {
     background: var(--p-primary-color);
     border-color: var(--p-primary-color);
     color: var(--p-primary-contrast-color, var(--p-surface-0));
+}
+
+.suggestion-tab-bar :deep(.p-tab-active:hover) {
+    background: var(--p-primary-hover-color);
+    border-color: var(--p-primary-hover-color);
 }
 </style>

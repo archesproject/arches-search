@@ -119,6 +119,7 @@ function onClose(): void {
             </div>
             <SelectButton
                 v-if="switcherOptions.length > 1"
+                class="operand-panel-switcher"
                 size="small"
                 option-label="label"
                 option-value="value"
@@ -129,6 +130,7 @@ function onClose(): void {
                 @update:model-value="onSwitchRow"
             />
             <Button
+                class="operand-panel-close"
                 icon="pi pi-times"
                 severity="secondary"
                 variant="text"
@@ -162,13 +164,22 @@ function onClose(): void {
     flex-shrink: 0;
     align-items: center;
     gap: 1rem;
-    padding: 1.6rem 2rem 1rem;
+    padding: 0.5rem 2rem 0.5rem;
     border-block-end: 0.1rem solid var(--p-content-border-color);
+}
+
+.operand-panel .operand-panel-close,
+.operand-panel .operand-panel-close :deep(.p-button-icon) {
+    font-size: 1.2rem;
+}
+
+.operand-panel .operand-panel-switcher :deep(.p-togglebutton) {
+    font-size: 1.2rem;
 }
 
 .operand-panel .operand-panel-icon {
     color: var(--p-primary-color);
-    font-size: 1.6rem;
+    font-size: 1.5rem;
 }
 
 .operand-panel .operand-panel-title {
@@ -188,6 +199,7 @@ function onClose(): void {
     overflow: hidden;
     color: var(--p-text-muted-color);
     font-size: 1.2rem;
+    font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
 }

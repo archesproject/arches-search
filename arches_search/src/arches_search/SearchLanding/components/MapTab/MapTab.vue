@@ -71,8 +71,9 @@ function onSearch(): void {
 .map-tab-map {
     display: flex;
     flex-direction: column;
+    flex-grow: 1;
     inline-size: 100%;
-    block-size: 65rem;
+    min-block-size: 70rem;
 }
 
 .map-tab-map :deep(.maplibregl-ctrl-top-right) {
@@ -84,7 +85,7 @@ function onSearch(): void {
     inline-size: 35rem;
     max-inline-size: 100%;
     min-block-size: 0;
-    margin-block: 6rem 1.6rem;
+    margin-block: 6.25rem 1.6rem;
     margin-inline-end: 5rem;
 }
 </style>

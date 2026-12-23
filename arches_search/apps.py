@@ -64,20 +64,6 @@ class ArchesSearchConfig(AppConfig):
             },
         )
 
-        def search_result_expanded_factory(graph):
-            from arches_modular_reports.models import ReportConfig
-
-            rc = ReportConfig(graph=graph)
-            sections = rc.generate_card_sections()[:1]
-            components = sections[0]["components"] if sections else []
-            return {
-                "name": "Search Result Expanded",
-                "theme": "",
-                "components": components,
-            }
-
-        register("search_result_expanded", search_result_expanded_factory)
-
 
 @register(Tags.compatibility)
 def warn_default_allow_permission_framework(app_configs, **kwargs):

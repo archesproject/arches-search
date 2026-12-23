@@ -18,9 +18,12 @@ export function useResultsMapFocus(
         ShallowRef<InstanceType<typeof MapComponent> | null>
     >,
     isMapReady: Readonly<Ref<boolean>>,
+    // A page that draws its own results, like Advanced Search, passes its
+    // tile URL; a new one means new results, so the selection is cleared
+    resultsTileUrl: Readonly<Ref<string | null>> = useSearchFilters()
+        .resultsTileUrl,
 ): void {
     const resultsMapSelection = useResultsMapSelection();
-    const { resultsTileUrl } = useSearchFilters();
 
     const popupFeature = computed<Feature | null>(
         () => mapComponentRef.value?.context.popupFeature.value ?? null,
@@ -50,6 +53,8 @@ export function useResultsMapFocus(
             });
             void focusResource(focusRequest, abortController.signal);
         },
+        // A map first mounted by "Show on map" arrives after the request
+        { immediate: true },
     );
 
     watch(resultsTileUrl, clearSelection);

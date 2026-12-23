@@ -1,17 +1,22 @@
 <script setup lang="ts">
 import { useGettext } from "vue3-gettext";
 
-defineProps<{
+// `stacked` puts each part on a line of its own, for narrow places
+const { stacked = false } = defineProps<{
     fromName: string;
     toName: string;
     label: string;
+    stacked?: boolean;
 }>();
 
 const { $gettext } = useGettext();
 </script>
 
 <template>
-    <span class="relationship-sentence">
+    <span
+        class="relationship-sentence"
+        :class="{ 'relationship-sentence-stacked': stacked }"
+    >
         <span class="resource">{{ fromName }}</span>
         {{ " " }}
         <span class="relationship-type">
@@ -30,8 +35,15 @@ const { $gettext } = useGettext();
     gap: 0.6rem;
 }
 
+.relationship-sentence.relationship-sentence-stacked {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: 0.4rem;
+}
+
 .relationship-sentence .resource {
-    font-weight: 600;
+    font-weight: 500;
     overflow-wrap: anywhere;
 }
 

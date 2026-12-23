@@ -46,7 +46,7 @@ const graphs = inject<Ref<GraphModel[]>>("graphs")!;
 
 const { $gettext, $pgettext } = useGettext();
 const queryBuilder = useQueryBuilder();
-const { selectedItemIds } = queryBuilder;
+const { selectedItemIds, hasUnsearchedChanges } = queryBuilder;
 
 const isAllLogic = computed<boolean>(() => logic === LogicToken.AND);
 
@@ -69,9 +69,15 @@ const emptyHint = computed<string>(() => {
         return emptyMessage;
     }
     if (depth === 0) {
-        return $gettext(
-            "No conditions yet. Add one below, or click Search to return every record of this model.",
-        );
+        // The empty query finds every record, but they are only on show once
+        // it has been searched; until then older results may be
+        return hasUnsearchedChanges.value
+            ? $gettext(
+                  "No conditions yet, so Search will find every resource of this model. Add conditions to narrow it down.",
+              )
+            : $gettext(
+                  "Showing every resource of this model. Add conditions to narrow it down.",
+              );
     }
     return $gettext("Empty group. Add conditions with the buttons below.");
 });
@@ -110,7 +116,7 @@ function groupEmptyMessage(
         graphs.value.find((graph) => graph.slug === item.targetGraphSlug)
             ?.name ?? item.targetGraphSlug;
     return $gettext(
-        "Any related %{model} record counts. Add conditions to narrow it down.",
+        "Any related %{model} resource counts. Add conditions to narrow it down.",
         { model: targetGraphName },
     );
 }
@@ -137,6 +143,7 @@ function onToggleLogic(): void {
             v-for="(item, itemIndex) in items"
             :key="item.id"
             class="query-item"
+            :data-query-item-id="item.id"
         >
             <Button
                 v-if="itemIndex > 0"

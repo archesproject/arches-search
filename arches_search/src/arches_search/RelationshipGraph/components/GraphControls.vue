@@ -3,10 +3,16 @@ import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
 
-const { isFullscreen, isFullscreenSupported, canFit } = defineProps<{
+const {
+    isFullscreen,
+    isFullscreenSupported,
+    canFit,
+    isClosable = true,
+} = defineProps<{
     isFullscreen: boolean;
     isFullscreenSupported: boolean;
     canFit: boolean;
+    isClosable?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -21,6 +27,7 @@ const { $gettext } = useGettext();
 <template>
     <div class="graph-controls">
         <Button
+            v-if="isClosable"
             class="control"
             variant="outlined"
             severity="secondary"

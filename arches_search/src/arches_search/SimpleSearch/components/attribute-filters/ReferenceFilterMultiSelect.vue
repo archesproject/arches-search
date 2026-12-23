@@ -5,6 +5,11 @@ import { useGettext } from "vue3-gettext";
 import MultiSelect from "openvue/multiselect";
 
 import { fetchControlledListReferenceValues } from "@/arches_search/SimpleSearch/api.ts";
+import { recordControlledListSize } from "@/arches_search/SimpleSearch/components/attribute-filters/controlled-list-sizes.ts";
+import {
+    areAllShownSelected,
+    toggleAllShown,
+} from "@/arches_search/SimpleSearch/components/attribute-filters/select-all-toggle.ts";
 import {
     isLabelList,
     referenceValueLabel,
@@ -57,6 +62,7 @@ watch(
         isLoading.value = true;
         try {
             options.value = await fetchControlledListReferenceValues(listId);
+            recordControlledListSize(listId, options.value.length);
         } catch (error) {
             console.error(
                 "[ReferenceFilterMultiSelect] failed to load controlled list items:",
@@ -73,6 +79,19 @@ watch(
 function onSelectionChange(value: ReferenceSelectNodeValue[]): void {
     emit(UPDATE_MODEL_VALUE_EVENT, value);
 }
+
+function selectAllLabel(shownOptions: ReferenceSelectNodeValue[]): string {
+    return areAllShownSelected(shownOptions, selectedReferenceValues.value)
+        ? $gettext("Select none")
+        : $gettext("Select all");
+}
+
+function onToggleAll(shownOptions: ReferenceSelectNodeValue[]): void {
+    emit(
+        UPDATE_MODEL_VALUE_EVENT,
+        toggleAllShown(shownOptions, selectedReferenceValues.value),
+    );
+}
 </script>
 
 <template>
@@ -80,20 +99,35 @@ function onSelectionChange(value: ReferenceSelectNodeValue[]): void {
         <MultiSelect
             class="reference-filter-select"
             data-key="uri"
+            overlay-class="reference-filter-overlay"
             :input-id="node.node_alias"
             :model-value="selectedReferenceValues"
             :options="options"
             :option-label="referenceValueLabel"
             :loading="isLoading"
             :filter="true"
-            :filter-placeholder="$gettext('Search options...')"
+            :filter-placeholder="$gettext('Filter list')"
+            :auto-filter-focus="true"
             :placeholder="$gettext('Select options...')"
             :show-clear="true"
+            :show-toggle-all="false"
+            :highlight-on-select="true"
             :fluid="true"
             :disabled="options.length === 0 && !isLoading"
             :aria-label="node.label"
             @update:model-value="onSelectionChange"
-        />
+        >
+            <template #header="{ options: shownOptions }">
+                <button
+                    v-if="shownOptions.length > 0"
+                    type="button"
+                    class="select-all-toggle"
+                    @click="onToggleAll(shownOptions)"
+                >
+                    {{ selectAllLabel(shownOptions) }}
+                </button>
+            </template>
+        </MultiSelect>
         <span
             v-if="options.length === 0 && !isLoading"
             class="status"
@@ -109,12 +143,71 @@ function onSelectionChange(value: ReferenceSelectNodeValue[]): void {
 }
 
 .reference-filter .reference-filter-select {
+    border-radius: 0.2rem;
     padding-block: 0.4rem;
     padding-inline: 0.8rem;
 }
 
 .reference-filter :deep(.p-multiselect-label) {
-    font-size: var(--p-arches-search-font-size);
+    font-size: 1.3rem;
+}
+
+/* The overlay is teleported to the body, outside this component's scope */
+:global(.p-multiselect-overlay.reference-filter-overlay) {
+    border-radius: 0.2rem;
+}
+
+/* The select all toggle sits beside the filter box, above the list */
+:global(.p-multiselect-overlay.reference-filter-overlay) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+}
+
+:global(.reference-filter-overlay .p-multiselect-header) {
+    grid-row: 1;
+    grid-column: 1;
+}
+
+:global(.reference-filter-overlay .p-multiselect-list-container) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+}
+
+:global(.reference-filter-overlay .select-all-toggle) {
+    grid-row: 1;
+    grid-column: 2;
+    align-self: center;
+    margin-inline-end: 0.8rem;
+    padding: 0.2rem;
+    border: 0;
+    background: none;
+    font-size: 1.3rem;
+    color: var(--p-primary-color);
+    text-decoration: underline;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+:global(.reference-filter-overlay .select-all-toggle:hover) {
+    color: var(--p-primary-hover-color);
+}
+
+:global(.reference-filter-overlay .select-all-toggle:focus-visible) {
+    outline: 0.15rem solid var(--p-focus-ring-color);
+    outline-offset: 0.15rem;
+    border-radius: 0.2rem;
+}
+
+/* Selected options are highlighted instead of checked */
+:global(.reference-filter-overlay .p-multiselect-option .p-checkbox) {
+    display: none;
+}
+
+:global(
+        .reference-filter-overlay .p-multiselect-filter-container .p-inputtext
+    ) {
+    border-radius: 0.2rem;
+    font-size: 1.3rem;
 }
 
 .reference-filter .status {
