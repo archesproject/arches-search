@@ -3,6 +3,8 @@ import { computed, defineAsyncComponent, ref, watchEffect } from "vue";
 import { useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
+import Toast from "openvue/toast";
+
 import SearchLandingHero from "@/arches_search/SearchLanding/components/SearchLandingHero.vue";
 import SearchLandingTabs from "@/arches_search/SearchLanding/components/SearchLandingTabs.vue";
 import LandingFooter from "@/arches_search/SearchLanding/components/LandingFooter.vue";
@@ -116,6 +118,10 @@ function onSearchBarSubmit(payload: {
         </div>
 
         <LandingFooter />
+
+        <!-- Shows messages from the tabs, such as a saved search that couldn't
+             be deleted -->
+        <Toast />
     </div>
 </template>
 
