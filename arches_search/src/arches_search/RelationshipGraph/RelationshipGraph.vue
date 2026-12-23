@@ -279,8 +279,8 @@ const truncatedNotice = computed<string>(() =>
     justify-content: space-between;
     flex-shrink: 0;
     gap: 1rem;
-    padding-inline: 1.6rem;
-    min-height: 5.5rem;
+    padding: 0.5rem 1rem;
+    min-height: 4.5rem;
     background: var(--arches-search-page-bg);
     border-block-end: 0.1rem solid var(--p-content-border-color);
 }

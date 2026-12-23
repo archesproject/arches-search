@@ -44,8 +44,8 @@ const { $gettext } = useGettext();
     justify-content: space-between;
     gap: 1.2rem;
     flex-shrink: 0;
-    padding-inline: 1.6rem;
-    min-height: 5.5rem;
+    padding: 0.5rem 1rem;
+    min-height: 4.5rem;
     font-size: var(--p-arches-search-font-size);
     font-weight: 600;
     color: var(--p-text-color);
@@ -76,6 +76,7 @@ const { $gettext } = useGettext();
 
 .side-panel-header .side-panel-header-title .pi {
     margin-inline-end: 0.6rem;
+    font-size: 1.2rem;
     color: var(--p-primary-color);
 }
 

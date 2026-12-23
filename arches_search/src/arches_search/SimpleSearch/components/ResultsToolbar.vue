@@ -220,11 +220,11 @@ const showDirectionToggle = computed<boolean>(
     flex-wrap: wrap-reverse;
     flex-shrink: 0;
     gap: 1.2rem;
-    padding: 1rem;
+    padding: 0.5rem 1rem;
     padding-inline-start: 1.4rem;
     border-block-end: 0.15rem solid var(--p-content-border-color);
     background: var(--arches-search-page-bg);
-    min-height: 5.5rem;
+    min-height: 4.0rem;
 }
 
 .toolbar-left {

@@ -400,8 +400,8 @@ function toggleRow(rowId: string): void {
     justify-content: space-between;
     flex-shrink: 0;
     gap: 1rem;
-    padding-inline: 1.6rem;
-    min-block-size: 5.5rem;
+    padding: 0.5rem 1rem;
+    min-block-size: 4.5rem;
     background: var(--arches-search-page-bg);
     border-block-end: 0.1rem solid var(--p-content-border-color);
 }
@@ -418,6 +418,7 @@ function toggleRow(rowId: string): void {
 
 .model-relationships-panel .header .title .pi {
     color: var(--p-primary-color);
+    font-size: 1.2rem;
 }
 
 .model-relationships-panel .header .help-button.p-button {
