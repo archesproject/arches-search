@@ -121,8 +121,6 @@ const cssOverrides = {
         "--arches-search-hero-search-btn-font-weight": "600",
         "--arches-search-hero-hint-text": "rgba(255, 255, 255, 0.44)",
         "--arches-search-hero-hint-text-hover": "rgba(255, 255, 255, 0.78)",
-        "--arches-search-hero-link-text": "rgba(255, 255, 255, 0.54)",
-        "--arches-search-hero-link-text-hover": "rgba(255, 255, 255, 0.9)",
         "--arches-search-hero-toggle-border": "rgba(255, 255, 255, 0.14)",
         "--arches-search-hero-toggle-bg": "rgba(255, 255, 255, 0.08)",
         "--arches-search-hero-toggle-bg-hover": "rgba(255, 255, 255, 0.16)",

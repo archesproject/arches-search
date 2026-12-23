@@ -59,15 +59,6 @@ function onNavigateToAdvancedSearch(): void {
     <header class="search-landing-hero">
         <div class="hero-band">
             <Button
-                icon="pi pi-sliders-h"
-                icon-pos="left"
-                class="hero-adv-link"
-                :label="$gettext('Advanced search')"
-                :text="true"
-                @click="onNavigateToAdvancedSearch"
-            />
-
-            <Button
                 class="hero-dark-toggle"
                 :icon="isDarkMode ? 'pi pi-sun' : 'pi pi-moon'"
                 :title="darkModeToggleTitle"
@@ -207,26 +198,6 @@ function onNavigateToAdvancedSearch(): void {
 .hero-search-hint :deep(.p-button:hover) {
     color: var(--arches-search-hero-hint-text-hover);
     background: transparent;
-}
-
-.hero-adv-link.p-button {
-    position: absolute;
-    z-index: 10;
-    inset-block-start: 2rem;
-    inset-inline-start: 2.4rem;
-    padding: 0;
-    color: var(--arches-search-hero-link-text);
-    font-size: 1.4rem;
-    font-weight: 400;
-}
-
-.hero-adv-link.p-button:hover {
-    color: var(--arches-search-hero-link-text-hover);
-    background: transparent;
-}
-
-.hero-adv-link :deep(.p-button-icon) {
-    font-size: 1.3rem;
 }
 
 .hero-dark-toggle.p-button {
