@@ -213,6 +213,7 @@ function updateBufferDistance(event: InputNumberInputEvent): void {
                         <Select
                             v-model="bufferUnits"
                             class="spatial-filter-buffer-units"
+                            overlay-class="spatial-filter-buffer-units-overlay"
                             option-label="label"
                             option-value="value"
                             size="small"
@@ -369,6 +370,11 @@ function updateBufferDistance(event: InputNumberInputEvent): void {
     flex: 1;
     min-inline-size: 0;
     border-radius: 0.2rem;
+}
+
+/* The option list is teleported to <body>, outside the scoped root */
+:global(.spatial-filter-buffer-units-overlay .p-select-option) {
+    font-size: 1.2rem;
 }
 
 .spatial-filter-buffer-clear {
