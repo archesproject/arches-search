@@ -38,27 +38,16 @@ import type {
 } from "@/arches_search/AdvancedSearch/types.ts";
 import type {
     ActiveFilter,
-    DateRangeFilter,
     NodeFilterConfigNode,
     ResourceFieldFilter,
     ResourceType,
     SearchDefinition,
-    SearchRequestTerm,
+    SearchResultsToSave,
     SerializedTerm,
     SortSpec,
     TermKind,
 } from "@/arches_search/SimpleSearch/types.ts";
 import type { FeatureCollection } from "geojson";
-
-interface ExportPayload {
-    terms: SearchRequestTerm[];
-    queries: GroupPayload[];
-    graphSlugs: string[];
-    mapFilter: FeatureCollection | null;
-    dateRange: DateRangeFilter | null;
-    resourceFieldFilters: ResourceFieldFilter[] | null;
-    maxHops: number;
-}
 
 interface SearchFilters {
     activeFilters: ComputedRef<ActiveFilter[]>;
@@ -75,10 +64,12 @@ interface SearchFilters {
     mapFilter: Ref<FeatureCollection | null>;
     nodeFilterConfigNodes: ComputedRef<NodeFilterConfigNode[]>;
     resourceFieldFilters: Ref<Map<string, ResourceFieldFilter>>;
+    resourceSetId: Ref<string | null>;
     queries: ComputedRef<ReadonlyMap<string, GroupPayload>>;
     resultsTileUrl: ComputedRef<string | null>;
     resultsGraphs: Ref<ResourceType[]>;
     savedSearchName: Ref<string | null>;
+    searchError: Ref<Error | null>;
     searchResults: Ref<SearchResults>;
     singleActiveGraph: ComputedRef<ResourceType | null>;
     sort: Ref<SortSpec[]>;
@@ -93,7 +84,7 @@ interface SearchFilters {
     clearMapFilter(): void;
     clearQuery(filterKey: string): void;
     clearTermFilter(id: string): void;
-    getExportPayload(): ExportPayload;
+    getExportPayload(): Required<SearchResultsToSave>;
     getSearchDefinition(): SearchDefinition;
     search(page?: number): void;
     setAdvancedQuery(payload: GroupPayload | null): void;
@@ -108,6 +99,7 @@ interface SearchFilters {
         filter: ResourceFieldFilter | null,
     ): void;
     clearResourceFieldFilters(): void;
+    clearResourceSetFilter(): void;
     setSort(next: SortSpec[]): void;
     setTermFilter(term: SerializedTerm): void;
     toggleGraph(resourceType: ResourceType): void;
@@ -139,6 +131,7 @@ function createSearchFilters(): SearchFilters {
     const resourceFieldFilters = ref<Map<string, ResourceFieldFilter>>(
         new Map(),
     );
+    const resourceSetId = ref<string | null>(null);
     const activeGraphs = ref<ResourceType[]>([]);
     // Every searchable resource model.
     const availableGraphs = ref<ResourceType[]>([]);
@@ -150,11 +143,14 @@ function createSearchFilters(): SearchFilters {
     const savedSearchName = ref<string | null>(null);
     const resultsGraphs = ref<ResourceType[]>([]);
     const searchResults = ref<SearchResults>(createEmptySearchResults());
+    // Set when a new search fails, which also clears the results.
+    const searchError = ref<Error | null>(null);
     const isSearching = ref(false);
     const currentPage = ref(FIRST_SEARCH_PAGE);
     const mvtContextId = ref<string | null>(null);
     const sort = ref<SortSpec[]>(DEFAULT_SORT);
     let searchTimeout: ReturnType<typeof setTimeout> | null = null;
+    let searchAbortController: AbortController | null = null;
     let mvtContextParamsKey: string | null = null;
 
     const resultsTileUrl = computed<string | null>(() => {
@@ -442,6 +438,7 @@ function createSearchFilters(): SearchFilters {
         storedAttributeFilterValues.value = {};
         mapFilter.value = null;
         resourceFieldFilters.value = new Map();
+        resourceSetId.value = null;
         activeGraphs.value = [];
         savedSearchName.value = null;
         currentPage.value = FIRST_SEARCH_PAGE;
@@ -562,10 +559,15 @@ function createSearchFilters(): SearchFilters {
         if (searchTimeout) {
             clearTimeout(searchTimeout);
         }
+        // Only the latest search may change the results or report an error.
+        searchAbortController?.abort();
+        searchAbortController = new AbortController();
+        const { signal } = searchAbortController;
 
         searchTimeout = setTimeout(async () => {
             currentPage.value = page;
             isSearching.value = true;
+            searchError.value = null;
 
             try {
                 await loadAvailableGraphs();
@@ -584,6 +586,7 @@ function createSearchFilters(): SearchFilters {
                     mapFilter: mapFilter.value,
                     resourceFieldFilters: getRequestResourceFieldFilters(),
                     maxHops: requestMaxHops.value,
+                    resourceSetId: resourceSetId.value,
                     sort: sort.value,
                 };
 
@@ -595,16 +598,17 @@ function createSearchFilters(): SearchFilters {
                     page === FIRST_SEARCH_PAGE &&
                     mvtParamsKey !== mvtContextParamsKey
                 ) {
-                    mapContextRequest = createSearchMVTContext(mvtParams).catch(
-                        (error) => {
-                            throw new Error(
-                                `Failed to create MVT context: ${error.message}`,
-                            );
-                        },
-                    );
+                    mapContextRequest = createSearchMVTContext({
+                        ...mvtParams,
+                        signal,
+                    }).catch((error) => {
+                        throw new Error(
+                            `Failed to create MVT context: ${error.message}`,
+                        );
+                    });
                 }
                 const [results, context] = await Promise.all([
-                    fetchSearchResults(searchParams),
+                    fetchSearchResults({ ...searchParams, signal }),
                     mapContextRequest,
                 ]);
 
@@ -626,9 +630,22 @@ function createSearchFilters(): SearchFilters {
                     mvtContextParamsKey = mvtParamsKey;
                 }
             } catch (error) {
+                if (signal.aborted) {
+                    return;
+                }
                 console.error(error);
+                // Results of an earlier search would look like matches for
+                // the filters that just failed.
+                if (page === FIRST_SEARCH_PAGE) {
+                    searchError.value = error as Error;
+                    searchResults.value = createEmptySearchResults();
+                    mvtContextId.value = null;
+                    mvtContextParamsKey = null;
+                }
             } finally {
-                isSearching.value = false;
+                if (!signal.aborted) {
+                    isSearching.value = false;
+                }
             }
         }, SEARCH_DEBOUNCE_MS);
     }
@@ -650,6 +667,12 @@ function createSearchFilters(): SearchFilters {
 
     function clearResourceFieldFilters(): void {
         resourceFieldFilters.value = new Map();
+        currentPage.value = FIRST_SEARCH_PAGE;
+        search();
+    }
+
+    function clearResourceSetFilter(): void {
+        resourceSetId.value = null;
         currentPage.value = FIRST_SEARCH_PAGE;
         search();
     }
@@ -676,6 +699,7 @@ function createSearchFilters(): SearchFilters {
             mapFilter: mapFilter.value,
             sort: sort.value,
             includeRelated: includeRelated.value,
+            resourceSetId: resourceSetId.value,
         };
     }
 
@@ -696,11 +720,12 @@ function createSearchFilters(): SearchFilters {
         activeGraphs.value = findSavedGraphSelection(definition.graphSlugs);
         sort.value = definition.sort;
         includeRelated.value = definition.includeRelated;
+        resourceSetId.value = definition.resourceSetId;
         savedSearchName.value = searchName;
         search();
     }
 
-    function getExportPayload(): ExportPayload {
+    function getExportPayload(): Required<SearchResultsToSave> {
         const requestGraphSlugs = getRequestGraphs().map((graph) => graph.slug);
         return {
             terms: buildRequestTerms(terms.value),
@@ -710,6 +735,7 @@ function createSearchFilters(): SearchFilters {
             dateRange: buildRequestDateRange([...queries.value.values()]),
             resourceFieldFilters: getRequestResourceFieldFilters(),
             maxHops: requestMaxHops.value,
+            resourceSetId: resourceSetId.value,
         };
     }
 
@@ -739,6 +765,7 @@ function createSearchFilters(): SearchFilters {
         nodeFilterConfigNodes,
         queries: queriesView,
         resourceFieldFilters,
+        resourceSetId,
         resultsTileUrl,
         resultsGraphs,
         savedSearchName,
@@ -748,6 +775,8 @@ function createSearchFilters(): SearchFilters {
         setAttributeFilter,
         setResourceFieldFilter,
         clearResourceFieldFilters,
+        clearResourceSetFilter,
+        searchError,
         searchResults,
         setGraphsBySlug,
         setIncludeRelated,
