@@ -69,6 +69,7 @@ interface SearchFilters {
     resultsTileUrl: ComputedRef<string | null>;
     resultsGraphs: Ref<ResourceType[]>;
     savedSearchName: Ref<string | null>;
+    searchError: Ref<Error | null>;
     searchResults: Ref<SearchResults>;
     singleActiveGraph: ComputedRef<ResourceType | null>;
     sort: Ref<SortSpec[]>;
@@ -142,6 +143,8 @@ function createSearchFilters(): SearchFilters {
     const savedSearchName = ref<string | null>(null);
     const resultsGraphs = ref<ResourceType[]>([]);
     const searchResults = ref<SearchResults>(createEmptySearchResults());
+    // Set when a new search fails, which also clears the results.
+    const searchError = ref<Error | null>(null);
     const isSearching = ref(false);
     const currentPage = ref(FIRST_SEARCH_PAGE);
     const mvtContextId = ref<string | null>(null);
@@ -559,6 +562,7 @@ function createSearchFilters(): SearchFilters {
         searchTimeout = setTimeout(async () => {
             currentPage.value = page;
             isSearching.value = true;
+            searchError.value = null;
 
             try {
                 await loadAvailableGraphs();
@@ -621,6 +625,14 @@ function createSearchFilters(): SearchFilters {
                 }
             } catch (error) {
                 console.error(error);
+                // Results of an earlier search would look like matches for
+                // the filters that just failed.
+                if (page === FIRST_SEARCH_PAGE) {
+                    searchError.value = error as Error;
+                    searchResults.value = createEmptySearchResults();
+                    mvtContextId.value = null;
+                    mvtContextParamsKey = null;
+                }
             } finally {
                 isSearching.value = false;
             }
@@ -753,6 +765,7 @@ function createSearchFilters(): SearchFilters {
         setResourceFieldFilter,
         clearResourceFieldFilters,
         clearResourceSetFilter,
+        searchError,
         searchResults,
         setGraphsBySlug,
         setIncludeRelated,

@@ -11,6 +11,7 @@ import dayjs from "dayjs";
 import { useRouter } from "vue-router";
 import { useGettext } from "vue3-gettext";
 
+import Message from "openvue/message";
 import Splitter from "openvue/splitter";
 import SplitterPanel from "openvue/splitterpanel";
 import Toast from "openvue/toast";
@@ -109,6 +110,7 @@ const {
     resourceSetId,
     savedSearchName,
     search,
+    searchError,
     searchResults,
     setAdvancedQuery,
     setAttributeFilter,
@@ -587,7 +589,19 @@ async function applySavedSearch(
                         @toggle-saved-searches="onToggleSavedSearches"
                         @toggle-export-results="onToggleExportResults"
                     />
+                    <Message
+                        v-if="searchError"
+                        severity="error"
+                        class="search-error"
+                    >
+                        {{
+                            $gettext(
+                                "The search could not be completed. Change or clear the filters and try again.",
+                            )
+                        }}
+                    </Message>
                     <SearchResults
+                        v-else
                         :results="searchResults"
                         :is-searching="isSearching"
                         :graph-models="graphModels"
@@ -705,6 +719,10 @@ async function applySavedSearch(
     overflow: hidden;
     min-inline-size: 0;
     background-color: var(--p-content-background);
+}
+
+.simple-search .search-error {
+    margin: 1.6rem;
 }
 
 .simple-search .side-panel {

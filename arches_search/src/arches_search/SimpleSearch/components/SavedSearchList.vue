@@ -13,6 +13,7 @@ import {
     getSavedSearches,
     deleteSavedSearch,
 } from "@/arches_search/SimpleSearch/api.ts";
+import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
 
 import type {
     SavedSearch,
@@ -54,6 +55,7 @@ const emit = defineEmits<{
 const { $gettext } = useGettext();
 const toast = useToast();
 const confirm = useConfirm();
+const { clearResourceSetFilter, resourceSetId } = useSearchFilters();
 
 const filterText = ref("");
 const sortValue = ref<SavedSearchSortValue>(SORT_A_TO_Z);
@@ -119,6 +121,7 @@ async function onDelete(search: SavedSearch): Promise<void> {
         searches.value = searches.value.filter(
             (savedSearch) => savedSearch.savedsearchid !== search.savedsearchid,
         );
+        clearDeletedResourceSet(search);
     } catch (error) {
         toast.add({
             severity: "error",
@@ -126,6 +129,25 @@ async function onDelete(search: SavedSearch): Promise<void> {
             summary: $gettext("Failed to delete search"),
             detail: (error as Error).message,
         });
+    }
+}
+
+// A static set is deleted with the last saved search using it, and searching
+// within a deleted set fails.
+function clearDeletedResourceSet(deletedSearch: SavedSearch): void {
+    const activeSetId = resourceSetId.value;
+    if (
+        !activeSetId ||
+        deletedSearch.query_definition?.resourceSetId !== activeSetId
+    ) {
+        return;
+    }
+    const isStillUsed = searches.value.some(
+        (savedSearch) =>
+            savedSearch.query_definition?.resourceSetId === activeSetId,
+    );
+    if (!isStillUsed) {
+        clearResourceSetFilter();
     }
 }
 
