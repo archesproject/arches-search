@@ -44,6 +44,7 @@ export async function createSearchMVTContext(params: {
     resourceFieldFilters?: ResourceFieldFilter[] | null;
     maxHops?: number;
     resourceSetId?: string | null;
+    signal?: AbortSignal;
 }): Promise<{ context_id: string }> {
     const requestPayload = buildSearchApiRequestBody({
         terms: params.terms ?? [],
@@ -64,6 +65,7 @@ export async function createSearchMVTContext(params: {
             "X-CSRFToken": Cookies.get("csrftoken") || "",
         },
         body: JSON.stringify(requestPayload),
+        signal: params.signal,
     });
     if (!response.ok) {
         throw new Error(response.statusText);
@@ -82,6 +84,7 @@ export async function fetchSearchResults({
     resourceSetId = null,
     page = 1,
     sort,
+    signal,
 }: {
     terms?: SearchRequestTerm[];
     queries?: GroupPayload[];
@@ -93,6 +96,7 @@ export async function fetchSearchResults({
     resourceSetId?: string | null;
     page?: number;
     sort?: SortSpec[];
+    signal?: AbortSignal;
 } = {}): Promise<SearchResults> {
     const requestPayload = buildSearchApiRequestBody({
         terms,
@@ -114,6 +118,7 @@ export async function fetchSearchResults({
             "X-CSRFToken": Cookies.get("csrftoken") || "",
         },
         body: JSON.stringify(requestPayload),
+        signal,
     });
 
     if (!response.ok) {

@@ -150,6 +150,7 @@ function createSearchFilters(): SearchFilters {
     const mvtContextId = ref<string | null>(null);
     const sort = ref<SortSpec[]>(DEFAULT_SORT);
     let searchTimeout: ReturnType<typeof setTimeout> | null = null;
+    let searchAbortController: AbortController | null = null;
     let mvtContextParamsKey: string | null = null;
 
     const resultsTileUrl = computed<string | null>(() => {
@@ -558,6 +559,10 @@ function createSearchFilters(): SearchFilters {
         if (searchTimeout) {
             clearTimeout(searchTimeout);
         }
+        // Only the latest search may change the results or report an error.
+        searchAbortController?.abort();
+        searchAbortController = new AbortController();
+        const { signal } = searchAbortController;
 
         searchTimeout = setTimeout(async () => {
             currentPage.value = page;
@@ -593,16 +598,17 @@ function createSearchFilters(): SearchFilters {
                     page === FIRST_SEARCH_PAGE &&
                     mvtParamsKey !== mvtContextParamsKey
                 ) {
-                    mapContextRequest = createSearchMVTContext(mvtParams).catch(
-                        (error) => {
-                            throw new Error(
-                                `Failed to create MVT context: ${error.message}`,
-                            );
-                        },
-                    );
+                    mapContextRequest = createSearchMVTContext({
+                        ...mvtParams,
+                        signal,
+                    }).catch((error) => {
+                        throw new Error(
+                            `Failed to create MVT context: ${error.message}`,
+                        );
+                    });
                 }
                 const [results, context] = await Promise.all([
-                    fetchSearchResults(searchParams),
+                    fetchSearchResults({ ...searchParams, signal }),
                     mapContextRequest,
                 ]);
 
@@ -624,6 +630,9 @@ function createSearchFilters(): SearchFilters {
                     mvtContextParamsKey = mvtParamsKey;
                 }
             } catch (error) {
+                if (signal.aborted) {
+                    return;
+                }
                 console.error(error);
                 // Results of an earlier search would look like matches for
                 // the filters that just failed.
@@ -634,7 +643,9 @@ function createSearchFilters(): SearchFilters {
                     mvtContextParamsKey = null;
                 }
             } finally {
-                isSearching.value = false;
+                if (!signal.aborted) {
+                    isSearching.value = false;
+                }
             }
         }, SEARCH_DEBOUNCE_MS);
     }
