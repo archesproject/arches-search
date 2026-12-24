@@ -40,8 +40,9 @@ type SavedSearchSortValue =
 
 // "mine" lists the user's own searches, which they can delete; "shared" lists
 // searches others shared with them.
-const { scope } = defineProps<{
+const { scope, shouldShowStaticSets = true } = defineProps<{
     scope: "mine" | "shared";
+    shouldShowStaticSets?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -81,7 +82,13 @@ async function loadSearches(): Promise<void> {
     isLoading.value = true;
     try {
         const results = await getSavedSearches(scope, filterText.value);
-        searches.value = sortSearches(results);
+        searches.value = sortSearches(
+            shouldShowStaticSets
+                ? results
+                : results.filter(
+                      (search) => !search.query_definition?.resourceSetId,
+                  ),
+        );
     } catch {
         searches.value = [];
     } finally {

@@ -472,6 +472,7 @@ function onExportResults(exportRequest: ExportRequest): void {
                         :definition-to-save="definitionToSave"
                         :results-to-save="resultsToSave"
                         :result-count="resultCount"
+                        :should-show-static-sets="false"
                         @run-query="onRunSavedQuery"
                         @close="closeSidePanel()"
                     />

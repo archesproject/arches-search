@@ -22,12 +22,14 @@ const CLOSE_EVENT = "close" as const;
 const {
     shouldShowHeader = true,
     shouldShowSaveTab = true,
+    shouldShowStaticSets = true,
     definitionToSave = null,
     resultsToSave = null,
     resultCount = 0,
 } = defineProps<{
     shouldShowHeader?: boolean;
     shouldShowSaveTab?: boolean;
+    shouldShowStaticSets?: boolean;
     definitionToSave?: SearchDefinition | null;
     // Given, the save tab can also save the results as a resource set.
     resultsToSave?: SearchResultsToSave | null;
@@ -101,6 +103,7 @@ const activeTab = ref<typeof SAVE_TAB | typeof MINE_TAB | typeof SHARED_TAB>(
         <SavedSearchList
             v-else
             :scope="activeTab"
+            :should-show-static-sets="shouldShowStaticSets"
             @run-query="
                 (queryDefinition, searchName) =>
                     emit(RUN_QUERY_EVENT, queryDefinition, searchName)
