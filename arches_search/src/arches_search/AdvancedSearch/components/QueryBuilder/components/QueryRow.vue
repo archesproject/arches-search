@@ -61,7 +61,7 @@ const badge = computed<{ label: string; icon: string; kind: string }>(() => {
         };
     }
     return {
-        label: $gettext("Attribute"),
+        label: $gettext("Field"),
         icon: ATTRIBUTE_BADGE_ICON,
         kind: ATTRIBUTE_BADGE_KIND,
     };

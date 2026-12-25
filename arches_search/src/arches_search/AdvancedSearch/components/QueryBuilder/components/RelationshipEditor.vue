@@ -97,11 +97,11 @@ const traversalQuantifierOptions = computed<
     { label: string; value: RelationshipBlock["traversal_quantifier"] }[]
 >(() => [
     {
-        label: $gettext("at least one related record matches"),
+        label: $gettext("at least one related resource matches"),
         value: QUANTIFIER_ANY,
     },
     {
-        label: $gettext("every related record matches"),
+        label: $gettext("every related resource matches"),
         value: QUANTIFIER_ALL,
     },
 ]);
@@ -290,7 +290,7 @@ function onSelectInnerGraph(nextInnerGraphSlug: string): void {
                 option-value="value"
                 :model-value="relationship.traversal_quantifier"
                 :options="traversalQuantifierOptions"
-                :aria-label="$gettext('Which related records must match')"
+                :aria-label="$gettext('Which related resources must match')"
                 @update:model-value="onChangeTraversalQuantifier"
             />
         </template>

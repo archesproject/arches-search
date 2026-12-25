@@ -39,6 +39,7 @@ import type {
     QueryBuilderItem,
     QueryBuilderLookups,
     QueryBuilderRow,
+    RelatedGroupLink,
     RelationshipBlock,
 } from "@/arches_search/AdvancedSearch/types.ts";
 
@@ -54,9 +55,11 @@ interface QueryBuilderContext {
     canGroupSelection: ComputedRef<boolean>;
     startQuery(graphSlug: string): void;
     clearQuery(): void;
-    addRow(containerId: string): void;
+    // Returns the new row's id
+    addRow(containerId: string): string;
     addGroup(containerId: string): void;
-    addRelatedGroup(containerId: string): void;
+    // Returns the new filter's id
+    addRelatedGroup(containerId: string, link?: RelatedGroupLink): string;
     removeItem(itemId: string): void;
     toggleGroupLogic(containerId: string): void;
     setGroupLabel(containerId: string, label: string): void;
@@ -220,16 +223,25 @@ function createQueryBuilder({
         setAdvancedQueryDraft(null);
     }
 
-    function addRowToContainer(containerId: string): void {
-        updateRoot((currentRoot) => addRow(currentRoot, containerId));
+    function addRowToContainer(containerId: string): string {
+        const rowId = crypto.randomUUID();
+        updateRoot((currentRoot) => addRow(currentRoot, containerId, rowId));
+        return rowId;
     }
 
     function addGroupToContainer(containerId: string): void {
         updateRoot((currentRoot) => addGroup(currentRoot, containerId));
     }
 
-    function addRelatedGroupToContainer(containerId: string): void {
-        updateRoot((currentRoot) => addRelatedGroup(currentRoot, containerId));
+    function addRelatedGroupToContainer(
+        containerId: string,
+        link?: RelatedGroupLink,
+    ): string {
+        const groupId = crypto.randomUUID();
+        updateRoot((currentRoot) =>
+            addRelatedGroup(currentRoot, containerId, link ?? null, groupId),
+        );
+        return groupId;
     }
 
     function startSelecting(): void {

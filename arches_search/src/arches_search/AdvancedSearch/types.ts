@@ -134,6 +134,15 @@ export type RelationshipBlock = {
     traversal_quantifier: QuantifierToken;
 };
 
+// A link chosen ahead of time, such as from the relationships panel, so a new
+// Relationship filter starts with its model and field filled in
+export interface RelatedGroupLink {
+    targetGraphSlug: string;
+    nodeGraphSlug: string;
+    nodeAlias: string;
+    isInverse: boolean;
+}
+
 export type GroupPayload = {
     graph_slug: string;
     scope: GraphScopeToken;

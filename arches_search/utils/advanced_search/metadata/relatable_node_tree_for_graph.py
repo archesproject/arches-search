@@ -7,6 +7,12 @@ from django.utils.translation import gettext as _
 
 from arches.app.models import models as arches_models
 
+# The link fields. Only searchable ones are offered (issearchable=True in each
+# query below): a graph marks a field not searchable to keep it out of search,
+# and models that cite a source on every name and statement would otherwise
+# list dozens of alike fields.
+LINK_DATATYPES = ("resource-instance", "resource-instance-list")
+
 
 def build_relatable_nodes_tree_response(target_graph_uuid):
     incoming_node_rows = _get_incoming_node_rows(target_graph_uuid)
@@ -220,7 +226,8 @@ def _get_pairwise_linking_node_rows(graph_a_uuid, graph_b_uuid):
     node_rows = (
         arches_models.Node.objects.filter(
             graph_id__in=(graph_a_uuid, graph_b_uuid),
-            datatype__in=("resource-instance", "resource-instance-list"),
+            datatype__in=LINK_DATATYPES,
+            issearchable=True,
             graph__is_active=True,
         )
         .annotate(config_jsonb=Cast(F("config"), output_field=models.JSONField()))
@@ -252,7 +259,8 @@ def _get_incoming_node_rows(target_graph_uuid):
     return [
         (node_id, str(graph_id))
         for node_id, graph_id in arches_models.Node.objects.filter(
-            datatype__in=("resource-instance", "resource-instance-list"),
+            datatype__in=LINK_DATATYPES,
+            issearchable=True,
             graph__is_active=True,
         )
         .annotate(config_jsonb=Cast(F("config"), output_field=models.JSONField()))
@@ -266,7 +274,8 @@ def _get_outgoing_node_rows_and_related_graphs(target_graph_uuid):
         arches_models.Node.objects.filter(
             graph_id=target_graph_uuid,
             graph__is_active=True,
-            datatype__in=("resource-instance", "resource-instance-list"),
+            datatype__in=LINK_DATATYPES,
+            issearchable=True,
         )
         .annotate(config_jsonb=Cast(F("config"), output_field=models.JSONField()))
         .values("nodeid", "graph_id", "config_jsonb")

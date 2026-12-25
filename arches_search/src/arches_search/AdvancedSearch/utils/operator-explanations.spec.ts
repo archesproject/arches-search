@@ -176,7 +176,7 @@ describe("related resource operator groups", () => {
             ),
         ).toEqual([
             {
-                label: "Match records",
+                label: "Match resources",
                 operators: [
                     "REFERENCES_ANY",
                     "REFERENCES_ALL",
@@ -206,7 +206,7 @@ describe("related resource operator groups", () => {
         );
 
         expect(groups.map((group) => group.label)).toEqual([
-            "Match records",
+            "Match resources",
             "Presence",
         ]);
     });
@@ -218,34 +218,34 @@ describe("describeVocabularyOperator", () => {
     it.each([
         [
             "REFERENCES_ANY",
-            "Records where Material(s) includes Ceramics or a narrower term.",
+            "Resources where Material(s) includes Ceramics or a narrower term.",
         ],
         [
             "REFERENCES_EXACTLY",
-            "Records where Material(s) includes Ceramics itself. Narrower terms don't count.",
+            "Resources where Material(s) includes Ceramics itself. Narrower terms don't count.",
         ],
         [
             "REFERENCES_ALL",
-            "Records where Material(s) includes all of Ceramics. Other terms can also be listed.",
+            "Resources where Material(s) includes all of Ceramics. Other terms can also be listed.",
         ],
         [
             "REFERENCES_ONLY",
-            "Records where Material(s) has exactly Ceramics and nothing else.",
+            "Resources where Material(s) has exactly Ceramics and nothing else.",
         ],
         [
             "REFERENCES_NONE_OF",
-            "Records where Material(s) includes none of Ceramics and no narrower term.",
+            "Resources where Material(s) includes none of Ceramics and no narrower term.",
         ],
         [
             "DESCENDANT_OF",
-            "Records where Material(s) includes a term narrower than Ceramics. The picked terms themselves don't count.",
+            "Resources where Material(s) includes a term narrower than Ceramics. The picked terms themselves don't count.",
         ],
         [
             "ANCESTOR_OF",
-            "Records where Material(s) includes a term broader than Ceramics.",
+            "Resources where Material(s) includes a term broader than Ceramics.",
         ],
-        ["HAS_ANY_VALUE", "Records where Material(s) has at least one term."],
-        ["HAS_NO_VALUE", "Records where Material(s) is empty."],
+        ["HAS_ANY_VALUE", "Resources where Material(s) has at least one term."],
+        ["HAS_NO_VALUE", "Resources where Material(s) is empty."],
     ])("describes %s", (operator, expected) => {
         expect(
             describeVocabularyOperator(operator, context, fillPlaceholders),
@@ -260,7 +260,7 @@ describe("describeVocabularyOperator", () => {
                 fillPlaceholders,
             ),
         ).toBe(
-            "Records where this field includes the terms you pick or a narrower term.",
+            "Resources where this field includes the terms you pick or a narrower term.",
         );
     });
 
@@ -275,24 +275,27 @@ describe("describeResourceOperator", () => {
     const context = { fieldLabel: "Creator", valuesText: "Jane Smith" };
 
     it.each([
-        ["REFERENCES_ANY", "Records where Creator links to any of Jane Smith."],
+        [
+            "REFERENCES_ANY",
+            "Resources where Creator links to any of Jane Smith.",
+        ],
         [
             "REFERENCES_ALL",
-            "Records where Creator links to all of Jane Smith. Other records can also be linked.",
+            "Resources where Creator links to all of Jane Smith. Other resources can also be linked.",
         ],
         [
             "REFERENCES_ONLY",
-            "Records where Creator links to Jane Smith and nothing else.",
+            "Resources where Creator links to Jane Smith and nothing else.",
         ],
         [
             "REFERENCES_NONE_OF",
-            "Records where Creator links to none of Jane Smith.",
+            "Resources where Creator links to none of Jane Smith.",
         ],
         [
             "HAS_ANY_VALUE",
-            "Records where Creator links to at least one record.",
+            "Resources where Creator links to at least one resource.",
         ],
-        ["HAS_NO_VALUE", "Records where Creator links to no records."],
+        ["HAS_NO_VALUE", "Resources where Creator links to no resources."],
     ])("describes %s", (operator, expected) => {
         expect(
             describeResourceOperator(operator, context, fillPlaceholders),
@@ -308,17 +311,17 @@ describe("describeResourceOperator", () => {
                 countContext,
                 fillPlaceholders,
             ),
-        ).toBe("Records where Creator links to more than 3 records.");
+        ).toBe("Resources where Creator links to more than 3 resources.");
         expect(
             describeResourceOperator(
                 "COUNT_LESS_THAN",
                 countContext,
                 fillPlaceholders,
             ),
-        ).toBe("Records where Creator links to fewer than 3 records.");
+        ).toBe("Resources where Creator links to fewer than 3 resources.");
     });
 
-    it("does not read a picked record's name as a count", () => {
+    it("does not read a picked resource's name as a count", () => {
         expect(
             describeResourceOperator(
                 "COUNT_GREATER_THAN",
@@ -326,21 +329,23 @@ describe("describeResourceOperator", () => {
                 fillPlaceholders,
             ),
         ).toBe(
-            "Records where Creator links to more records than the number you enter.",
+            "Resources where Creator links to more resources than the number you enter.",
         );
     });
 
-    it("does not read a number as a record name", () => {
+    it("does not read a number as a resource name", () => {
         expect(
             describeResourceOperator(
                 "REFERENCES_ANY",
                 { fieldLabel: "Creator", valuesText: "3" },
                 fillPlaceholders,
             ),
-        ).toBe("Records where Creator links to any of the records you pick.");
+        ).toBe(
+            "Resources where Creator links to any of the resources you pick.",
+        );
     });
 
-    it("uses placeholders before a field or records are known", () => {
+    it("uses placeholders before a field or resources are known", () => {
         expect(
             describeResourceOperator(
                 "REFERENCES_ANY",
@@ -348,7 +353,7 @@ describe("describeResourceOperator", () => {
                 fillPlaceholders,
             ),
         ).toBe(
-            "Records where this field links to any of the records you pick.",
+            "Resources where this field links to any of the resources you pick.",
         );
     });
 
@@ -484,21 +489,24 @@ describe("describeEdtfOperator", () => {
     it.each([
         [
             "BETWEEN",
-            "Records whose Creation Date overlaps 1940 to 1945, even partly.",
+            "Resources whose Creation Date overlaps 1940 to 1945, even partly.",
         ],
         [
             "OVERLAPS",
-            "Records whose Creation Date overlaps 1940 to 1945, even partly.",
+            "Resources whose Creation Date overlaps 1940 to 1945, even partly.",
         ],
         [
             "NOT_BETWEEN",
-            "Records whose Creation Date falls completely outside 1940 to 1945.",
+            "Resources whose Creation Date falls completely outside 1940 to 1945.",
         ],
         [
             "DURING",
-            "Records whose Creation Date falls entirely within 1940 to 1945.",
+            "Resources whose Creation Date falls entirely within 1940 to 1945.",
         ],
-        ["CONTAINS", "Records whose Creation Date spans all of 1940 to 1945."],
+        [
+            "CONTAINS",
+            "Resources whose Creation Date spans all of 1940 to 1945.",
+        ],
     ])("describes the range operator %s", (operator, expected) => {
         expect(describeEdtfOperator(operator, range, fillPlaceholders)).toBe(
             expected,
@@ -506,22 +514,22 @@ describe("describeEdtfOperator", () => {
     });
 
     it.each([
-        ["EQUALS", "Records whose Creation Date includes 1940."],
-        ["NOT_EQUALS", "Records whose Creation Date does not include 1940."],
-        ["LESS_THAN", "Records whose Creation Date ends before 1940."],
+        ["EQUALS", "Resources whose Creation Date includes 1940."],
+        ["NOT_EQUALS", "Resources whose Creation Date does not include 1940."],
+        ["LESS_THAN", "Resources whose Creation Date ends before 1940."],
         [
             "LESS_THAN_OR_EQUALS",
-            "Records whose Creation Date ends on or before 1940.",
+            "Resources whose Creation Date ends on or before 1940.",
         ],
-        ["GREATER_THAN", "Records whose Creation Date starts after 1940."],
+        ["GREATER_THAN", "Resources whose Creation Date starts after 1940."],
         [
             "GREATER_THAN_OR_EQUALS",
-            "Records whose Creation Date starts on or after 1940.",
+            "Resources whose Creation Date starts on or after 1940.",
         ],
-        ["STARTS_AT", "Records whose Creation Date starts on 1940."],
-        ["FINISHES_AT", "Records whose Creation Date ends on 1940."],
-        ["HAS_ANY_VALUE", "Records that have a Creation Date."],
-        ["HAS_NO_VALUE", "Records with no Creation Date."],
+        ["STARTS_AT", "Resources whose Creation Date starts on 1940."],
+        ["FINISHES_AT", "Resources whose Creation Date ends on 1940."],
+        ["HAS_ANY_VALUE", "Resources that have a Creation Date."],
+        ["HAS_NO_VALUE", "Resources with no Creation Date."],
     ])("describes the single-date operator %s", (operator, expected) => {
         expect(describeEdtfOperator(operator, single, fillPlaceholders)).toBe(
             expected,
@@ -536,7 +544,7 @@ describe("describeEdtfOperator", () => {
                 fillPlaceholders,
             ),
         ).toBe(
-            "Records whose Creation Date falls entirely within the dates you enter.",
+            "Resources whose Creation Date falls entirely within the dates you enter.",
         );
         expect(
             describeEdtfOperator(
@@ -544,7 +552,7 @@ describe("describeEdtfOperator", () => {
                 { fieldLabel: "Creation Date", valuesText: "" },
                 fillPlaceholders,
             ),
-        ).toBe("Records whose Creation Date ends before the date you enter.");
+        ).toBe("Resources whose Creation Date ends before the date you enter.");
     });
 });
 
@@ -552,11 +560,11 @@ describe("describeDateOperator", () => {
     const single = { fieldLabel: "Accession date", valuesText: "2001-05-04" };
 
     it.each([
-        ["EQUALS", "Records whose Accession date is 2001-05-04."],
-        ["LESS_THAN", "Records whose Accession date is before 2001-05-04."],
+        ["EQUALS", "Resources whose Accession date is 2001-05-04."],
+        ["LESS_THAN", "Resources whose Accession date is before 2001-05-04."],
         [
             "GREATER_THAN_OR_EQUALS",
-            "Records whose Accession date is on or after 2001-05-04.",
+            "Resources whose Accession date is on or after 2001-05-04.",
         ],
     ])("describes %s for a single day", (operator, expected) => {
         expect(describeDateOperator(operator, single, fillPlaceholders)).toBe(
@@ -575,7 +583,7 @@ describe("describeDateOperator", () => {
                 },
                 fillPlaceholders,
             ),
-        ).toBe("Records whose Accession date falls within 2001 to 2005.");
+        ).toBe("Resources whose Accession date falls within 2001 to 2005.");
     });
 
     it("does not describe EDTF-only operators", () => {

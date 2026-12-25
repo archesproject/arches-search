@@ -9,7 +9,10 @@ from django.urls import reverse
 
 from arches.app.models.models import GraphModel
 
-from arches_search.views.api.search_mvt import SearchMVTAPI
+from arches_search.views.api.search_mvt import (
+    SearchMVTAPI,
+    summarize_locations,
+)
 
 # python manage.py test tests.test_search_mvt_context_api --settings="tests.test_settings"
 
@@ -104,3 +107,73 @@ class SearchMVTSkipsCountTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.content, TILE_BYTES)
         self.assertIsInstance(generate_tile.call_args.args[0], QuerySet)
+
+    def test_no_location_summary_unless_asked_for(self):
+        response = self._post_context({"graph_slugs": [self.graph.slug]})
+
+        self.assertNotIn("location_summary", response.json())
+
+    def test_a_location_summary_when_asked_for(self):
+        summary = {"located_count": 2, "bounds": [-120.0, 35.0, -115.0, 40.0]}
+        with patch(
+            "arches_search.views.api.search_mvt.summarize_result_locations",
+            return_value=summary,
+        ) as summarize:
+            response = self.client.post(
+                reverse("search_mvt_context") + "?location_summary=true",
+                json.dumps({"graph_slugs": [self.graph.slug]}),
+                content_type="application/json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["location_summary"], summary)
+        self.assertIsInstance(summarize.call_args.args[0], QuerySet)
+
+    def test_the_summary_counts_real_matches(self):
+        response = self.client.post(
+            reverse("search_mvt_context") + "?location_summary=true",
+            json.dumps({"graph_slugs": [self.graph.slug]}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(
+            response.json()["location_summary"],
+            {"located_count": 0, "bounds": None},
+        )
+
+
+def _candidates(*rows):
+    """A candidates query over literal (resource id, EPSG:4326 WKT) rows."""
+    values = ", ".join(
+        "(%s::uuid, ST_Transform(ST_GeomFromText(%s, 4326), 3857))" for _ in rows
+    )
+    params = [value for row in rows for value in row]
+    return (
+        f"SELECT * FROM (VALUES {values}) AS rows(resourceinstanceid, geom)",
+        params,
+    )
+
+
+class LocationSummarySqlTest(TestCase):
+    def test_counts_each_resource_once_and_boxes_every_geometry(self):
+        first, second = str(uuid.uuid4()), str(uuid.uuid4())
+        candidates_sql, params = _candidates(
+            (first, "POINT(-120 35)"),
+            (first, "POINT(-118 36)"),
+            (second, "LINESTRING(-117 38, -115 40)"),
+        )
+
+        summary = summarize_locations(candidates_sql, params)
+
+        self.assertEqual(summary["located_count"], 2)
+        for actual, expected in zip(summary["bounds"], [-120, 35, -115, 40]):
+            self.assertAlmostEqual(actual, expected, places=6)
+
+    def test_no_locations_gives_no_bounds(self):
+        summary = summarize_locations(
+            "SELECT NULL::uuid AS resourceinstanceid, NULL::geometry AS geom "
+            "WHERE false",
+            [],
+        )
+
+        self.assertEqual(summary, {"located_count": 0, "bounds": None})

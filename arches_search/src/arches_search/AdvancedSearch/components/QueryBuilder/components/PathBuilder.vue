@@ -460,7 +460,7 @@ function getGraphLabelPrefix(treeSelectValue: unknown): string {
             :filter-by="TREE_FILTER_FIELDS"
             :filter-placeholder="$gettext('Search by name or type...')"
             :loading="isLoading"
-            :placeholder="$gettext('Select node...')"
+            :placeholder="$gettext('Choose a field…')"
             :expanded-keys="expandedKeys"
             :options="displayedNodeOptions"
             :pt="treeSelectPassThrough"
