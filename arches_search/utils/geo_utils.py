@@ -1,8 +1,8 @@
 import json
 
+from django.contrib.gis.gdal import CoordTransform, SpatialReference
 from django.contrib.gis.geos import GEOSGeometry
 
-from arches.app.models.system_settings import settings
 from arches.app.utils.geo_utils import GeoUtils as ArchesGeoUtils
 
 _BUFFER_UNIT_FACTORS = {
@@ -12,6 +12,33 @@ _BUFFER_UNIT_FACTORS = {
     "miles": 1609.344,
     "yards": 0.9144,
 }
+
+
+WGS84_SRID = 4326
+
+
+def buffer_in_meters(geom, distance_meters):
+    """
+    Buffer a WGS84 geometry by a distance in true meters.
+
+    Web Mercator (the analysis SRID) stretches distances by 1/cos(latitude),
+    so a buffer made there falls short away from the equator: at 44 degrees a
+    1 km buffer reaches about 720 m. This buffers in an azimuthal equidistant
+    projection centred on the geometry instead, where distances from the
+    centre are true at any latitude.
+    """
+    centre = geom.centroid
+    local_srs = SpatialReference(
+        f"+proj=aeqd +lat_0={centre.y} +lon_0={centre.x} "
+        "+x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs"
+    )
+    wgs84_srs = SpatialReference(WGS84_SRID)
+
+    local_geom = geom.transform(CoordTransform(wgs84_srs, local_srs), clone=True)
+    buffered_geom = local_geom.buffer(distance_meters)
+    buffered_geom.transform(CoordTransform(local_srs, wgs84_srs))
+    buffered_geom.srid = WGS84_SRID
+    return buffered_geom
 
 
 class GeoUtils(ArchesGeoUtils):
@@ -90,9 +117,7 @@ class GeoUtils(ArchesGeoUtils):
                 and buffer_units in _BUFFER_UNIT_FACTORS
             ):
                 distance_meters = buffer_distance * _BUFFER_UNIT_FACTORS[buffer_units]
-                geom.transform(settings.ANALYSIS_COORDINATE_SYSTEM_SRID)
-                geom = geom.buffer(distance_meters)
-                geom.transform(4326)
+                geom = buffer_in_meters(geom, distance_meters)
 
             union_geom = geom if union_geom is None else union_geom.union(geom)
 
