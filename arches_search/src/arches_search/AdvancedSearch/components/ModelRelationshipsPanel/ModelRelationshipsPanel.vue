@@ -436,7 +436,10 @@ function toggleRow(rowId: string): void {
     color: var(--p-text-color);
 }
 
+/* Positioned so the visually hidden spans stay inside its scroll area: placed
+   against the side panel instead, they stretch it and it scrolls as well */
 .model-relationships-panel .body {
+    position: relative;
     display: flex;
     flex: 1;
     flex-direction: column;
