@@ -147,10 +147,11 @@ const truncatedNotice = computed<string>(() =>
                 <span>{{ panelTitle }}</span>
             </h3>
             <Button
-                class="back"
-                icon="pi pi-arrow-left"
-                variant="link"
-                :label="$gettext('Back')"
+                class="close-button"
+                icon="pi pi-times"
+                icon-pos="left"
+                :label="$gettext('Close')"
+                :text="true"
                 @click="emit('close')"
             />
         </div>
@@ -307,20 +308,25 @@ const truncatedNotice = computed<string>(() =>
     white-space: nowrap;
 }
 
-.relationship-graph .header .back.p-button {
+/* The same as SidePanelHeader's Close button */
+.relationship-graph .header .close-button.p-button {
     flex-shrink: 0;
     padding: 0.6rem 1.2rem;
     font-size: 1.2rem;
     font-weight: 500;
+    /* Set, not inherited, so the button is the same height in every panel */
+    line-height: 1.45;
     /* Not --p-text-muted-color: on the header background that is 4.44:1, under
        WCAG AA's 4.5:1 for text this size. */
     color: var(--arches-search-sec-btn-text);
-    border-radius: 0.4rem;
-    text-decoration: none;
+    background: var(--arches-search-card-bg);
+    border: 0.1rem solid var(--arches-search-icon-btn-border);
+    border-radius: 0.2rem;
 }
 
-.relationship-graph .header .back.p-button:not(:disabled):hover {
+.relationship-graph .header .close-button.p-button:not(:disabled):hover {
     background: var(--arches-search-sec-btn-hover-bg);
+    border: 0.1rem solid var(--p-primary-color);
     color: var(--p-text-color);
 }
 
