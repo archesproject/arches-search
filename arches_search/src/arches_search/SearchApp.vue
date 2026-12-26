@@ -54,6 +54,21 @@ const showHeader = computed(
     </Card>
 </template>
 
+<style>
+/* Every toast on the search pages. Toasts are teleported to <body>, and the
+   theme sizes their summary and detail on their own. */
+body:has(:is(.search-card, .search-landing-card))
+    :is(.p-toast-summary, .p-toast-detail) {
+    font-size: 1.3rem;
+}
+
+/* Wider than the theme's 25rem, so a message reads in a few lines */
+body:has(:is(.search-card, .search-landing-card)) .p-toast {
+    inline-size: 40rem;
+    max-inline-size: calc(100vw - 3.2rem);
+}
+</style>
+
 <style scoped>
 .search-card {
     display: flex;

@@ -164,7 +164,7 @@ function onClose(): void {
     flex-shrink: 0;
     align-items: center;
     gap: 1rem;
-    padding: 1.6rem 2rem 1rem;
+    padding: 0.5rem 2rem 0.5rem;
     border-block-end: 0.1rem solid var(--p-content-border-color);
 }
 
@@ -179,7 +179,7 @@ function onClose(): void {
 
 .operand-panel .operand-panel-icon {
     color: var(--p-primary-color);
-    font-size: 1.6rem;
+    font-size: 1.5rem;
 }
 
 .operand-panel .operand-panel-title {

@@ -303,6 +303,7 @@ async function onDeleteSearch(search: SavedSearch): Promise<void> {
             <Select
                 v-model="sortValue"
                 class="saved-searches-sort"
+                overlay-class="saved-searches-sort-overlay"
                 option-label="label"
                 option-value="value"
                 :aria-label="$gettext('Sort saved searches')"
@@ -573,6 +574,11 @@ async function onDeleteSearch(search: SavedSearch): Promise<void> {
 
 .saved-searches-tab .saved-searches-sort :deep(.p-select-label) {
     font-size: 1.3rem;
+}
+
+/* The option list is teleported to <body>, outside the scoped root */
+:global(.saved-searches-sort-overlay .p-select-option) {
+    font-size: 1.2rem;
 }
 
 .saved-searches-tab .saved-searches-summary {

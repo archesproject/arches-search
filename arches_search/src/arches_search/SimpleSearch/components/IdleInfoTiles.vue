@@ -123,8 +123,8 @@ defineEmits<{
     display: flex;
     align-items: center;
     flex-shrink: 0;
-    padding: 1rem;
-    min-height: 5.5rem;
+    padding: 0.5rem 1rem;
+    min-height: 4.5rem;
     font-size: 1.2rem;
     font-weight: 700;
     text-transform: uppercase;
