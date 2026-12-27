@@ -13,6 +13,9 @@ from arches_search.models.models import (
 )
 
 
+NAME_MAX_LENGTH = SavedSearch._meta.get_field("name").max_length
+
+
 def _is_list_of_ids(value):
     return isinstance(value, list) and all(
         isinstance(item, int) and not isinstance(item, bool) for item in value
@@ -128,6 +131,62 @@ class SavedSearchAPI(APIBase):
         return JSONResponse(
             _serialize_saved_search(saved_search, include_created_at=False), status=201
         )
+
+    def patch(self, request, savedsearchid):
+        """Changes the name, description or query of one of the user's own
+        saved searches. Fields left out of the body are kept."""
+        try:
+            saved_search = SavedSearch.objects.select_related("creator").get(
+                savedsearchid=savedsearchid,
+                creator=request.user,
+            )
+        except SavedSearch.DoesNotExist:
+            return JSONResponse(status=404)
+
+        body = JSONDeserializer().deserialize(request.body)
+        if not isinstance(body, dict):
+            return JSONResponse({"error": "body must be an object"}, status=400)
+
+        changed_fields = []
+        if "name" in body:
+            name = body["name"]
+            if not isinstance(name, str) or not name.strip():
+                return JSONResponse({"error": "name is required"}, status=400)
+            name = name.strip()
+            if len(name) > NAME_MAX_LENGTH:
+                return JSONResponse(
+                    {"error": f"name must be {NAME_MAX_LENGTH} characters or fewer"},
+                    status=400,
+                )
+            saved_search.name = name
+            changed_fields.append("name")
+
+        if "description" in body:
+            description = body["description"]
+            if not isinstance(description, str):
+                return JSONResponse(
+                    {"error": "description must be a string"}, status=400
+                )
+            saved_search.description = description.strip()
+            changed_fields.append("description")
+
+        if "query_definition" in body:
+            query_definition = body["query_definition"]
+            if not isinstance(query_definition, dict):
+                return JSONResponse(
+                    {"error": "query_definition must be an object"}, status=400
+                )
+            saved_search.query_definition = query_definition
+            changed_fields.append("query_definition")
+
+        if not changed_fields:
+            return JSONResponse(
+                {"error": "name, description or query_definition is required"},
+                status=400,
+            )
+
+        saved_search.save(update_fields=changed_fields)
+        return JSONResponse(_serialize_saved_search(saved_search))
 
     def delete(self, request, savedsearchid):
         try:

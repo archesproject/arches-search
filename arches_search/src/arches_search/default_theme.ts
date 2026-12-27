@@ -55,6 +55,9 @@ const cssOverrides = {
 
         "--arches-search-sec-btn-hover-bg": "#e2e8f0",
         "--arches-search-sec-btn-text": "#475569",
+        // The edge of an icon-only button on a card: at least 3:1 against the
+        // card, as WCAG 2.2 asks of the parts that show a control is there
+        "--arches-search-icon-btn-border": "var(--p-surface-500)",
         // A step lighter than --p-text-color (surface 700), for a title that
         // sits under a more prominent line of text.
         "--arches-search-subdued-title-text": "var(--p-surface-600)",
@@ -115,8 +118,6 @@ const cssOverrides = {
         "--arches-search-hero-search-btn-font-weight": "600",
         "--arches-search-hero-hint-text": "rgba(255, 255, 255, 0.44)",
         "--arches-search-hero-hint-text-hover": "rgba(255, 255, 255, 0.78)",
-        "--arches-search-hero-link-text": "rgba(255, 255, 255, 0.54)",
-        "--arches-search-hero-link-text-hover": "rgba(255, 255, 255, 0.9)",
         "--arches-search-hero-toggle-border": "rgba(255, 255, 255, 0.14)",
         "--arches-search-hero-toggle-bg": "rgba(255, 255, 255, 0.08)",
         "--arches-search-hero-toggle-bg-hover": "rgba(255, 255, 255, 0.16)",
@@ -154,6 +155,21 @@ const cssOverrides = {
         // Aura's warn message text (yellow 600) is 2.8:1 on its own amber
         // background; yellow 800 reaches 6.6:1 (WCAG 2.2 AA needs 4.5:1).
         "--arches-search-warn-message-text": "var(--p-yellow-800)",
+
+        // Saved search cards on the search landing page
+        "--arches-search-saved-search-dynamic-icon-bg": "var(--p-green-600)",
+        "--arches-search-saved-search-snapshot-icon-bg": "var(--p-surface-500)",
+        "--arches-search-saved-search-match-bg": "var(--p-yellow-200)",
+        "--arches-search-saved-search-delete-bg": "var(--p-red-50)",
+        "--arches-search-saved-search-delete-text": "var(--p-red-600)",
+
+        // Search landing page footer: dark in both themes, like the hero
+        "--arches-search-footer-bg": "#0c1520",
+        "--arches-search-footer-border": "rgba(255, 255, 255, 0.09)",
+        "--arches-search-footer-heading": "#ffffff",
+        "--arches-search-footer-text": "rgba(255, 255, 255, 0.72)",
+        "--arches-search-footer-muted": "rgba(255, 255, 255, 0.52)",
+        "--arches-search-footer-link-hover": "#ffffff",
     },
     ".p-theme-dark": {
         "--arches-search-page-bg": "var(--p-surface-950)",
@@ -172,6 +188,15 @@ const cssOverrides = {
 
         "--arches-search-live-bg": "#052e16",
         "--arches-search-live-text": "#4ade80",
+
+        "--arches-search-saved-search-dynamic-icon-bg": "var(--p-green-700)",
+        "--arches-search-saved-search-snapshot-icon-bg": "var(--p-surface-600)",
+        "--arches-search-saved-search-match-bg": "var(--p-yellow-800)",
+        "--arches-search-saved-search-delete-bg":
+            "color-mix(in srgb, var(--p-red-500) 14%, transparent)",
+        "--arches-search-saved-search-delete-text": "var(--p-red-400)",
+
+        "--arches-search-footer-bg": "#000814",
 
         "--arches-search-filter-resource-type-bg": "var(--p-primary-950)",
         "--arches-search-filter-resource-type-border": "var(--p-primary-700)",
@@ -203,6 +228,7 @@ const cssOverrides = {
         "--arches-search-sec-btn-hover-bg": "var(--p-surface-700)",
 
         "--arches-search-sec-btn-text": "var(--p-surface-400)",
+        "--arches-search-icon-btn-border": "var(--p-surface-500)",
         // A step dimmer than --p-text-color (surface 0)
         "--arches-search-subdued-title-text": "var(--p-surface-300)",
 
