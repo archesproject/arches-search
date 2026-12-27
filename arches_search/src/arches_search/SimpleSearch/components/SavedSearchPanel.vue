@@ -572,7 +572,7 @@ function queryTypeLabel(search: SavedSearch): string {
                             })
                         "
                         @submit.prevent="onSaveEdit"
-                        @keydown.esc="stopEditing"
+                        @keydown.esc.stop="stopEditing"
                     >
                         <div class="save-form-field">
                             <label

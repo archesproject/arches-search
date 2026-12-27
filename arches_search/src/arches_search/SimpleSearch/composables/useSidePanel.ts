@@ -1,9 +1,10 @@
-import { computed, onUnmounted, provide, ref } from "vue";
+import { computed, onMounted, onUnmounted, provide, ref } from "vue";
 
 import { provideResultPanelHost } from "@/arches_search/ResultPanels/composables/useResultPanelHost.ts";
 import { DEFAULT_RESULT_PANELS } from "@/arches_search/ResultPanels/registry.ts";
 import { provideRelatedResourceIds } from "@/arches_search/SimpleSearch/composables/useRelatedResourceIds.ts";
 import { MAP_PANEL_SIZE } from "@/arches_search/SimpleSearch/side-panel-sizes.ts";
+import { isUnclaimedEscape } from "@/arches_search/SimpleSearch/utils/side-panel-escape.ts";
 
 import type { CSSProperties } from "vue";
 import type { ResultPanelDefinition } from "@/arches_search/ResultPanels/types.ts";
@@ -86,6 +87,9 @@ export function useSidePanel(
     const relatedResources = ref<RelatedResource[]>([]);
 
     let switchTimer: ReturnType<typeof setTimeout> | null = null;
+    // What had focus when a panel opened (its toolbar button, say), for
+    // Escape to put focus back on
+    let focusBeforeOpen: HTMLElement | null = null;
     // How wide the panel was before the graph widened it, to go back to
     let basisBeforeGraph: number | null = null;
     // How wide it was made, to tell whether the user has resized it since
@@ -203,6 +207,13 @@ export function useSidePanel(
         clearSwitchTimer();
         resultPanelHost.close();
 
+        if (activeSidePanel.value === IDLE_PANEL && nextPanel !== IDLE_PANEL) {
+            focusBeforeOpen =
+                document.activeElement instanceof HTMLElement
+                    ? document.activeElement
+                    : null;
+        }
+
         if (nextPanel === activeSidePanel.value) {
             if (panelSize !== requestedPanelSize) {
                 sidePanelBasis.value = panelSize;
@@ -221,6 +232,31 @@ export function useSidePanel(
 
     function closeSidePanel(): void {
         switchToPanel(IDLE_PANEL);
+    }
+
+    // Escape, wherever focus is, closes what is on top: a report over the
+    // side panel, else the open panel, as its Close button does. Focus goes
+    // back where it was when the panel opened. Returns whether it closed one.
+    function dismissSidePanel(event: KeyboardEvent): boolean {
+        if (!isUnclaimedEscape(event)) {
+            return false;
+        }
+        if (resultPanelHost.openPanel.value !== null) {
+            event.preventDefault();
+            resultPanelHost.dismiss();
+            return true;
+        }
+        if (activeSidePanel.value === IDLE_PANEL) {
+            return false;
+        }
+        event.preventDefault();
+        const elementToFocus = focusBeforeOpen;
+        focusBeforeOpen = null;
+        closeSidePanel();
+        if (elementToFocus?.isConnected) {
+            elementToFocus.focus({ preventScroll: true });
+        }
+        return true;
     }
 
     function viewRelatedResource(resource: RelatedResource): void {
@@ -372,7 +408,17 @@ export function useSidePanel(
         switchToPanel(OPERAND_PANEL, panelSize);
     }
 
-    onUnmounted(clearSwitchTimer);
+    // On the document, as focus is often outside the panel: on the toolbar
+    // button that opened it, or nowhere after a click on the panel itself
+    function onDocumentKeydown(event: KeyboardEvent): void {
+        dismissSidePanel(event);
+    }
+
+    onMounted(() => document.addEventListener("keydown", onDocumentKeydown));
+    onUnmounted(() => {
+        clearSwitchTimer();
+        document.removeEventListener("keydown", onDocumentKeydown);
+    });
 
     return {
         isIdle,
@@ -396,6 +442,7 @@ export function useSidePanel(
         sidePanelContentClass,
         sidePanelStyle,
         closeSidePanel,
+        dismissSidePanel,
         removeRelatedResource,
         setRelatedResourcesGraphVisible,
         onToggleAttributeFilters,

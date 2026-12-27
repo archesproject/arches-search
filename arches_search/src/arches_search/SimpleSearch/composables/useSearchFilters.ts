@@ -20,6 +20,7 @@ import {
     foldQueriesIntoAdvancedQuery,
 } from "@/arches_search/SimpleSearch/utils/search-definition.ts";
 import { useLocationSummary } from "@/arches_search/SimpleSearch/composables/useLocationSummary.ts";
+import { collectAdvancedQueryAreas } from "@/arches_search/SimpleSearch/utils/advanced-query-areas.ts";
 import { toPlainText } from "@/arches_search/SimpleSearch/utils/plain-text.ts";
 import { TERM_SEARCH_MAX_HOPS } from "@/arches_search/SimpleSearch/utils/search-payload-builder.ts";
 
@@ -81,6 +82,8 @@ interface SearchFilters {
     activeFilters: ComputedRef<ActiveFilter[]>;
     activeGraphs: Ref<ResourceType[]>;
     advancedQuery: Ref<GroupPayload | null>;
+    // The areas of the advanced query's location conditions, while it applies
+    advancedQueryAreas: ComputedRef<FeatureCollection | null>;
     advancedQueryDraft: Ref<QueryBuilderGroup | null>;
     attributeFilterValues: ComputedRef<Record<string, unknown>>;
     unrepresentedQueryKeys: ComputedRef<string[]>;
@@ -207,6 +210,18 @@ function createSearchFilters(): SearchFilters {
     const sort = ref<SortSpec[]>(DEFAULT_SORT);
     let searchTimeout: ReturnType<typeof setTimeout> | null = null;
     let mvtContextParamsKey: string | null = null;
+
+    // Only while the query's model is searched, as the query applies then
+    const advancedQueryAreas = computed<FeatureCollection | null>(() => {
+        const query = advancedQuery.value;
+        if (
+            !query ||
+            !getRequestGraphs().some((graph) => graph.slug === query.graph_slug)
+        ) {
+            return null;
+        }
+        return collectAdvancedQueryAreas(query);
+    });
 
     const resultsTileUrl = computed<string | null>(() => {
         if (!mvtContextId.value) {
@@ -882,6 +897,7 @@ function createSearchFilters(): SearchFilters {
         activeFilters,
         activeGraphs,
         advancedQuery,
+        advancedQueryAreas,
         advancedQueryDraft,
         attributeFilterValues,
         unrepresentedQueryKeys,

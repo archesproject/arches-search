@@ -1,10 +1,5 @@
 import { computed, watch } from "vue";
 
-import {
-    BUFFER_LAYER_ID,
-    FEATURE_HIGHLIGHT_LINE_WIDTH,
-    FEATURE_HIGHLIGHT_POINT_RADIUS,
-} from "@/arches_vue_components/components/MapComponent/constants.ts";
 import { useResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
 import {
     SEARCH_RESULTS_SOURCE,
@@ -13,40 +8,38 @@ import {
 
 import type { ShallowRef } from "vue";
 import type {
-    AddLayerObject,
-    DataDrivenPropertyValueSpecification,
-    FilterSpecification,
+    AllPaintProperties,
+    ExpressionSpecification,
+    Map as MaplibreMap,
     MapMouseEvent,
 } from "maplibre-gl";
 import type MapComponent from "@/arches_vue_components/components/MapComponent/MapComponent.vue";
-import type { MapLayer } from "@/arches_vue_components/components/MapComponent/types.ts";
+import type {
+    LayerDefinition,
+    MapLayer,
+} from "@/arches_vue_components/components/MapComponent/types.ts";
 
-const HOVER_RING_COLOR = "#ffffff";
-const HOVER_RING_EDGE_COLOR = "#1f2933";
-const HOVER_RING_EDGE_WIDTH = 1;
-const TRANSPARENT_COLOR = "rgba(0, 0, 0, 0)";
 const HOVER_FEATURE_STATE = "hover";
-const VISIBLE = "visible" as const;
-const HIDDEN = "none" as const;
-const POINT_GEOMETRY_TYPES = ["Point", "MultiPoint"];
-
-const HOVER_POINT_EDGE_LAYER_ID = "arches-search-results-hover-point-edge";
-const HOVER_POINT_RING_LAYER_ID = "arches-search-results-hover-point-ring";
-const HOVER_LINE_EDGE_LAYER_ID = "arches-search-results-hover-line-edge";
-const HOVER_LINE_LAYER_ID = "arches-search-results-hover-line";
-
-const POINT_FILTER: FilterSpecification = [
-    "in",
-    ["geometry-type"],
-    ["literal", POINT_GEOMETRY_TYPES],
+const IS_HOVERED: ExpressionSpecification = [
+    "boolean",
+    ["feature-state", HOVER_FEATURE_STATE],
+    false,
 ];
-const NON_POINT_FILTER: FilterSpecification = ["!", POINT_FILTER];
-const HOVERED_OPACITY: DataDrivenPropertyValueSpecification<number> = [
-    "case",
-    ["boolean", ["feature-state", HOVER_FEATURE_STATE], false],
-    1,
-    0,
-];
+// A hovered result grows rather than having another shape drawn over it: a
+// line or polygon outline gets wider and a point's dot gets bigger. Each
+// starts from the layer's own value, or the style's default.
+const HOVER_GROWTH_BY_LAYER_TYPE: Record<
+    string,
+    {
+        property: keyof AllPaintProperties;
+        defaultValue: number;
+        increase: number;
+    }
+> = {
+    line: { property: "line-width", defaultValue: 1, increase: 2.5 },
+    circle: { property: "circle-radius", defaultValue: 5, increase: 2.5 },
+};
+const ZOOM_CURVE_OPERATORS = ["interpolate", "step"];
 
 export function useResultsMapHover(
     mapComponentRef: Readonly<
@@ -80,15 +73,18 @@ export function useResultsMapHover(
             ) ?? null,
     );
 
-    const isResultsOverlayShown = computed<boolean>(
-        () => resultsOverlay.value?.addtomap === true,
-    );
-
     watch(ringedResourceId, (currentResourceId, previousResourceId) => {
         setResourceHoverState(previousResourceId, false);
         setResourceHoverState(currentResourceId, true);
     });
-    watch(isResultsOverlayShown, addResultsHoverLayers, { flush: "post" });
+    // Any overlay turned on, off or reordered makes the map component redraw
+    // every overlay's layers from their definitions, hover growth and all, so
+    // it is put back once that is done
+    watch(
+        () => mapComponentRef.value?.context.overlays.value,
+        addResultsHoverLayers,
+        { deep: true, flush: "post" },
+    );
 
     function addResultsHoverLayers(): void {
         const map = mapComponentRef.value?.map;
@@ -96,22 +92,30 @@ export function useResultsMapHover(
             return;
         }
 
-        let beforeLayerId: string | undefined;
-        if (map.getLayer(BUFFER_LAYER_ID)) {
-            beforeLayerId = BUFFER_LAYER_ID;
+        // From the overlay's definitions, not the map, so running again after
+        // the overlays are redrawn does not grow the hover twice
+        for (const layerDefinition of resultsOverlay.value?.layerdefinitions ??
+            []) {
+            growOnHover(map, layerDefinition);
+        }
+    }
+
+    function growOnHover(
+        map: MaplibreMap,
+        layerDefinition: LayerDefinition,
+    ): void {
+        const growth = HOVER_GROWTH_BY_LAYER_TYPE[layerDefinition.type];
+        if (!growth || !map.getLayer(layerDefinition.id)) {
+            return;
         }
 
-        let visibility: typeof VISIBLE | typeof HIDDEN = HIDDEN;
-        if (isResultsOverlayShown.value) {
-            visibility = VISIBLE;
-        }
-
-        for (const hoverLayer of buildHoverLayers()) {
-            if (!map.getLayer(hoverLayer.id)) {
-                map.addLayer(hoverLayer, beforeLayerId);
-            }
-            map.setLayoutProperty(hoverLayer.id, "visibility", visibility);
-        }
+        const baseValue =
+            layerDefinition.paint?.[growth.property] ?? growth.defaultValue;
+        map.setPaintProperty(
+            layerDefinition.id,
+            growth.property,
+            addOnHover(baseValue, growth.increase),
+        );
     }
 
     function listenForResultsHover(): void {
@@ -182,69 +186,23 @@ export function useResultsMapHover(
         );
     }
 
-    function buildHoverLayers(): AddLayerObject[] {
-        return [
-            {
-                id: HOVER_POINT_EDGE_LAYER_ID,
-                type: "circle",
-                source: SEARCH_RESULTS_SOURCE,
-                "source-layer": SEARCH_RESULTS_SOURCE_LAYER,
-                filter: POINT_FILTER,
-                paint: {
-                    "circle-radius":
-                        FEATURE_HIGHLIGHT_POINT_RADIUS - HOVER_RING_EDGE_WIDTH,
-                    "circle-color": TRANSPARENT_COLOR,
-                    "circle-stroke-color": HOVER_RING_EDGE_COLOR,
-                    "circle-stroke-width":
-                        FEATURE_HIGHLIGHT_LINE_WIDTH +
-                        2 * HOVER_RING_EDGE_WIDTH,
-                    "circle-stroke-opacity": HOVERED_OPACITY,
-                },
-            },
-            {
-                id: HOVER_POINT_RING_LAYER_ID,
-                type: "circle",
-                source: SEARCH_RESULTS_SOURCE,
-                "source-layer": SEARCH_RESULTS_SOURCE_LAYER,
-                filter: POINT_FILTER,
-                paint: {
-                    "circle-radius": FEATURE_HIGHLIGHT_POINT_RADIUS,
-                    "circle-color": TRANSPARENT_COLOR,
-                    "circle-stroke-color": HOVER_RING_COLOR,
-                    "circle-stroke-width": FEATURE_HIGHLIGHT_LINE_WIDTH,
-                    "circle-stroke-opacity": HOVERED_OPACITY,
-                },
-            },
-            {
-                id: HOVER_LINE_EDGE_LAYER_ID,
-                type: "line",
-                source: SEARCH_RESULTS_SOURCE,
-                "source-layer": SEARCH_RESULTS_SOURCE_LAYER,
-                filter: NON_POINT_FILTER,
-                layout: { "line-cap": "round", "line-join": "round" },
-                paint: {
-                    "line-color": HOVER_RING_EDGE_COLOR,
-                    "line-width":
-                        FEATURE_HIGHLIGHT_LINE_WIDTH +
-                        2 * HOVER_RING_EDGE_WIDTH,
-                    "line-opacity": HOVERED_OPACITY,
-                },
-            },
-            {
-                id: HOVER_LINE_LAYER_ID,
-                type: "line",
-                source: SEARCH_RESULTS_SOURCE,
-                "source-layer": SEARCH_RESULTS_SOURCE_LAYER,
-                filter: NON_POINT_FILTER,
-                layout: { "line-cap": "round", "line-join": "round" },
-                paint: {
-                    "line-color": HOVER_RING_COLOR,
-                    "line-width": FEATURE_HIGHLIGHT_LINE_WIDTH,
-                    "line-opacity": HOVERED_OPACITY,
-                },
-            },
-        ];
-    }
-
     return { addResultsHoverLayers, listenForResultsHover };
+}
+
+// A zoom curve has to stay the outermost expression, so the hover is added to
+// each of its stops instead
+function addOnHover(value: unknown, increase: number): ExpressionSpecification {
+    if (Array.isArray(value) && ZOOM_CURVE_OPERATORS.includes(value[0])) {
+        const firstOutputIndex = value[0] === "interpolate" ? 4 : 2;
+        return value.map((part, index) =>
+            index >= firstOutputIndex && (index - firstOutputIndex) % 2 === 0
+                ? addOnHover(part, increase)
+                : part,
+        ) as ExpressionSpecification;
+    }
+    return [
+        "+",
+        value as ExpressionSpecification,
+        ["case", IS_HOVERED, increase, 0],
+    ];
 }

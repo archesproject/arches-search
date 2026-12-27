@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import MapFilterPanel from "@/arches_search/SimpleSearch/components/MapFilterPanel.vue";
 
+import type { FeatureCollection } from "geojson";
+
 const MAP_TOOLS_NAME = "Filters";
 const OTHER_TOOL_NAME = "legend";
 
@@ -79,8 +81,13 @@ vi.mock(
     }),
 );
 
+const advancedQueryAreas = ref<FeatureCollection | null>(null);
+
 vi.mock("@/arches_search/SimpleSearch/composables/useSearchFilters.ts", () => ({
-    useSearchFilters: () => ({ resultsTileUrl: ref(null) }),
+    useSearchFilters: () => ({
+        advancedQueryAreas,
+        resultsTileUrl: ref(null),
+    }),
 }));
 
 function mountPanel(props: { isVisible: boolean; openToolsOnShow: boolean }) {
@@ -176,5 +183,35 @@ describe("MapFilterPanel Map Tools on open", () => {
         (wrapper.vm as unknown as { openMapTools: () => void }).openMapTools();
 
         expect(mapStub.openPanel).toHaveBeenCalledWith(MAP_TOOLS_NAME);
+    });
+});
+
+describe("MapFilterPanel advanced search areas", () => {
+    beforeEach(() => {
+        advancedQueryAreas.value = null;
+    });
+
+    it("has no note without areas from an advanced search", () => {
+        const wrapper = mountPanel({ isVisible: true, openToolsOnShow: false });
+
+        expect(wrapper.find(".advanced-query-areas-note").exists()).toBe(false);
+    });
+
+    it("says where to edit areas from an advanced search", () => {
+        advancedQueryAreas.value = {
+            type: "FeatureCollection",
+            features: [
+                {
+                    type: "Feature",
+                    properties: {},
+                    geometry: { type: "Point", coordinates: [0, 0] },
+                },
+            ],
+        };
+        const wrapper = mountPanel({ isVisible: true, openToolsOnShow: false });
+
+        expect(wrapper.find(".advanced-query-areas-note").text()).toContain(
+            "Edit them in Advanced Search",
+        );
     });
 });

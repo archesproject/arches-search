@@ -5,9 +5,11 @@ import { useGettext } from "vue3-gettext";
 
 import MapComponent from "@/arches_vue_components/components/MapComponent/MapComponent.vue";
 import MapToolsPanel from "@/arches_vue_components/components/MapComponent/components/MapToolsPanel/MapToolsPanel.vue";
+import SearchFeaturePopup from "@/arches_search/SimpleSearch/components/SearchFeaturePopup.vue";
 import SidePanelHeader from "@/arches_search/SimpleSearch/components/SidePanelHeader.vue";
 
 import { useDefaultMapInteractionTools } from "@/arches_vue_components/components/MapComponent/composables/useDefaultMapInteractionTools.ts";
+import { useAdvancedQueryAreaLayers } from "@/arches_search/SimpleSearch/composables/useAdvancedQueryAreaLayers.ts";
 import { useResultsMapFocus } from "@/arches_search/SimpleSearch/composables/useResultsMapFocus.ts";
 import { useResultsMapHover } from "@/arches_search/SimpleSearch/composables/useResultsMapHover.ts";
 import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
@@ -38,7 +40,7 @@ const emit = defineEmits<{
 }>();
 defineExpose({ openMapTools });
 
-const { resultsTileUrl } = useSearchFilters();
+const { advancedQueryAreas, resultsTileUrl } = useSearchFilters();
 const { $gettext } = useGettext();
 offerSearchMapExpand();
 
@@ -56,10 +58,17 @@ const mapToolsTool = interactionTools.find(
 const mapComponentRef =
     useTemplateRef<InstanceType<typeof MapComponent>>("mapComponent");
 const isMapReady = ref(false);
+// The advanced search's areas have not been fitted to since they changed:
+// the map can only fit once it is ready and shown
+let isAreaFitPending = true;
 
 const { addResultsHoverLayers, listenForResultsHover } =
     useResultsMapHover(mapComponentRef);
 useResultsMapFocus(mapComponentRef, isMapReady);
+const { showAdvancedQueryAreas } = useAdvancedQueryAreaLayers(
+    mapComponentRef,
+    advancedQueryAreas,
+);
 
 watch(resultsTileUrl, setSearchTiles);
 
@@ -68,9 +77,15 @@ watch(
     (visible) => {
         if (visible) {
             applyMapToolsState();
+            fitToAdvancedQueryAreasIfPending();
         }
     },
 );
+
+watch(advancedQueryAreas, () => {
+    isAreaFitPending = true;
+    fitToAdvancedQueryAreasIfPending();
+});
 
 watch(
     () => modelValue,
@@ -104,11 +119,13 @@ function onMapReady(): void {
     if (modelValue && modelValue.features.length > 0) {
         mapComponentRef.value?.context?.addFeatures(modelValue.features);
     }
+    showAdvancedQueryAreas();
     listenForResultsHover();
     isMapReady.value = true;
     if (isVisible) {
         applyMapToolsState();
     }
+    fitToAdvancedQueryAreasIfPending();
 }
 
 function openMapTools(): void {
@@ -131,8 +148,30 @@ function applyMapToolsState(): void {
     }
 }
 
+// Shapes the user drew are fitted to as they are added; with none, the
+// advanced query's areas show where the search looks
+function fitToAdvancedQueryAreasIfPending(): void {
+    const mapComponent = mapComponentRef.value;
+    if (
+        !isAreaFitPending ||
+        !isVisible ||
+        !isMapReady.value ||
+        !mapComponent?.map
+    ) {
+        return;
+    }
+    isAreaFitPending = false;
+    const { context } = mapComponent;
+    const areas = advancedQueryAreas.value;
+    if (!areas || context.drawnFeatures.value.length > 0) {
+        return;
+    }
+    context.fitToFeatures(areas.features);
+}
+
 function onOverlaysUpdated(): void {
     addResultsHoverLayers();
+    showAdvancedQueryAreas();
     void setSearchTiles();
 }
 
@@ -167,10 +206,27 @@ function onMapUpdate(updatedValue: FeatureCollection): void {
             :title="$gettext('Map Filter')"
             @close="emit(CLOSE_EVENT)"
         />
+        <p
+            v-if="advancedQueryAreas"
+            class="advanced-query-areas-note"
+        >
+            <i
+                class="pi pi-info-circle"
+                aria-hidden="true"
+            />
+            <span>
+                {{
+                    $gettext(
+                        "Dashed outlines are areas from the advanced search. Edit them in Advanced Search.",
+                    )
+                }}
+            </span>
+        </p>
         <MapComponent
             ref="mapComponent"
             :value="modelValue"
             :interaction-tools="interactionTools"
+            :feature-popup-component="SearchFeaturePopup"
             :resolve-overlay-layers="resolveSearchOverlayLayers"
             :resolve-map-sources="resolveSearchMapSources"
             :open-popups-inside-drawn-shapes="true"
@@ -189,6 +245,18 @@ function onMapUpdate(updatedValue: FeatureCollection): void {
     background-color: var(--p-content-background);
     font-size: 1rem;
     line-height: 1.45;
+}
+
+.search-map-filter-panel .advanced-query-areas-note {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0;
+    padding-block: 0.8rem;
+    padding-inline: 1.6rem;
+    border-block-end: 0.1rem solid var(--p-content-border-color);
+    color: var(--p-text-muted-color);
+    font-size: 1.2rem;
 }
 
 /* Map Tools buffer controls come from core's GeometryRow; restyle them for

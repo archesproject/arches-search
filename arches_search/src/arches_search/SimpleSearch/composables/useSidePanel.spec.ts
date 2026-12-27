@@ -250,3 +250,110 @@ describe("related resource ids", () => {
         wrapper.unmount();
     });
 });
+
+describe("Escape on a side panel", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    function escapeFrom(target: Element): KeyboardEvent {
+        const event = new KeyboardEvent("keydown", {
+            key: "Escape",
+            bubbles: true,
+            cancelable: true,
+        });
+        Object.defineProperty(event, "target", { value: target });
+        return event;
+    }
+
+    it("closes the open panel and puts focus back on what opened it", () => {
+        const { panel, wrapper } = mountPanel();
+        const toolbarButton = document.createElement("button");
+        const panelInput = document.createElement("input");
+        document.body.append(toolbarButton, panelInput);
+        toolbarButton.focus();
+        panel.openAttributeFilters();
+        vi.runAllTimers();
+        panelInput.focus();
+
+        const event = escapeFrom(panelInput);
+        expect(panel.dismissSidePanel(event)).toBe(true);
+        expect(event.defaultPrevented).toBe(true);
+        vi.runAllTimers();
+        expect(panel.isIdle.value).toBe(true);
+        expect(document.activeElement).toBe(toolbarButton);
+
+        toolbarButton.remove();
+        panelInput.remove();
+        wrapper.unmount();
+    });
+
+    it("closes the open panel on an Escape pressed with focus outside it", () => {
+        const { panel, wrapper } = mountPanel();
+        panel.openAttributeFilters();
+        vi.runAllTimers();
+
+        document.body.dispatchEvent(
+            new KeyboardEvent("keydown", {
+                key: "Escape",
+                bubbles: true,
+                cancelable: true,
+            }),
+        );
+        vi.runAllTimers();
+
+        expect(panel.isIdle.value).toBe(true);
+        wrapper.unmount();
+    });
+
+    it("closes a report over the panel first, and leaves the panel open", () => {
+        const { panel, wrapper } = mountPanel();
+        panel.openAttributeFilters();
+        vi.runAllTimers();
+        panel.resultPanelHost.open(REPORT_PANEL_ID, REPORT_TARGET);
+
+        expect(panel.dismissSidePanel(escapeFrom(document.body))).toBe(true);
+        vi.runAllTimers();
+
+        expect(panel.resultPanelHost.openPanel.value).toBeNull();
+        expect(panel.isAttributeFiltersOpen.value).toBe(true);
+        wrapper.unmount();
+    });
+
+    it("leaves the panel open while a dialog is open over the page", () => {
+        const { panel, wrapper } = mountPanel();
+        panel.openAttributeFilters();
+        vi.runAllTimers();
+        const dialog = document.createElement("div");
+        dialog.className = "p-dialog";
+        document.body.append(dialog);
+
+        expect(panel.dismissSidePanel(escapeFrom(document.body))).toBe(false);
+        vi.runAllTimers();
+
+        expect(panel.isAttributeFiltersOpen.value).toBe(true);
+        dialog.remove();
+        wrapper.unmount();
+    });
+
+    it("does nothing while no panel is open", () => {
+        const { panel, wrapper } = mountPanel();
+        const event = escapeFrom(document.body);
+
+        expect(panel.dismissSidePanel(event)).toBe(false);
+        expect(event.defaultPrevented).toBe(false);
+        wrapper.unmount();
+    });
+
+    it("leaves the panel open for an Escape something inside handled", () => {
+        const { panel, wrapper } = mountPanel();
+        panel.openTimeFilter();
+        vi.runAllTimers();
+        const event = escapeFrom(document.body);
+        event.preventDefault();
+
+        expect(panel.dismissSidePanel(event)).toBe(false);
+        vi.runAllTimers();
+        expect(panel.isTimeFilterOpen.value).toBe(true);
+        wrapper.unmount();
+    });
+});
