@@ -11,6 +11,7 @@ import SuggestionOption from "@/arches_search/SimpleSearch/components/TermFilter
 
 import { useTermSuggestions } from "@/arches_search/SimpleSearch/composables/useTermSuggestions.ts";
 import { getTermKind } from "@/arches_search/SimpleSearch/components/TermFilter/suggestion-utils.ts";
+import { toPlainText } from "@/arches_search/SimpleSearch/utils/plain-text.ts";
 
 import { TERM_KIND_RECORD } from "@/arches_search/SimpleSearch/types.ts";
 import type {
@@ -53,7 +54,7 @@ let stagedSuggestion: TermSuggestion | null = null;
 
 function onSelect(event: TermSuggestionSelectEvent): void {
     stagedSuggestion = event.value;
-    inputText.value = event.value.text;
+    inputText.value = toPlainText(event.value.text);
     markSuggestionHandled();
 }
 
@@ -68,7 +69,10 @@ function onKeydown(event: KeyboardEvent): void {
 function submitSearch(): void {
     const trimmedInputText = inputText.value.trim();
     let suggestionToSubmit: TermSuggestion | null;
-    if (stagedSuggestion?.text === trimmedInputText) {
+    if (
+        stagedSuggestion &&
+        toPlainText(stagedSuggestion.text) === trimmedInputText
+    ) {
         suggestionToSubmit = stagedSuggestion;
     } else {
         suggestionToSubmit = resolveSubmitCandidate();
@@ -270,7 +274,7 @@ function emitSubmit(suggestion: TermSuggestion): void {
     font-family: inherit;
 }
 
-.suggestion-tab-bar :deep(.p-tab:hover) {
+.suggestion-tab-bar :deep(.p-tab:not(.p-tab-active):hover) {
     background: var(--arches-search-sec-btn-hover-bg);
 }
 
@@ -283,5 +287,10 @@ function emitSubmit(suggestion: TermSuggestion): void {
     background: var(--p-primary-color);
     border-color: var(--p-primary-color);
     color: var(--p-primary-contrast-color, var(--p-surface-0));
+}
+
+.suggestion-tab-bar :deep(.p-tab-active:hover) {
+    background: var(--p-primary-hover-color);
+    border-color: var(--p-primary-hover-color);
 }
 </style>

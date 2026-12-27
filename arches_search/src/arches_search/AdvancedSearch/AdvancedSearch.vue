@@ -35,6 +35,7 @@ import {
 } from "@/arches_search/AdvancedSearch/api.ts";
 import { provideQueryBuilder } from "@/arches_search/AdvancedSearch/composables/useQueryBuilder.ts";
 import { getFromCache } from "@/arches_search/AdvancedSearch/utils/async-cache.ts";
+import { groupFacetsByDatatype } from "@/arches_search/AdvancedSearch/utils/facets.ts";
 import { fetchSearchResults } from "@/arches_search/SimpleSearch/api.ts";
 import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
 import { useResultsExport } from "@/arches_search/SimpleSearch/composables/useResultsExport.ts";
@@ -226,15 +227,7 @@ async function getRelatableNodesTreeForGraphPair(
 
 async function fetchFacets(): Promise<void> {
     const facets: AdvancedSearchFacet[] = await getAdvancedSearchFacets();
-    datatypesToAdvancedSearchFacets.value = facets.reduce<
-        Record<string, AdvancedSearchFacet[]>
-    >((facetsByDatatype, facet) => {
-        facetsByDatatype[facet.datatype_id] = [
-            ...(facetsByDatatype[facet.datatype_id] ?? []),
-            facet,
-        ];
-        return facetsByDatatype;
-    }, {});
+    datatypesToAdvancedSearchFacets.value = groupFacetsByDatatype(facets);
 }
 
 async function fetchGraphs(): Promise<void> {

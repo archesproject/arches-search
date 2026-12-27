@@ -10,10 +10,8 @@ import type {
     TimeFilterTreeNode,
 } from "@/arches_search/SimpleSearch/components/TimeFilter/types.ts";
 
-type CheckboxState = Record<
-    string,
-    { checked: boolean; partialChecked: boolean }
->;
+// TreeSelect's "multiple" selection: a key per selected node, with no checkboxes.
+type SelectionKeys = Record<string, boolean>;
 
 const DATE_DATATYPES = ["date", "edtf"] as const;
 const NODE_SELECT_ID = "simple-search-time-filter-node-selection";
@@ -81,60 +79,24 @@ const nodePathByAlias = computed<Record<string, string>>(() => {
     );
 });
 
-const selectedKeys = computed<CheckboxState>(() => {
+const selectedKeys = computed<SelectionKeys>(() => {
     const selectedAliasSet = new Set(modelValue);
-
-    function processNode(node: TimeFilterTreeNode): {
-        state: CheckboxState;
-        selected: number;
-        total: number;
-    } {
-        if (node.children.length === 0) {
-            const isChecked = selectedAliasSet.has(node.data.alias);
-            const state: CheckboxState = {};
-            if (isChecked) {
-                state[node.key] = { checked: true, partialChecked: false };
-            }
-            return { state, selected: isChecked ? 1 : 0, total: 1 };
-        }
-
-        let selected = 0;
-        let total = 0;
-        const childState: CheckboxState = {};
-        for (const child of node.children) {
-            const childStats = processNode(child);
-            selected += childStats.selected;
-            total += childStats.total;
-            Object.assign(childState, childStats.state);
-        }
-
-        const parentState: CheckboxState = {};
-        if (selected === total && total > 0) {
-            parentState[node.key] = { checked: true, partialChecked: false };
-        } else if (selected > 0) {
-            parentState[node.key] = { checked: false, partialChecked: true };
-        }
-
-        return { state: { ...childState, ...parentState }, selected, total };
-    }
-
-    const result: CheckboxState = {};
-
-    for (const root of nodeOptions.value) {
-        Object.assign(result, processNode(root).state);
-    }
-
-    return result;
-});
-
-function onKeysChanged(newKeys: CheckboxState): void {
-    const aliases: string[] = [];
+    const keys: SelectionKeys = {};
     for (const [key, node] of nodeByKey.value) {
         if (
             node.selectable !== false &&
-            node.data.alias &&
-            newKeys[key]?.checked
+            selectedAliasSet.has(node.data.alias)
         ) {
+            keys[key] = true;
+        }
+    }
+    return keys;
+});
+
+function onKeysChanged(newKeys: SelectionKeys): void {
+    const aliases: string[] = [];
+    for (const [key, node] of nodeByKey.value) {
+        if (node.selectable !== false && node.data.alias && newKeys[key]) {
             aliases.push(node.data.alias);
         }
     }
@@ -239,7 +201,7 @@ function removeNode(alias: string): void {
             <TreeSelect
                 :model-value="selectedKeys"
                 :input-id="NODE_SELECT_ID"
-                selection-mode="checkbox"
+                selection-mode="multiple"
                 style="font-size: 1.2rem"
                 :disabled="!hasSelectableNodes"
                 filter
@@ -249,6 +211,7 @@ function removeNode(alias: string): void {
                 :expanded-keys="expandedKeys"
                 :options="nodeOptions"
                 class="node-selection__select"
+                panel-class="node-selection-panel"
                 @update:model-value="onKeysChanged"
             >
                 <template #value="{ value: selectedNodes, placeholder }">
@@ -289,22 +252,20 @@ function removeNode(alias: string): void {
 .node-selection__attribute-row {
     display: flex;
     flex-direction: column;
-    gap: 0.125rem;
+    gap: 0.6rem;
 }
 
+/* Matches the field labels of the Advanced Search time panel. */
 .node-selection__attribute-label {
-    font-size: 0.75rem;
+    font-size: 1.2rem;
     font-weight: 600;
-    line-height: 1.35;
     color: var(--p-text-muted-color);
-    text-transform: uppercase;
-    letter-spacing: 0.03rem;
-    white-space: nowrap;
 }
 
 .node-selection__select {
     flex: 0 1 auto;
     inline-size: min(100%, 22rem);
+    border-radius: 0.2rem;
 }
 
 .node-selection__chips {
@@ -335,5 +296,11 @@ function removeNode(alias: string): void {
 
 .node-selection__chip :deep(.p-chip-label) {
     font-size: var(--time-filter-chip-size, 1.125rem);
+}
+
+/* The dropdown's pop-up is rendered outside this component, so it is reached
+   by its panel class. */
+:global(.p-treeselect-overlay.node-selection-panel) {
+    border-radius: 0.2rem;
 }
 </style>

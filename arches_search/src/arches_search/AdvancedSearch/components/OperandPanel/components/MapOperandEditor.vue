@@ -75,4 +75,16 @@ function onMapUpdate(updatedValue: FeatureCollection): void {
     flex-direction: column;
     min-block-size: 0;
 }
+
+/* Map Tools buffer controls come from core's GeometryRow; restyle them for
+   search only. The units dropdown renders its options inside itself
+   (append-to="self"), so these reach the option list too. */
+.map-operand-editor :deep(.geometry-buffer-distance .p-inputnumber-input),
+.map-operand-editor :deep(.geometry-buffer-units) {
+    border-radius: 0.2rem;
+}
+
+.map-operand-editor :deep(.geometry-buffer-units .p-select-option) {
+    font-size: 1.2rem;
+}
 </style>

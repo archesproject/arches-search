@@ -6,6 +6,7 @@ import {
     getSuggestionPath,
     isControlledTermSuggestion,
 } from "@/arches_search/SimpleSearch/components/TermFilter/suggestion-utils.ts";
+import { toPlainText } from "@/arches_search/SimpleSearch/utils/plain-text.ts";
 
 import type { TermSuggestion } from "@/arches_search/SimpleSearch/types.ts";
 
@@ -17,7 +18,7 @@ const { suggestion, query } = defineProps<{
 const isControlledTerm = computed(() => isControlledTermSuggestion(suggestion));
 
 const highlightSegments = computed(() =>
-    getHighlightSegments(suggestion.text, query),
+    getHighlightSegments(toPlainText(suggestion.text), query),
 );
 
 const suggestionPath = computed(() => getSuggestionPath(suggestion));
