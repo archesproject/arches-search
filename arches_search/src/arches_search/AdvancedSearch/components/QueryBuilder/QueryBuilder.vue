@@ -326,8 +326,7 @@ function onCancelGraphChange(): void {
     color: var(--arches-search-warn-message-text);
 }
 
-.query-builder .query-builder-confirm-message :deep(.p-message-content),
-.query-builder .query-builder-confirm-message :deep(.p-message-text) {
+.query-builder .query-builder-confirm-message :deep(.p-message-content) {
     font-size: 1.2rem;
 }
 

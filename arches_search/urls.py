@@ -37,6 +37,7 @@ from arches_search.views.api.resource_type_counts import ResourceTypeCountsAPI
 from arches_search.views.api.term_suggestions import TermSuggestionView
 from arches_search.views.api.search_mvt import (
     EmptySearchTileAPI,
+    SearchLocationSummaryAPI,
     SearchMVTAPI,
     SearchMVTContextAPI,
 )
@@ -153,6 +154,11 @@ urlpatterns = [
         "api/arches-search/mvt-context",
         SearchMVTContextAPI.as_view(),
         name="search_mvt_context",
+    ),
+    path(
+        "api/arches-search/mvt-context/<str:context_id>/location-summary",
+        SearchLocationSummaryAPI.as_view(),
+        name="search_location_summary",
     ),
     path(
         "api/arches-search/mvt/empty/<int:zoom>/<int:x>/<int:y>.pbf",

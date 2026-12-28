@@ -6,7 +6,7 @@ import uuid
 from django.core.cache import caches
 from django.core.cache.backends.dummy import DummyCache
 from django.core.exceptions import ValidationError
-from django.db import connection
+from django.db import OperationalError, connection, transaction
 from django.http import Http404, HttpResponse
 from django.utils.cache import patch_vary_headers
 
@@ -40,12 +40,18 @@ IS_COLLAPSED_SQL = """(
     AND GREATEST(ST_XMax(geom) - ST_XMin(geom), ST_YMax(geom) - ST_YMin(geom)) < %s
 )"""
 
-# Opt-in, so Simple Search's contexts do not pay for the extra query.
-LOCATION_SUMMARY_PARAM = "location_summary"
+# A summary that takes longer than this is given up, and reported as not
+# available rather than holding anything up. Overridable in settings.
+DEFAULT_LOCATION_SUMMARY_TIMEOUT_MS = 5000
+QUERY_CANCELED_SQLSTATE = "57014"
 
 # How many matches have a readable location, and the box around them in
 # EPSG:4326 (west, south, east, north). Formatted with candidates_sql, a
 # query giving resourceinstanceid and geom (EPSG:3857) per geometry.
+#
+# The box is taken where the geometries are stored and only it is converted:
+# Web Mercator maps a box to a box, so the result is the same as converting
+# every geometry first, without converting every vertex of every match.
 LOCATION_SUMMARY_SQL = """
     SELECT
         located_count,
@@ -56,7 +62,9 @@ LOCATION_SUMMARY_SQL = """
     FROM (
         SELECT
             COUNT(DISTINCT resourceinstanceid) AS located_count,
-            ST_Extent(ST_Transform(geom, 4326)) AS extent
+            ST_Transform(
+                ST_SetSRID(ST_Extent(geom)::geometry, 3857), 4326
+            ) AS extent
         FROM ({candidates_sql}) AS candidates
     ) AS summary
 """
@@ -74,12 +82,54 @@ def _readable_geometry_nodes(readable_nodes):
     ).values("nodeid")
 
 
-def summarize_locations(candidates_sql, params):
-    with connection.cursor() as cursor:
-        cursor.execute(
-            LOCATION_SUMMARY_SQL.format(candidates_sql=candidates_sql), params
+def _location_summary_timeout_ms():
+    return int(
+        getattr(
+            settings,
+            "ARCHES_SEARCH_LOCATION_SUMMARY_TIMEOUT_MS",
+            DEFAULT_LOCATION_SUMMARY_TIMEOUT_MS,
         )
-        located_count, west, south, east, north = cursor.fetchone()
+    )
+
+
+def _is_query_canceled(error):
+    cause = error.__cause__
+    sqlstate = getattr(cause, "sqlstate", None) or getattr(cause, "pgcode", None)
+    return sqlstate == QUERY_CANCELED_SQLSTATE
+
+
+def summarize_locations(candidates_sql, params):
+    """
+    {"located_count": int, "bounds": [west, south, east, north] | None}, or
+    None when the query runs past the time limit.
+    """
+    try:
+        # The time limit is set for this transaction only. If the query is
+        # cancelled, rolling the transaction (or savepoint) back undoes it;
+        # otherwise it is put back before the transaction ends, in case this
+        # runs inside a longer one.
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute("SELECT current_setting('statement_timeout')")
+            (previous_timeout,) = cursor.fetchone()
+            cursor.execute(
+                "SELECT set_config('statement_timeout', %s, true)",
+                [str(_location_summary_timeout_ms())],
+            )
+            cursor.execute(
+                LOCATION_SUMMARY_SQL.format(candidates_sql=candidates_sql), params
+            )
+            located_count, west, south, east, north = cursor.fetchone()
+            cursor.execute(
+                "SELECT set_config('statement_timeout', %s, true)",
+                [previous_timeout],
+            )
+    except OperationalError as error:
+        if not _is_query_canceled(error):
+            raise
+        logger.warning(
+            "Location summary gave up after %s ms", _location_summary_timeout_ms()
+        )
+        return None
     bounds = None
     if located_count:
         bounds = [west, south, east, north]
@@ -97,6 +147,18 @@ def summarize_result_locations(search_results_queryset, geometry_nodes_queryset)
         AND nodeid IN ({nodes_sql})
         """,
         [*results_params, *nodes_params],
+    )
+
+
+# Read as the tiles are, so it counts only what the user will see drawn
+def summarize_search_locations(search_payload, user):
+    readable_nodes = ReadableNodes(user)
+    search_result = SearchCompiler(
+        search_payload, user, readable_nodes=readable_nodes
+    ).compile(return_counts=False)
+    return summarize_result_locations(
+        search_result.results.values("resourceinstanceid"),
+        _readable_geometry_nodes(readable_nodes),
     )
 
 
@@ -171,21 +233,27 @@ class SearchMVTContextAPI(APIBase):
         _get_mvt_cache().set(
             _context_cache_key(context_id), body, CONTEXT_CACHE_TIMEOUT
         )
-        response = {"context_id": context_id}
-        if request.GET.get(LOCATION_SUMMARY_PARAM) == "true":
-            response["location_summary"] = self._summarize(search_payload, request)
-        return JSONResponse(response)
+        return JSONResponse({"context_id": context_id})
 
-    # Read as the tiles are, so it counts only what the user will see drawn
-    def _summarize(self, search_payload, request):
-        readable_nodes = ReadableNodes(request.user)
-        search_result = SearchCompiler(
-            search_payload, request.user, readable_nodes=readable_nodes
-        ).compile(return_counts=False)
-        return summarize_result_locations(
-            search_result.results.values("resourceinstanceid"),
-            _readable_geometry_nodes(readable_nodes),
-        )
+
+class SearchLocationSummaryAPI(APIBase):
+    """The location summary of a context made earlier, asked for on its own,
+    and only while a page shows it, so the results and tiles that need the
+    context never wait for it."""
+
+    def get(self, request, context_id):
+        body = _get_mvt_cache().get(_context_cache_key(context_id))
+        if body is None:
+            raise Http404()
+        try:
+            summary = summarize_search_locations(
+                SearchPayload.from_body(body), request.user
+            )
+        except ValidationError:
+            # As for tiles: another user may not be able to read a node the
+            # context names
+            summary = None
+        return JSONResponse({"location_summary": summary})
 
 
 class SearchMVTAPI(APIBase):

@@ -19,6 +19,7 @@ import {
     buildRequestTerms,
     foldQueriesIntoAdvancedQuery,
 } from "@/arches_search/SimpleSearch/utils/search-definition.ts";
+import { useLocationSummary } from "@/arches_search/SimpleSearch/composables/useLocationSummary.ts";
 import { toPlainText } from "@/arches_search/SimpleSearch/utils/plain-text.ts";
 import { TERM_SEARCH_MAX_HOPS } from "@/arches_search/SimpleSearch/utils/search-payload-builder.ts";
 
@@ -41,10 +42,13 @@ import type {
 import type {
     ActiveFilter,
     DateRangeFilter,
+    LocationSummary,
+    LocationSummaryStatus,
     NodeFilterConfigNode,
     ResourceFieldFilter,
     ResourceType,
     SearchDefinition,
+    SearchMVTContext,
     SearchRequestTerm,
     SerializedTerm,
     SortSpec,
@@ -91,17 +95,36 @@ interface SearchFilters {
     resourceFieldFilters: Ref<Map<string, ResourceFieldFilter>>;
     queries: ComputedRef<ReadonlyMap<string, GroupPayload>>;
     resultsTileUrl: ComputedRef<string | null>;
+    // How many matches have a location, and the box around them. Asked for
+    // only by loadResultsLocationSummary, so searches never wait for it.
+    resultsLocationSummary: Ref<LocationSummary | null>;
+    resultsLocationSummaryStatus: Ref<LocationSummaryStatus>;
+    loadResultsLocationSummary(): Promise<void>;
     resultsGraphs: Ref<ResourceType[]>;
     // How many matches each resource model holds under every filter except the
     // resource model selection, so unselected models keep their counts.
     resourceTypeCounts: Ref<ResourceTypeCount[]>;
     savedSearchName: Ref<string | null>;
+    // The open saved search's description; null when it has none, or when no
+    // saved search is open
+    savedSearchDescription: Ref<string | null>;
+    // The opened saved search as it was applied, to tell what has changed
+    // since. Null when no saved search is open.
+    savedSearchDefinition: Ref<SearchDefinition | null>;
+    // The current search was just saved under this name: it is now that
+    // saved search, unchanged
+    markSearchSaved(
+        name: string,
+        definition: SearchDefinition,
+        description: string | null,
+    ): void;
     searchResults: Ref<SearchResults>;
     singleActiveGraph: ComputedRef<ResourceType | null>;
     sort: Ref<SortSpec[]>;
     applySearchDefinition(
         definition: SearchDefinition,
         searchName: string | null,
+        searchDescription?: string | null,
     ): Promise<void>;
     applyAdvancedQuery(payload: GroupPayload | null): void;
     foldUnrepresentedQueriesIntoAdvancedQuery(): void;
@@ -167,6 +190,8 @@ function createSearchFilters(): SearchFilters {
     const storedAttributeFilterValues = ref<Record<string, unknown>>({});
     const droppedFilters = ref<DroppedFilters | null>(null);
     const savedSearchName = ref<string | null>(null);
+    const savedSearchDescription = ref<string | null>(null);
+    const savedSearchDefinition = ref<SearchDefinition | null>(null);
     const resultsGraphs = ref<ResourceType[]>([]);
     const searchResults = ref<SearchResults>(createEmptySearchResults());
     const resourceTypeCounts = ref<ResourceTypeCount[]>([]);
@@ -174,6 +199,11 @@ function createSearchFilters(): SearchFilters {
     const isSearching = ref(false);
     const currentPage = ref(FIRST_SEARCH_PAGE);
     const mvtContextId = ref<string | null>(null);
+    const {
+        summary: resultsLocationSummary,
+        status: resultsLocationSummaryStatus,
+        load: loadResultsLocationSummary,
+    } = useLocationSummary(mvtContextId);
     const sort = ref<SortSpec[]>(DEFAULT_SORT);
     let searchTimeout: ReturnType<typeof setTimeout> | null = null;
     let mvtContextParamsKey: string | null = null;
@@ -506,6 +536,8 @@ function createSearchFilters(): SearchFilters {
         resourceFieldFilters.value = new Map();
         activeGraphs.value = [];
         savedSearchName.value = null;
+        savedSearchDescription.value = null;
+        savedSearchDefinition.value = null;
         currentPage.value = FIRST_SEARCH_PAGE;
     }
 
@@ -651,7 +683,7 @@ function createSearchFilters(): SearchFilters {
 
                 const { page: _page, sort: _sort, ...mvtParams } = searchParams;
                 const mvtParamsKey = JSON.stringify(mvtParams);
-                let mapContextRequest: Promise<{ context_id: string } | null> =
+                let mapContextRequest: Promise<SearchMVTContext | null> =
                     Promise.resolve(null);
                 if (
                     page === FIRST_SEARCH_PAGE &&
@@ -795,6 +827,7 @@ function createSearchFilters(): SearchFilters {
     async function applySearchDefinition(
         definition: SearchDefinition,
         searchName: string | null,
+        searchDescription: string | null = null,
     ): Promise<void> {
         await loadAvailableGraphs();
 
@@ -810,7 +843,26 @@ function createSearchFilters(): SearchFilters {
         sort.value = definition.sort;
         includeRelated.value = definition.includeRelated;
         savedSearchName.value = searchName;
+        savedSearchDescription.value =
+            searchName === null ? null : searchDescription;
         search();
+        // Taken once the graph watcher has run, since it can drop filters the
+        // saved search's types cannot hold
+        await nextTick();
+        savedSearchDefinition.value =
+            searchName === null
+                ? null
+                : JSON.parse(JSON.stringify(getSearchDefinition()));
+    }
+
+    function markSearchSaved(
+        name: string,
+        definition: SearchDefinition,
+        description: string | null,
+    ): void {
+        savedSearchName.value = name;
+        savedSearchDescription.value = description;
+        savedSearchDefinition.value = JSON.parse(JSON.stringify(definition));
     }
 
     function getExportPayload(): ExportPayload {
@@ -854,9 +906,15 @@ function createSearchFilters(): SearchFilters {
         queries: queriesView,
         resourceFieldFilters,
         resultsTileUrl,
+        resultsLocationSummary,
+        resultsLocationSummaryStatus,
+        loadResultsLocationSummary,
         resultsGraphs,
         resourceTypeCounts,
         savedSearchName,
+        savedSearchDescription,
+        savedSearchDefinition,
+        markSearchSaved,
         search,
         setAdvancedQuery,
         setAdvancedQueryDraft,

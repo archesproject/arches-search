@@ -183,6 +183,9 @@ export interface ResourceFieldFilter {
     operands?: unknown[];
 }
 
+// The Saved searches panel's tabs: save this search, mine, shared with me
+export type SavedSearchPanelTab = "save" | "mine" | "shared";
+
 export interface SavedSearch {
     savedsearchid: string;
     name: string;
@@ -202,9 +205,21 @@ export interface LocationSummary {
     bounds: [number, number, number, number] | null;
 }
 
+// Where the results' location summary is: not asked for yet for the current
+// results, on its way, in, or not available (past the server's time limit, or
+// the request failed)
+export const LOCATION_SUMMARY_IDLE = "idle";
+export const LOCATION_SUMMARY_LOADING = "loading";
+export const LOCATION_SUMMARY_LOADED = "loaded";
+export const LOCATION_SUMMARY_UNAVAILABLE = "unavailable";
+export type LocationSummaryStatus =
+    | typeof LOCATION_SUMMARY_IDLE
+    | typeof LOCATION_SUMMARY_LOADING
+    | typeof LOCATION_SUMMARY_LOADED
+    | typeof LOCATION_SUMMARY_UNAVAILABLE;
+
 export interface SearchMVTContext {
     context_id: string;
-    location_summary?: LocationSummary;
 }
 
 /** The parts of a saved search an update can change; others are kept. */

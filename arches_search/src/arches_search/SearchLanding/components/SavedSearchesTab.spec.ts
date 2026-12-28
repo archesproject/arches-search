@@ -338,6 +338,7 @@ describe("SavedSearchesTab", () => {
         expect(mocks.setPendingSearch).toHaveBeenCalledWith({
             searchDefinition: { groups: [] },
             searchName: "stone",
+            searchDescription: "Rock chips",
         });
         expect(mocks.routerPush).toHaveBeenCalledWith({
             name: "simple-search",

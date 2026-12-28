@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch, watchEffect } from "vue";
+import { computed, nextTick, onMounted, ref, watch, watchEffect } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
@@ -23,6 +23,7 @@ import { ADVANCED_QUERY_KEY } from "@/arches_search/SimpleSearch/types.ts";
 import type {
     SavedSearch,
     SavedSearchChanges,
+    SavedSearchPanelTab,
     SearchDefinition,
     SortOption,
 } from "@/arches_search/SimpleSearch/types.ts";
@@ -38,9 +39,22 @@ const SORT_OLDEST = "oldest" as const;
 
 const RUN_QUERY_EVENT = "run-query" as const;
 const CLOSE_EVENT = "close" as const;
+const SEARCH_SAVED_EVENT = "search-saved" as const;
 
+const SAVE_NAME_INPUT_ID = "save-search-name";
 const EDIT_NAME_ID_PREFIX = "saved-search-edit-name-";
 const EDIT_BUTTON_ID_PREFIX = "saved-search-edit-button-";
+
+interface PanelTabOption {
+    value: SavedSearchPanelTab;
+    label: string;
+}
+
+export interface SearchSavedEvent {
+    name: string;
+    description: string;
+    definition: SearchDefinition;
+}
 
 type SavedSearchSortValue =
     | typeof SORT_A_TO_Z
@@ -54,6 +68,8 @@ const {
     definitionToSave = null,
     onlyAdvancedQueries = false,
     showsAdvancedTag = false,
+    initialTab = null,
+    title = null,
 } = defineProps<{
     shouldShowHeader?: boolean;
     shouldShowSaveTab?: boolean;
@@ -61,6 +77,10 @@ const {
     // Advanced Search can only run searches that hold an advanced query
     onlyAdvancedQueries?: boolean;
     showsAdvancedTag?: boolean;
+    // The tab to open on; by default Save this search when it is shown
+    initialTab?: SavedSearchPanelTab | null;
+    // The header's title; by default Save Search
+    title?: string | null;
 }>();
 
 const emit = defineEmits<{
@@ -68,15 +88,17 @@ const emit = defineEmits<{
         event: typeof RUN_QUERY_EVENT,
         queryDefinition: Record<string, unknown>,
         searchName: string,
+        searchDescription: string,
     ): void;
     (event: typeof CLOSE_EVENT): void;
+    (event: typeof SEARCH_SAVED_EVENT, payload: SearchSavedEvent): void;
 }>();
 
 const { $gettext, interpolate } = useGettext();
 const toast = useToast();
 
-const activeTab = ref<typeof SAVE_TAB | typeof MINE_TAB | typeof SHARED_TAB>(
-    shouldShowSaveTab ? SAVE_TAB : MINE_TAB,
+const activeTab = ref<SavedSearchPanelTab>(
+    initialTab ?? (shouldShowSaveTab ? SAVE_TAB : MINE_TAB),
 );
 const filterText = ref("");
 const sortValue = ref<SavedSearchSortValue>(SORT_NEWEST);
@@ -91,6 +113,27 @@ const editName = ref("");
 const editDescription = ref("");
 const replacesQuery = ref(false);
 const isSavingEdit = ref(false);
+
+// The tabs, styled as the segmented options of the Saved Searches tab on
+// the search landing pages
+const tabOptions = computed<PanelTabOption[]>(() => [
+    ...(shouldShowSaveTab
+        ? [
+              {
+                  value: SAVE_TAB,
+                  label: $gettext("Save this search"),
+              },
+          ]
+        : []),
+    {
+        value: MINE_TAB,
+        label: $gettext("Saved Searches"),
+    },
+    {
+        value: SHARED_TAB,
+        label: $gettext("Shared Searches"),
+    },
+]);
 
 // Advanced Search lists only advanced searches, so replacing a query there
 // must keep one: with no conditions there is no advanced query to save.
@@ -152,9 +195,21 @@ watchEffect(async () => {
     await loadSearches();
 });
 
+// Choosing the save tab puts the cursor in the name box; flush "post" waits
+// until the form is in the DOM. onMounted covers a panel that opens on it.
+watch(activeTab, focusSaveNameWhenShown, { flush: "post" });
+
 watch(sortValue, () => {
     searches.value = sortSearches(searches.value);
 });
+
+onMounted(focusSaveNameWhenShown);
+
+function focusSaveNameWhenShown(): void {
+    if (activeTab.value === SAVE_TAB) {
+        document.getElementById(SAVE_NAME_INPUT_ID)?.focus();
+    }
+}
 
 async function onSaveSearch(): Promise<void> {
     const name = saveSearchName.value.trim();
@@ -169,8 +224,14 @@ async function onSaveSearch(): Promise<void> {
             saveSearchDescription.value.trim(),
             definitionToSave,
         );
+        const description = saveSearchDescription.value.trim();
         saveSearchName.value = "";
         saveSearchDescription.value = "";
+        emit(SEARCH_SAVED_EVENT, {
+            name,
+            description,
+            definition: definitionToSave,
+        });
         toast.add({
             severity: "success",
             life: 3000,
@@ -346,30 +407,28 @@ function queryTypeLabel(search: SavedSearch): string {
         <SidePanelHeader
             v-if="shouldShowHeader"
             icon="pi pi-bookmark-fill"
-            :title="$gettext('Save Search')"
+            :title="title ?? $gettext('Save Search')"
             @close="emit(CLOSE_EVENT)"
         />
 
         <div class="panel-tabs">
-            <Button
-                v-if="shouldShowSaveTab"
-                :label="$gettext('Save this search')"
-                :text="true"
-                :class="['panel-tab', { active: activeTab === SAVE_TAB }]"
-                @click="activeTab = SAVE_TAB"
-            />
-            <Button
-                :label="$gettext('My Saved Searches')"
-                :text="true"
-                :class="['panel-tab', { active: activeTab === MINE_TAB }]"
-                @click="activeTab = MINE_TAB"
-            />
-            <Button
-                :label="$gettext('Shared Searches')"
-                :text="true"
-                :class="['panel-tab', { active: activeTab === SHARED_TAB }]"
-                @click="activeTab = SHARED_TAB"
-            />
+            <div
+                class="panel-tab-group"
+                role="tablist"
+                :aria-label="$gettext('Save or find saved searches')"
+            >
+                <button
+                    v-for="tabOption in tabOptions"
+                    :key="tabOption.value"
+                    class="panel-tab"
+                    role="tab"
+                    type="button"
+                    :aria-selected="activeTab === tabOption.value"
+                    @click="activeTab = tabOption.value"
+                >
+                    <span>{{ tabOption.label }}</span>
+                </button>
+            </div>
         </div>
 
         <div
@@ -385,13 +444,13 @@ function queryTypeLabel(search: SavedSearch): string {
             </p>
             <div class="save-form-field">
                 <label
-                    for="save-search-name"
+                    :for="SAVE_NAME_INPUT_ID"
                     class="save-form-label"
                 >
                     {{ $gettext("Search name") }}
                 </label>
                 <InputText
-                    id="save-search-name"
+                    :id="SAVE_NAME_INPUT_ID"
                     v-model="saveSearchName"
                     class="save-form-input"
                     :fluid="true"
@@ -623,6 +682,7 @@ function queryTypeLabel(search: SavedSearch): string {
                                     RUN_QUERY_EVENT,
                                     search.query_definition,
                                     search.name,
+                                    search.description,
                                 )
                             "
                         />
@@ -679,58 +739,56 @@ function queryTypeLabel(search: SavedSearch): string {
 }
 
 .panel-tabs {
-    display: flex;
     flex-shrink: 0;
-    padding: 0.3125rem 0.75rem;
+    padding: 0.8rem 1.2rem;
 }
 
-.panel-tabs button {
-    font-size: 1.4rem;
+.panel-tab-group {
+    display: flex;
+    padding: 0.3rem;
+    border: 0.1rem solid var(--arches-search-card-border);
+    border-radius: 0.4rem;
+    background: var(--arches-search-card-bg);
 }
 
 .panel-tab {
+    display: inline-flex;
     flex: 1;
+    align-items: center;
+    justify-content: center;
     min-inline-size: 0;
-    padding: 0.5rem 0.625rem;
-    /* Only an underline, the same width on every tab, so the active one is no
-       bigger than the rest */
-    border: 0;
-    border-block-end: 0.2rem solid transparent;
-    border-radius: 0;
-    font-size: 1.2rem;
-    font-weight: 500;
+    padding-block: 0.6rem;
+    padding-inline: 0.8rem;
+    border: none;
+    border-radius: 0.2rem;
+    background: transparent;
+    color: var(--arches-search-sec-btn-text);
+    font: inherit;
+    font-size: 1.3rem;
+    font-weight: 600;
     /* A narrow panel wraps a long label onto a second line rather than
        cutting it off */
-    white-space: normal;
     line-height: 1.3;
     text-align: center;
-    color: var(--p-text-muted-color);
+    cursor: pointer;
     transition:
         background-color 0.12s,
-        color 0.12s,
-        border-color 0.12s;
+        color 0.12s;
 }
 
-.panel-tab.active {
-    border-block-end-color: var(--p-primary-color);
-    color: var(--p-text-color);
-    font-weight: 600;
+.panel-tab:hover {
+    background: var(--arches-search-primary-muted-bg);
+    color: var(--p-primary-color);
 }
 
-.panel-tab:hover:not(.active) {
-    background-color: var(--p-content-hover-background);
-    color: var(--p-text-color);
+.panel-tab:focus-visible {
+    outline: 0.2rem solid var(--p-primary-color);
+    outline-offset: 0.1rem;
 }
 
-/* PrimeVue's button hover sets the whole border, 1px all round, which would
-   resize a tab under the pointer; the tab keeps its own border instead */
-.panel-tab.p-button:not(:disabled):hover {
-    border: 0;
-    border-block-end: 0.2rem solid transparent;
-}
-
-.panel-tab.active.p-button:not(:disabled):hover {
-    border-block-end-color: var(--p-primary-color);
+.panel-tab[aria-selected="true"] {
+    background: var(--p-primary-color);
+    color: var(--p-primary-contrast-color);
 }
 
 .save-form {
