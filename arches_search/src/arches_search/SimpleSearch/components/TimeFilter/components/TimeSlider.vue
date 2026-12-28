@@ -8,10 +8,19 @@ import { HISTORICAL_CUTOFF_YEAR } from "@/arches_search/SimpleSearch/components/
 
 const LABEL_OVERLAP_THRESHOLD = 25;
 
-const { modelValue, bounds } = defineProps<{
+const {
+    modelValue,
+    bounds,
+    showHandleLabels = true,
+    yearOnlyBounds = false,
+} = defineProps<{
     modelValue: [number, number];
     bounds: [Date, Date];
     disabled?: boolean;
+    // Off where the chosen dates are already shown in inputs beside the slider.
+    showHandleLabels?: boolean;
+    // Label the slider's limits with years only ("2026", not "2026-11-30").
+    yearOnlyBounds?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -31,8 +40,8 @@ const handleEndDate = computed<Date>(() =>
     dayjs(bounds[0]).add(modelValue[1], "day").toDate(),
 );
 
-const boundsStartLabel = computed<string>(() => formatYear(bounds[0]));
-const boundsEndLabel = computed<string>(() => formatYear(bounds[1]));
+const boundsStartLabel = computed<string>(() => formatBound(bounds[0]));
+const boundsEndLabel = computed<string>(() => formatBound(bounds[1]));
 const handleStartLabel = computed<string>(() =>
     formatYear(handleStartDate.value),
 );
@@ -72,6 +81,14 @@ function formatYear(date: Date): string {
     }
 
     // ISO 8601: year 0 = 1 BCE, year -1 = 2 BCE, so BCE display = 1 - year
+    return year <= 0 ? `${1 - year} BCE` : String(year);
+}
+
+function formatBound(date: Date): string {
+    if (!yearOnlyBounds) {
+        return formatYear(date);
+    }
+    const year = date.getFullYear();
     return year <= 0 ? `${1 - year} BCE` : String(year);
 }
 
@@ -124,7 +141,10 @@ function onSliderUpdate(value: number | number[]): void {
             />
         </div>
 
-        <div class="time-slider-label-track">
+        <div
+            v-if="showHandleLabels"
+            class="time-slider-label-track"
+        >
             <div
                 v-if="labelsOverlap"
                 class="time-slider-label"

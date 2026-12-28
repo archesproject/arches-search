@@ -79,7 +79,15 @@ export function useQueryDescription({
             graphs: graphs.value,
             datatypesToAdvancedSearchFacets:
                 datatypesToAdvancedSearchFacets.value,
-            gettext: gettext.$gettext,
+            // The description is shown as text, which Vue escapes; escaping
+            // inside $gettext too would show "&" in a value as "&amp;", and
+            // nested sentences escape it again.
+            gettext: (msgid: string, params?: Record<string, unknown>) =>
+                gettext.$gettext(
+                    msgid,
+                    params as Record<string, string> | undefined,
+                    true,
+                ),
             currentLanguage: gettext.current,
             languageNames,
             nodeMetadata: nodeMetadata.value,

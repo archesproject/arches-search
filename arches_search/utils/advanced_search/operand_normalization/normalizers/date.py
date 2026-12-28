@@ -1,3 +1,6 @@
+from django.core.exceptions import ValidationError
+from django.utils.translation import gettext as _
+
 from arches.app.datatypes.datatypes import DataTypeFactory
 from arches.app.utils.date_utils import ExtendedDateFormat
 
@@ -25,4 +28,14 @@ class DateOperandNormalizer(BaseOperandNormalizer):
             return ExtendedDateFormat().to_sortable_date(
                 int(year_str), int(month_str), int(day_str)
             )
-        return ExtendedDateFormat(raw_value).lower
+
+        # The parser gives no date for text it cannot read, and for some valid
+        # EDTF it does not support, such as one unspecified digit ("194X").
+        # Searching on None fails in the database, so report the value instead.
+        sortable_date = ExtendedDateFormat(raw_value).lower
+        if sortable_date is None:
+            raise ValidationError(
+                _('"%(value)s" is not a date that search can use.')
+                % {"value": raw_value}
+            )
+        return sortable_date
