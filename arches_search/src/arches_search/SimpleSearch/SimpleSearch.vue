@@ -130,6 +130,7 @@ const {
     clearQuery,
     getExportPayload,
     getSearchDefinition,
+    isLoadingNewResults,
     isSearching,
     mapFilter,
     nodeFilterConfigNodes,
@@ -786,6 +787,7 @@ async function applySavedSearch(
                 >
                     <ResultsToolbar
                         :total-results="searchResults.pagination.total_results"
+                        :is-searching="isLoadingNewResults"
                         :sort-field="sortField"
                         :sort-direction="sortDirection"
                         :sortable-nodes="sortableNodeFilterConfigNodes"
@@ -809,6 +811,7 @@ async function applySavedSearch(
                     <SearchResults
                         :results="searchResults"
                         :is-searching="isSearching"
+                        :is-loading-new-results="isLoadingNewResults"
                         :graph-models="graphModels"
                         @request-page="onRequestPage"
                     />

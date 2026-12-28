@@ -1,7 +1,10 @@
+import { nextTick } from "vue";
 import { mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ResultsToolbar from "@/arches_search/SimpleSearch/components/ResultsToolbar.vue";
+
+import { LOADING_CUE_DELAY_MILLISECONDS } from "@/arches_search/composables/useDelayedFlag.ts";
 
 import {
     RESULTS_SORT_CREATED_TIME,
@@ -160,5 +163,37 @@ describe("ResultsToolbar Include Related", () => {
         expect(
             wrapper.find(".include-related").attributes("title"),
         ).toBeUndefined();
+    });
+});
+
+describe("ResultsToolbar searching state", () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("shows the count while no search is running", () => {
+        const wrapper = mountToolbar();
+
+        // The test translator leaves placeholders unfilled
+        expect(wrapper.find(".results-label").text()).toBe("%{count} results");
+        expect(wrapper.find(".results-label-spinner").exists()).toBe(false);
+    });
+
+    it("says Searching once a search has run past the delay", async () => {
+        const wrapper = mountToolbar([], { isSearching: true });
+        expect(wrapper.find(".results-label").text()).toBe("%{count} results");
+
+        vi.advanceTimersByTime(LOADING_CUE_DELAY_MILLISECONDS);
+        await nextTick();
+
+        expect(wrapper.find(".results-label").text()).toBe("Searching…");
+        expect(wrapper.find(".results-label-spinner").exists()).toBe(true);
+        expect(wrapper.find(".results-label").attributes("role")).toBe(
+            "status",
+        );
     });
 });

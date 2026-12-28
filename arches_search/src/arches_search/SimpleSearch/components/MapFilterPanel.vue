@@ -5,6 +5,7 @@ import { useGettext } from "vue3-gettext";
 
 import MapComponent from "@/arches_vue_components/components/MapComponent/MapComponent.vue";
 import MapToolsPanel from "@/arches_vue_components/components/MapComponent/components/MapToolsPanel/MapToolsPanel.vue";
+import MapLoadingBar from "@/arches_search/components/MapLoadingBar/MapLoadingBar.vue";
 import SearchFeaturePopup from "@/arches_search/SimpleSearch/components/SearchFeaturePopup.vue";
 import SidePanelHeader from "@/arches_search/SimpleSearch/components/SidePanelHeader.vue";
 
@@ -40,7 +41,8 @@ const emit = defineEmits<{
 }>();
 defineExpose({ openMapTools });
 
-const { advancedQueryAreas, resultsTileUrl } = useSearchFilters();
+const { advancedQueryAreas, isLoadingNewResults, resultsTileUrl } =
+    useSearchFilters();
 const { $gettext } = useGettext();
 offerSearchMapExpand();
 
@@ -222,6 +224,10 @@ function onMapUpdate(updatedValue: FeatureCollection): void {
                 }}
             </span>
         </p>
+        <MapLoadingBar
+            :map="mapComponentRef?.map"
+            :is-searching="isLoadingNewResults"
+        />
         <MapComponent
             ref="mapComponent"
             :value="modelValue"

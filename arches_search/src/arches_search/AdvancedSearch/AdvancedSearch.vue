@@ -158,6 +158,8 @@ const graphIdPairToRelatableNodesTreeCache = ref({});
 const searchResults = ref<SearchResultsPayload | null>(null);
 const searchResultsInstanceKey = ref(0);
 const isSearching = ref(false);
+// A search for a fresh first page, not the next page of the same results
+const isLoadingNewResults = ref(false);
 const searchError = ref<Error | null>(null);
 const searchedGraphSlug = ref<string | null>(null);
 const sortSpecs = ref<SortSpec[]>([]);
@@ -376,6 +378,7 @@ async function performSearch(page: number): Promise<void> {
     }
 
     isSearching.value = true;
+    isLoadingNewResults.value = page === FIRST_RESULTS_PAGE;
     searchError.value = null;
     const queries = advancedQuery.value ? [advancedQuery.value] : [];
     if (page === FIRST_RESULTS_PAGE) {
@@ -405,6 +408,7 @@ async function performSearch(page: number): Promise<void> {
         searchError.value = error as Error;
     } finally {
         isSearching.value = false;
+        isLoadingNewResults.value = false;
     }
 }
 
@@ -633,6 +637,7 @@ function onExportResults(exportRequest: ExportRequest): void {
                 />
                 <ResultsToolbar
                     :total-results="resultCount"
+                    :is-searching="isLoadingNewResults"
                     :sort-field="sortField"
                     :sort-direction="sortDirection"
                     :show-saved-searches="isSavedSearchesOpen"
@@ -660,6 +665,7 @@ function onExportResults(exportRequest: ExportRequest): void {
                         :key="searchResultsInstanceKey"
                         :results="searchResults"
                         :is-searching="isSearching"
+                        :is-loading-new-results="isLoadingNewResults"
                         :graph-models="graphs"
                         @request-page="onRequestPage"
                     />
@@ -690,6 +696,7 @@ function onExportResults(exportRequest: ExportRequest): void {
                         :total-count="resultCount"
                         :is-stale="hasUnsearchedChanges"
                         :has-failed="hasResultsMapFailed"
+                        :is-searching="isLoadingNewResults"
                         @search="onSearch"
                         @close="closeSidePanel()"
                     />

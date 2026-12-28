@@ -65,6 +65,7 @@ const {
     activeGraphs,
     advancedQueryAreas,
     getSearchDefinition,
+    isLoadingNewResults,
     includeRelated,
     loadResultsLocationSummary,
     mapFilter,
@@ -238,6 +239,7 @@ watchEffect(() => {
         <ResultsLocationCard
             v-if="resultCount > 0"
             :is-loading="isLocationSummaryLoading"
+            :is-searching="isLoadingNewResults"
             :is-unavailable="
                 resultsLocationSummaryStatus === LOCATION_SUMMARY_UNAVAILABLE
             "

@@ -105,6 +105,8 @@ vi.mock(
                         fitBounds: mocks.fitBounds,
                         areTilesLoaded: () => true,
                         getSource: () => ({ setTiles: vi.fn() }),
+                        on: vi.fn(),
+                        off: vi.fn(),
                     },
                 };
             },

@@ -12,6 +12,7 @@ import { useGettext } from "vue3-gettext";
 import Button from "openvue/button";
 
 import MapComponent from "@/arches_vue_components/components/MapComponent/MapComponent.vue";
+import MapLoadingBar from "@/arches_search/components/MapLoadingBar/MapLoadingBar.vue";
 import SearchFeaturePopup from "@/arches_search/SimpleSearch/components/SearchFeaturePopup.vue";
 
 import { useAdvancedQueryAreaLayers } from "@/arches_search/SimpleSearch/composables/useAdvancedQueryAreaLayers.ts";
@@ -61,6 +62,7 @@ const {
     advancedQueryAreas = null,
     isLoading = false,
     isUnavailable = false,
+    isSearching = false,
 } = defineProps<{
     locatedCount?: number;
     totalCount: number;
@@ -72,6 +74,8 @@ const {
     // The counts are on their way, or the server could not work them out
     isLoading?: boolean;
     isUnavailable?: boolean;
+    // A search for new results is waiting or running
+    isSearching?: boolean;
 }>();
 
 // Filter opens the map ready to draw an area to filter by
@@ -269,6 +273,10 @@ function fitToResults(): void {
                 aria-hidden="true"
                 :inert="true"
             >
+                <MapLoadingBar
+                    :map="mapComponentRef?.map"
+                    :is-searching="isSearching"
+                />
                 <MapComponent
                     ref="mapComponent"
                     :value="hasMapFilter ? mapFilter : null"
