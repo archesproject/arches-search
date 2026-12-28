@@ -1,4 +1,4 @@
-from django.db.models import Q
+from django.db.models import F, Q
 
 from arches.app.models.models import GraphModel
 from arches.app.utils import permission_backend
@@ -17,6 +17,40 @@ RAW_MATCH_LIMIT_GROWTH_FACTOR = 10
 MIN_QUERY_LENGTH = 3
 
 
+SUGGESTION_ROW_FIELDS = (
+    "id",
+    "datatype",
+    "value",
+    "node_alias",
+    "tileid",
+    "resourceinstanceid",
+    "graph_slug",
+)
+
+
+def _find_distinct_vocabulary_matches(term_filter, user, readable_nodes):
+    """Up to MAX_RESULTS distinct (value, datatype) vocabulary rows matching
+    term_filter, in one query.
+
+    Vocabulary rows repeat a few labels across many resources, so the
+    widening scan in _find_distinct_matches rarely reaches MAX_RESULTS and
+    reruns several times before giving up. Collapsing every match at once is
+    cheaper because the match itself uses the full-text and trigram indexes.
+    Ordering by id last picks the same row for a label on every request.
+    """
+    return list(
+        permission_backend.filter_resource_queryset(
+            user,
+            readable_nodes.exclude_unreadable_rows(
+                TermSearch.objects.filter(term_filter)
+            ),
+        )
+        .values(*SUGGESTION_ROW_FIELDS)
+        .distinct("value", "datatype")
+        .order_by("value", "datatype", "id")[:MAX_RESULTS]
+    )
+
+
 def _find_distinct_matches(term_filter, user, readable_nodes):
     """Up to MAX_RESULTS distinct (value, datatype) rows matching term_filter.
     Widens the raw-row cap and retries if a fixed cap under-represents
@@ -33,22 +67,18 @@ def _find_distinct_matches(term_filter, user, readable_nodes):
             readable_nodes.exclude_unreadable_rows(
                 TermSearch.objects.filter(term_filter)
             )
-            .order_by("pk")  # deterministic scan order across parallel workers
-            .values_list("pk", flat=True)[:raw_match_limit]
+            # A deterministic scan order across parallel workers. Ordering by
+            # an expression rather than the bare key keeps Postgres from walking
+            # the primary key and filtering every row until it has the limit,
+            # which for common words checks most of the table. It uses the
+            # full-text and trigram indexes instead, then sorts the matches.
+            .order_by(F("pk") + 0).values_list("pk", flat=True)[:raw_match_limit]
         )
         results = list(
             permission_backend.filter_resource_queryset(
                 user, TermSearch.objects.filter(pk__in=bounded_ids)
             )
-            .values(
-                "id",
-                "datatype",
-                "value",
-                "node_alias",
-                "tileid",
-                "resourceinstanceid",
-                "graph_slug",
-            )
+            .values(*SUGGESTION_ROW_FIELDS)
             .distinct("value", "datatype")
             .order_by("value", "datatype")[:MAX_RESULTS]
         )
@@ -119,7 +149,7 @@ def build_term_suggestions(query, request):
     term_filter = build_term_match_filter(query)
     readable_nodes = ReadableNodes(request.user)
     vocabulary_datatypes = IndexingFactory().vocabulary_datatypes()
-    vocabulary_rows = _find_distinct_matches(
+    vocabulary_rows = _find_distinct_vocabulary_matches(
         term_filter & Q(datatype__in=vocabulary_datatypes),
         request.user,
         readable_nodes,

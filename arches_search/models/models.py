@@ -711,3 +711,44 @@ class SharedSearchXGroup(models.Model):
                 name="unique_shared_search_group",
             )
         ]
+
+
+class SearchResultSet(models.Model):
+    """The resources a map context's search matched, saved when the context
+    is made so its tiles and location summary read a list instead of running
+    the search again for every tile. Built as one user, it is read only for
+    that user; anyone else runs the search with their own permissions."""
+
+    context_id = models.UUIDField(primary_key=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        on_delete=models.DB_CASCADE,
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        managed = True
+        db_table = "arches_search_result_sets"
+
+
+class SearchResultSetMember(models.Model):
+    id = models.BigAutoField(primary_key=True)
+    result_set = models.ForeignKey(
+        SearchResultSet,
+        on_delete=models.DB_CASCADE,
+        related_name="members",
+        # The unique constraint below leads with this column and indexes it
+        db_index=False,
+    )
+    resourceinstanceid = models.UUIDField()
+
+    class Meta:
+        managed = True
+        db_table = "arches_search_result_set_members"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["result_set", "resourceinstanceid"],
+                name="unique_result_set_member",
+            )
+        ]

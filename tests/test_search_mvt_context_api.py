@@ -1,5 +1,6 @@
 import json
 import uuid
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -7,11 +8,15 @@ from django.db import connection
 from django.db.models import QuerySet
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
-from arches.app.models.models import GraphModel
+from arches.app.models.models import GraphModel, ResourceInstance
 
+from arches_search.models.models import SearchResultSet, SearchResultSetMember
 from arches_search.views.api.search_mvt import (
+    CONTEXT_CACHE_TIMEOUT,
     SearchMVTAPI,
+    _compile_search_results,
     summarize_locations,
 )
 
@@ -164,6 +169,135 @@ class SearchMVTSkipsCountTest(TestCase):
         self.assertEqual(
             response.json()["location_summary"],
             {"located_count": 0, "bounds": None},
+        )
+
+
+COMPILE_SEARCH = "arches_search.views.api.search_mvt._compile_search_results"
+
+
+@override_settings(CACHES=SEARCHRESULTS_CACHES)
+class SavedResultSetTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = get_user_model().objects.create_superuser(
+            username="result-set-admin",
+            email="result-set@example.com",
+            password="password",
+        )
+        cls.other_user = get_user_model().objects.create_superuser(
+            username="result-set-other",
+            email="result-set-other@example.com",
+            password="password",
+        )
+        cls.graph = GraphModel.objects.create(
+            graphid=uuid.uuid4(),
+            name="Result sets",
+            slug="result-set-graph",
+            isresource=True,
+            is_active=True,
+        )
+        cls.resource_ids = {
+            ResourceInstance.objects.create(
+                resourceinstanceid=uuid.uuid4(), graph=cls.graph
+            ).resourceinstanceid
+            for _ in range(3)
+        }
+
+    def setUp(self):
+        self.client.force_login(self.user)
+
+    def _post_context(self):
+        response = self.client.post(
+            reverse("search_mvt_context"),
+            json.dumps({"graph_slugs": [self.graph.slug]}),
+            content_type="application/json",
+        )
+        return response.json()["context_id"]
+
+    def _get_tile(self, context_id):
+        with patch.object(
+            SearchMVTAPI, "_generate_tile", return_value=TILE_BYTES
+        ) as generate_tile:
+            response = self.client.get(
+                reverse(
+                    "search_mvt",
+                    kwargs={"context_id": context_id, "zoom": 6, "x": 9, "y": 24},
+                )
+            )
+        self.assertEqual(response.status_code, 200)
+        return generate_tile.call_args.args[0]
+
+    def test_a_context_saves_the_resources_its_search_matches(self):
+        context_id = self._post_context()
+
+        result_set = SearchResultSet.objects.get(context_id=context_id)
+        self.assertEqual(result_set.user_id, self.user.id)
+        self.assertEqual(
+            set(result_set.members.values_list("resourceinstanceid", flat=True)),
+            self.resource_ids,
+        )
+
+    def test_a_tile_reads_the_saved_resources_without_searching_again(self):
+        context_id = self._post_context()
+
+        with patch(
+            COMPILE_SEARCH,
+            side_effect=AssertionError("the search should not run again"),
+        ):
+            tile_results = self._get_tile(context_id)
+
+        self.assertEqual(
+            {row["resourceinstanceid"] for row in tile_results},
+            self.resource_ids,
+        )
+
+    def test_another_user_searches_again_with_their_own_permissions(self):
+        context_id = self._post_context()
+        self.client.force_login(self.other_user)
+
+        with patch(COMPILE_SEARCH, wraps=_compile_search_results) as compile_search:
+            tile_results = self._get_tile(context_id)
+
+        self.assertEqual(compile_search.call_args.args[1], self.other_user)
+        self.assertEqual(
+            {row["resourceinstanceid"] for row in tile_results},
+            self.resource_ids,
+        )
+
+    def test_the_summary_reads_the_saved_resources_without_searching_again(self):
+        context_id = self._post_context()
+
+        with patch(
+            COMPILE_SEARCH,
+            side_effect=AssertionError("the search should not run again"),
+        ):
+            response = self.client.get(
+                reverse("search_location_summary", kwargs={"context_id": context_id})
+            )
+
+        self.assertEqual(
+            response.json()["location_summary"],
+            {"located_count": 0, "bounds": None},
+        )
+
+    def test_a_new_context_deletes_expired_result_sets_and_their_members(self):
+        expired_context_id = self._post_context()
+        SearchResultSet.objects.filter(context_id=expired_context_id).update(
+            created_at=timezone.now() - timedelta(seconds=CONTEXT_CACHE_TIMEOUT + 1)
+        )
+
+        current_context_id = self._post_context()
+
+        self.assertFalse(
+            SearchResultSet.objects.filter(context_id=expired_context_id).exists()
+        )
+        self.assertFalse(
+            SearchResultSetMember.objects.filter(
+                result_set_id=expired_context_id
+            ).exists()
+        )
+        self.assertTrue(
+            SearchResultSet.objects.filter(context_id=current_context_id).exists()
         )
 
 

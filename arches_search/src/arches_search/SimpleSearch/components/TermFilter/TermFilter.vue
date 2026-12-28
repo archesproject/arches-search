@@ -13,6 +13,7 @@ import { useSearchPlaceholder } from "@/arches_search/SearchLanding/composables/
 import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
 import { useTermSuggestions } from "@/arches_search/SimpleSearch/composables/useTermSuggestions.ts";
 import { getTermKind } from "@/arches_search/SimpleSearch/components/TermFilter/suggestion-utils.ts";
+import { SUGGESTION_REQUEST_DELAY_MILLISECONDS } from "@/arches_search/SimpleSearch/components/TermFilter/constants.ts";
 
 import {
     TERM_KIND_CONTROLLED_TERM,
@@ -125,6 +126,7 @@ function submitSearch(): void {
                 scroll-height="32rem"
                 append-to="self"
                 :auto-option-focus="true"
+                :delay="SUGGESTION_REQUEST_DELAY_MILLISECONDS"
                 :empty-search-message="emptySearchMessage"
                 :fluid="true"
                 :placeholder="searchPlaceholder"

@@ -12,6 +12,7 @@ import SuggestionOption from "@/arches_search/SimpleSearch/components/TermFilter
 import { useSearchPlaceholder } from "@/arches_search/SearchLanding/composables/useSearchPlaceholder.ts";
 import { useTermSuggestions } from "@/arches_search/SimpleSearch/composables/useTermSuggestions.ts";
 import { getTermKind } from "@/arches_search/SimpleSearch/components/TermFilter/suggestion-utils.ts";
+import { SUGGESTION_REQUEST_DELAY_MILLISECONDS } from "@/arches_search/SimpleSearch/components/TermFilter/constants.ts";
 import { toPlainText } from "@/arches_search/SimpleSearch/utils/plain-text.ts";
 
 import {
@@ -111,6 +112,7 @@ function emitSubmit(suggestion: TermSuggestion): void {
                 scroll-height="32rem"
                 append-to="body"
                 :auto-option-focus="true"
+                :delay="SUGGESTION_REQUEST_DELAY_MILLISECONDS"
                 :empty-search-message="emptySearchMessage"
                 :fluid="true"
                 :placeholder="searchPlaceholder"
