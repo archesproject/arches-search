@@ -11,6 +11,7 @@ import { useDefaultMapInteractionTools } from "@/arches_vue_components/component
 import { useResultsMapFocus } from "@/arches_search/SimpleSearch/composables/useResultsMapFocus.ts";
 import { useResultsMapHover } from "@/arches_search/SimpleSearch/composables/useResultsMapHover.ts";
 import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
+import { offerSearchMapExpand } from "@/arches_search/SimpleSearch/composables/useSearchMapExpandTarget.ts";
 import {
     resolveSearchMapSources,
     resolveSearchOverlayLayers,
@@ -39,6 +40,7 @@ defineExpose({ openMapTools });
 
 const { resultsTileUrl } = useSearchFilters();
 const { $gettext } = useGettext();
+offerSearchMapExpand();
 
 const mapToolsTool = useDefaultMapInteractionTools().find(
     (tool) => tool.component === MapToolsPanel,

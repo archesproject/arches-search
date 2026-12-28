@@ -6,6 +6,7 @@ import MapToolsPanel from "@/arches_vue_components/components/MapComponent/compo
 
 import { useDefaultMapInteractionTools } from "@/arches_vue_components/components/MapComponent/composables/useDefaultMapInteractionTools.ts";
 import { isFeatureCollection } from "@/arches_search/AdvancedSearch/utils/query-builder.ts";
+import { offerSearchMapExpand } from "@/arches_search/SimpleSearch/composables/useSearchMapExpandTarget.ts";
 
 import { OPERAND_TYPE_LITERAL } from "@/arches_search/AdvancedSearch/types.ts";
 
@@ -21,6 +22,9 @@ const { clause } = defineProps<{
 const emit = defineEmits<{
     (event: typeof UPDATE_CLAUSE_EVENT, updatedClause: LiteralClause): void;
 }>();
+
+// Room to see the area being drawn
+offerSearchMapExpand();
 
 const mapComponentRef =
     useTemplateRef<InstanceType<typeof MapComponent>>("mapComponent");
