@@ -856,13 +856,13 @@ async function applySavedSearch(
 }
 
 .dropped-filters-toast-content .dropped-filters-toast-summary {
-    font-size: 1.4rem;
+    font-size: 1.3rem;
     font-weight: 600;
 }
 
 .dropped-filters-toast-content .dropped-filters-toast-detail {
     margin: 0;
-    font-size: 1.2rem;
+    font-size: 1.3rem;
     line-height: 1.45;
 }
 
@@ -874,13 +874,6 @@ async function applySavedSearch(
     font-size: 1.3rem;
     font-weight: 600;
     border-radius: 0.2rem;
-}
-
-/* Wider than the theme's 25rem, so the explanation reads in a few lines.
-   The toast is rendered outside this component, so it is reached by class. */
-:global(.p-toast.dropped-filters-toast) {
-    inline-size: 40rem;
-    max-inline-size: calc(100vw - 3.2rem);
 }
 
 .simple-search {

@@ -169,17 +169,14 @@ function getResourceTypeTooltip(resourceType: ResourceType): string {
 </template>
 
 <style scoped>
+/* Wraps onto more rows rather than scrolling, so no type is hidden past the
+   edge of a narrow window */
 .resource-type-filter {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.6rem;
     padding: 0.2rem 1.6rem 1.4rem;
-    overflow-x: auto;
-    scrollbar-width: none;
-}
-
-.resource-type-filter::-webkit-scrollbar {
-    display: none;
 }
 
 .resource-type-filter .type-btn {
