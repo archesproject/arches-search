@@ -16,6 +16,7 @@ import type {
     DateRangeFilter,
     ExportFormat,
     ExportRequest,
+    LocationSummary,
     NodeFilterConfigResponse,
     ResourceFieldFilter,
     ResourceFieldMetadata,
@@ -47,8 +48,6 @@ export async function createSearchMVTContext(params: {
     dateRange?: DateRangeFilter | null;
     resourceFieldFilters?: ResourceFieldFilter[] | null;
     maxHops?: number;
-    // Also count the matches with a location and box them, for a results map
-    includeLocationSummary?: boolean;
 }): Promise<SearchMVTContext> {
     const requestPayload = buildSearchApiRequestBody({
         terms: params.terms ?? [],
@@ -60,11 +59,7 @@ export async function createSearchMVTContext(params: {
         maxHops: params.maxHops,
     });
 
-    const url = generateArchesURL(
-        "arches_search:search_mvt_context",
-        {},
-        params.includeLocationSummary ? { location_summary: "true" } : {},
-    );
+    const url = generateArchesURL("arches_search:search_mvt_context");
     const response = await fetch(url, {
         method: "POST",
         headers: {
@@ -77,6 +72,24 @@ export async function createSearchMVTContext(params: {
         throw new Error(response.statusText);
     }
     return await response.json();
+}
+
+// The location summary of a context made by createSearchMVTContext. Null
+// when the server gave up on it.
+export async function fetchLocationSummary(
+    contextId: string,
+): Promise<LocationSummary | null> {
+    const response = await fetch(
+        generateArchesURL("arches_search:search_location_summary", {
+            context_id: contextId,
+        }),
+    );
+    if (!response.ok) {
+        throw new Error(response.statusText);
+    }
+    const body: { location_summary: LocationSummary | null } =
+        await response.json();
+    return body.location_summary;
 }
 
 export async function fetchSearchResults({

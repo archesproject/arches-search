@@ -62,6 +62,12 @@ body:has(:is(.search-card, .search-landing-card))
     font-size: 1.3rem;
 }
 
+/* Every inline message on the search pages, whatever size the theme gives
+   its variant */
+:is(.search-card, .search-landing-card) .p-message .p-message-text {
+    font-size: 1.2rem;
+}
+
 /* Wider than the theme's 25rem, so a message reads in a few lines */
 body:has(:is(.search-card, .search-landing-card)) .p-toast {
     inline-size: 40rem;

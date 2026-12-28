@@ -12,6 +12,7 @@ export interface PendingSearchActions {
     applySearchDefinition(
         definition: SearchDefinition,
         searchName: string | null,
+        searchDescription: string | null,
     ): void;
     clearAll(): void;
     openMapFilter(): void;
@@ -29,6 +30,7 @@ export function applyPendingSearch(
         actions.applySearchDefinition(
             parseSearchDefinition(pendingSearch.searchDefinition),
             pendingSearch.searchName ?? null,
+            pendingSearch.searchDescription ?? null,
         );
         return;
     }

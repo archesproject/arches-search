@@ -60,9 +60,13 @@ vi.mock("openvue/button", () => ({
     },
 }));
 
-function mountToolbar(sortableNodes: NodeFilterConfigNode[] = []) {
+function mountToolbar(
+    sortableNodes: NodeFilterConfigNode[] = [],
+    extraProps: Record<string, unknown> = {},
+) {
     return mount(ResultsToolbar, {
         props: {
+            ...extraProps,
             totalResults: 3,
             sortField: RESULTS_SORT_NAME,
             sortDirection: "asc",
@@ -77,6 +81,22 @@ function mountToolbar(sortableNodes: NodeFilterConfigNode[] = []) {
         },
     });
 }
+
+describe("ResultsToolbar buttons", () => {
+    function buttonLabels(wrapper: ReturnType<typeof mountToolbar>): string[] {
+        return wrapper.findAll("button").map((button) => button.text());
+    }
+
+    it("offers Save Search by default", () => {
+        expect(buttonLabels(mountToolbar())).toContain("Save Search");
+    });
+
+    it("leaves Save Search out when the page asks it to", () => {
+        expect(
+            buttonLabels(mountToolbar([], { hideSaveSearchButton: true })),
+        ).not.toContain("Save Search");
+    });
+});
 
 describe("ResultsToolbar sorting", () => {
     it("offers the built-in sorts plus one option per sortable node", () => {

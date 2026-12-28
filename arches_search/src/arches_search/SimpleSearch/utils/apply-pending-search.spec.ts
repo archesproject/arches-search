@@ -33,6 +33,7 @@ describe("applyPendingSearch", () => {
                     mapFilter: null,
                 },
                 searchName: "People",
+                searchDescription: "Everyone on file",
             },
             actions,
         );
@@ -47,6 +48,7 @@ describe("applyPendingSearch", () => {
                 includeRelated: true,
             },
             "People",
+            "Everyone on file",
         );
         expect(actions.clearAll).not.toHaveBeenCalled();
     });

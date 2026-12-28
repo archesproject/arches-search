@@ -235,6 +235,7 @@ function onRunSearch(search: SavedSearch): void {
     usePendingSearchStore().set({
         searchDefinition: search.query_definition,
         searchName: search.name,
+        searchDescription: search.description,
     });
     router.push({ name: routeNames.simpleSearch });
 }

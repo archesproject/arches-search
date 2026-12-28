@@ -55,6 +55,7 @@ const {
     hideFiltersButton?: boolean;
     hideTimeButton?: boolean;
     hideMapButton?: boolean;
+    hideSaveSearchButton?: boolean;
     hideIncludeRelated?: boolean;
 }>();
 
@@ -208,6 +209,7 @@ const showDirectionToggle = computed<boolean>(
                 @click="emit(TOGGLE_MAP_EVENT)"
             />
             <Button
+                v-if="!hideSaveSearchButton"
                 icon-pos="left"
                 size="small"
                 :label="$gettext('Save Search')"

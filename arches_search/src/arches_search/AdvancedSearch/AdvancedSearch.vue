@@ -45,6 +45,7 @@ import {
     fetchSearchResults,
     searchMVTTileUrl,
 } from "@/arches_search/SimpleSearch/api.ts";
+import { useLocationSummary } from "@/arches_search/SimpleSearch/composables/useLocationSummary.ts";
 import { provideResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
 import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
 import { useResultsExport } from "@/arches_search/SimpleSearch/composables/useResultsExport.ts";
@@ -73,7 +74,6 @@ import type {
 } from "@/arches_search/AdvancedSearch/types.ts";
 import type {
     ExportRequest,
-    LocationSummary,
     ResultsSortDirection,
     ResultsSortField,
     SearchDefinition,
@@ -169,8 +169,11 @@ const hasOpenedResultsMap = ref(false);
 // page, query and results included
 const mapExpandTarget = useTemplateRef<HTMLDivElement>("mapExpandTarget");
 provideSearchMapExpandTarget(mapExpandTarget);
-const resultsMapTileUrl = ref<string | null>(null);
-const resultsLocationSummary = ref<LocationSummary | null>(null);
+// The results map's context: its tiles, and its location summary, asked for
+// only while the map is open
+const resultsMapContextId = ref<string | null>(null);
+const { summary: resultsLocationSummary, load: loadResultsLocationSummary } =
+    useLocationSummary(resultsMapContextId);
 const hasResultsMapFailed = ref(false);
 // Whether the searched model has a location field at all; without one its
 // records can never be drawn, so no map is offered
@@ -274,7 +277,21 @@ watchEffect(async () => {
     }
 });
 
+const resultsMapTileUrl = computed<string | null>(() =>
+    resultsMapContextId.value
+        ? searchMVTTileUrl(resultsMapContextId.value)
+        : null,
+);
+
 watch(searchedGraphSlug, loadSearchedModelHasLocations, { immediate: true });
+
+// The count and box of the located results, for the open map only: searches
+// made with the map closed never pay for them
+watchEffect(() => {
+    if (isResultsMapOpen.value) {
+        void loadResultsLocationSummary();
+    }
+});
 
 watch(canShowResultsMap, (canShow) => {
     if (!canShow && isResultsMapOpen.value) {
@@ -383,8 +400,9 @@ async function performSearch(page: number): Promise<void> {
     }
 }
 
-// The tiles and the count of results with a location come from one request,
-// made beside the search so the list does not wait for it
+// The tiles' context, made beside the search so the list does not wait for
+// it. The location summary is asked for separately, so the tiles do not wait
+// for that either.
 async function loadResultsMap(
     queries: GroupPayload[],
     graphSlug: string,
@@ -395,24 +413,20 @@ async function loadResultsMap(
         const context = await createSearchMVTContext({
             queries,
             graphSlugs: [graphSlug],
-            includeLocationSummary: true,
         });
         if (loadId !== resultsMapLoadCount) return;
-        resultsMapTileUrl.value = searchMVTTileUrl(context.context_id);
-        resultsLocationSummary.value = context.location_summary ?? null;
+        resultsMapContextId.value = context.context_id;
     } catch (error) {
         if (loadId !== resultsMapLoadCount) return;
         console.error(error);
-        resultsMapTileUrl.value = null;
-        resultsLocationSummary.value = null;
+        resultsMapContextId.value = null;
         hasResultsMapFailed.value = true;
     }
 }
 
 function clearResultsMap(): void {
     resultsMapLoadCount++;
-    resultsMapTileUrl.value = null;
-    resultsLocationSummary.value = null;
+    resultsMapContextId.value = null;
     hasResultsMapFailed.value = false;
 }
 

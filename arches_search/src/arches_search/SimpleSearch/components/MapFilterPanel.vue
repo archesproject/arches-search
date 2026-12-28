@@ -42,7 +42,14 @@ const { resultsTileUrl } = useSearchFilters();
 const { $gettext } = useGettext();
 offerSearchMapExpand();
 
-const mapToolsTool = useDefaultMapInteractionTools().find(
+// Here Map Tools is where the user draws an area to filter by, so it is
+// labelled for that
+const interactionTools = useDefaultMapInteractionTools().map((tool) =>
+    tool.component === MapToolsPanel
+        ? { ...tool, name: $gettext("Filters"), header: $gettext("Filters") }
+        : tool,
+);
+const mapToolsTool = interactionTools.find(
     (tool) => tool.component === MapToolsPanel,
 );
 
@@ -163,6 +170,7 @@ function onMapUpdate(updatedValue: FeatureCollection): void {
         <MapComponent
             ref="mapComponent"
             :value="modelValue"
+            :interaction-tools="interactionTools"
             :resolve-overlay-layers="resolveSearchOverlayLayers"
             :resolve-map-sources="resolveSearchMapSources"
             :open-popups-inside-drawn-shapes="true"

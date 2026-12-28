@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import SavedSearchPanel from "@/arches_search/SimpleSearch/components/SavedSearchPanel.vue";
 
 import {
+    createSavedSearch,
     getSavedSearches,
     updateSavedSearch,
 } from "@/arches_search/SimpleSearch/api.ts";
@@ -114,9 +115,13 @@ const SEARCHES = [
     ),
 ];
 
-async function mountPanel(props: Record<string, unknown> = {}) {
+async function mountPanel({
+    attachTo,
+    ...props
+}: Record<string, unknown> & { attachTo?: HTMLElement } = {}) {
     const wrapper = mount(SavedSearchPanel, {
         props: { shouldShowSaveTab: false, ...props },
+        attachTo,
     });
     await flushPromises();
     return wrapper;
@@ -165,6 +170,141 @@ describe("SavedSearchPanel", () => {
 
         expect(itemNames(wrapper)).toEqual(["Iron samples", "stone"]);
         expect(taggedNames(wrapper)).toEqual([]);
+    });
+
+    it("opens on Save this search when it is shown", async () => {
+        const wrapper = await mountPanel({
+            shouldShowSaveTab: true,
+            definitionToSave: CURRENT_DEFINITION,
+        });
+
+        expect(wrapper.find(".panel-tab[aria-selected='true']").text()).toBe(
+            "Save this search",
+        );
+    });
+
+    describe("Focus", () => {
+        function nameInput(): HTMLElement | null {
+            return document.getElementById("save-search-name");
+        }
+
+        it("puts the cursor in the search name box when the save form opens", async () => {
+            const wrapper = await mountPanel({
+                shouldShowSaveTab: true,
+                definitionToSave: CURRENT_DEFINITION,
+                attachTo: document.body,
+            });
+
+            try {
+                expect(nameInput()).not.toBeNull();
+                expect(document.activeElement).toBe(nameInput());
+            } finally {
+                wrapper.unmount();
+            }
+        });
+
+        it("puts the cursor in the search name box when its tab is chosen", async () => {
+            const wrapper = await mountPanel({
+                shouldShowSaveTab: true,
+                definitionToSave: CURRENT_DEFINITION,
+                initialTab: "mine",
+                attachTo: document.body,
+            });
+            try {
+                expect(nameInput()).toBeNull();
+
+                await wrapper.findAll(".panel-tab")[0].trigger("click");
+                await flushPromises();
+
+                expect(document.activeElement).toBe(nameInput());
+            } finally {
+                wrapper.unmount();
+            }
+        });
+    });
+
+    it("opens on the tab it is given", async () => {
+        const wrapper = await mountPanel({
+            shouldShowSaveTab: true,
+            definitionToSave: CURRENT_DEFINITION,
+            initialTab: "mine",
+        });
+
+        expect(wrapper.find(".panel-tab[aria-selected='true']").text()).toBe(
+            "Saved Searches",
+        );
+        expect(itemNames(wrapper)).toEqual(["Iron samples", "stone"]);
+    });
+
+    it("runs a saved search with its name and description", async () => {
+        vi.mocked(getSavedSearches).mockResolvedValue([
+            { ...SEARCHES[0], description: "Rock chips" },
+        ]);
+        const wrapper = await mountPanel();
+
+        await itemNamed(wrapper, "stone")
+            .findAll("button")
+            .find((button) => button.text() === "Run query")!
+            .trigger("click");
+
+        expect(wrapper.emitted("run-query")).toEqual([
+            [{ terms: [] }, "stone", "Rock chips"],
+        ]);
+    });
+
+    it("reports the name and search it saved", async () => {
+        vi.mocked(createSavedSearch).mockResolvedValue(undefined as never);
+        const wrapper = await mountPanel({
+            shouldShowSaveTab: true,
+            definitionToSave: CURRENT_DEFINITION,
+        });
+
+        await wrapper.find(".save-form-input").setValue("  Pyrite  ");
+        await wrapper.find("textarea").setValue("  Cubic crystals  ");
+        await wrapper.find(".save-btn").trigger("click");
+        await flushPromises();
+
+        expect(createSavedSearch).toHaveBeenCalledWith(
+            "Pyrite",
+            "Cubic crystals",
+            CURRENT_DEFINITION,
+        );
+        expect(wrapper.emitted("search-saved")).toEqual([
+            [
+                {
+                    name: "Pyrite",
+                    description: "Cubic crystals",
+                    definition: CURRENT_DEFINITION,
+                },
+            ],
+        ]);
+    });
+
+    it("reports nothing when saving fails", async () => {
+        vi.mocked(createSavedSearch).mockRejectedValue(new Error("No"));
+        const wrapper = await mountPanel({
+            shouldShowSaveTab: true,
+            definitionToSave: CURRENT_DEFINITION,
+        });
+
+        await wrapper.find(".save-form-input").setValue("Pyrite");
+        await wrapper.find(".save-btn").trigger("click");
+        await flushPromises();
+
+        expect(wrapper.emitted("search-saved")).toBeUndefined();
+    });
+
+    it("is titled Save Search unless given a title", async () => {
+        const wrapper = await mountPanel();
+        const titled = await mountPanel({ title: "Search Library" });
+
+        const headerTitle = (panel: PanelWrapper) =>
+            panel
+                .findComponent({ name: "SidePanelHeaderStub" })
+                .attributes("title");
+
+        expect(headerTitle(wrapper)).toBe("Save Search");
+        expect(headerTitle(titled)).toBe("Search Library");
     });
 
     it("tags the advanced searches when asked to", async () => {

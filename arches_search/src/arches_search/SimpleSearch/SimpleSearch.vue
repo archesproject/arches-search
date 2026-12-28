@@ -24,10 +24,10 @@ import SearchResults from "@/arches_search/SearchResults/SearchResults.vue";
 import ActiveFilters from "@/arches_search/SimpleSearch/components/ActiveFilters.vue";
 import AttributeFilters from "@/arches_search/SimpleSearch/components/attribute-filters/AttributeFilters.vue";
 import ExportResultsPanel from "@/arches_search/SimpleSearch/components/ExportResultsPanel.vue";
-import IdleInfoTiles from "@/arches_search/SimpleSearch/components/IdleInfoTiles.vue";
 import ResourceTypeFilter from "@/arches_search/SimpleSearch/components/ResourceTypeFilter.vue";
 import ResultsToolbar from "@/arches_search/SimpleSearch/components/ResultsToolbar.vue";
 import SavedSearchPanel from "@/arches_search/SimpleSearch/components/SavedSearchPanel.vue";
+import SearchSummaryPanel from "@/arches_search/SimpleSearch/components/SearchSummaryPanel/SearchSummaryPanel.vue";
 import TermFilter from "@/arches_search/SimpleSearch/components/TermFilter/TermFilter.vue";
 import MapFilterPanel from "@/arches_search/SimpleSearch/components/MapFilterPanel.vue";
 import TimeFilter from "@/arches_search/SimpleSearch/components/TimeFilter/TimeFilter.vue";
@@ -56,6 +56,7 @@ import {
     TERM_FILTER_KEY,
     TIME_FILTER_QUERY_KEY,
 } from "@/arches_search/SimpleSearch/types.ts";
+import { useResultCountChange } from "@/arches_search/SimpleSearch/composables/useResultCountChange.ts";
 import { useResultsExport } from "@/arches_search/SimpleSearch/composables/useResultsExport.ts";
 import { provideResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
 import { useSidePanel } from "@/arches_search/SimpleSearch/composables/useSidePanel.ts";
@@ -82,8 +83,10 @@ import type {
     NodeFilterConfigNode,
     ResultsSortDirection,
     ResultsSortField,
+    SavedSearchPanelTab,
     SearchDefinition,
 } from "@/arches_search/SimpleSearch/types.ts";
+import type { SearchSavedEvent } from "@/arches_search/SimpleSearch/components/SavedSearchPanel.vue";
 import type { DroppedFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
 
 // Kept out of the search page's own code, as most visits never open it and it
@@ -103,6 +106,9 @@ const DROPPED_FILTERS_TOAST_GROUP = "dropped-filters";
 // Long enough to read the explanation and reach Undo. The toast also pauses
 // while the pointer is over it.
 const DROPPED_FILTERS_TOAST_LIFE_MS = 10000;
+// The Your search card's two ways into the Saved searches panel
+const SAVE_SEARCH_TAB: SavedSearchPanelTab = "save";
+const SEARCH_LIBRARY_TAB: SavedSearchPanelTab = "mine";
 
 const { $gettext, $ngettext } = useGettext();
 const toast = useToast();
@@ -125,6 +131,7 @@ const {
     nodeFilterConfigNodes,
     queries,
     savedSearchName,
+    markSearchSaved,
     search,
     searchResults,
     setAdvancedQuery,
@@ -167,11 +174,11 @@ const {
     setRelatedResourcesGraphVisible,
     onToggleAttributeFilters,
     onToggleMapFilter,
-    onToggleSavedSearches,
     onToggleExportResults,
     onToggleTimeFilter,
     openAttributeFilters,
     openMapFilter,
+    openSavedSearches,
     openTimeFilter,
     onSplitterResizeStart,
     onSplitterResize,
@@ -187,9 +194,16 @@ const resultsMapSelection = provideResultsMapSelection({
 });
 
 const graphModels = ref<GraphModel[]>([]);
-// Set each time the map opens: Map Tools opens with it when the user opened
-// the map to draw a filter, and stays closed when they opened it to look.
+// Set each time the map opens: Map Tools opens with it when the user asked to
+// filter by area (the Filter link, editing an area), and stays closed when
+// they opened the map to look (the Map button, "Show on map").
 const shouldOpenMapTools = ref(false);
+// Counts saved searches opened: each is a new starting point for "narrowed
+// from", while saving the current search under a name is not
+const savedSearchOpenCount = ref(0);
+// The tab the Saved searches panel opens on. Opened as the search library,
+// it lists saved searches only, without the tab that saves this one.
+const savedSearchPanelTab = ref<SavedSearchPanelTab>(SAVE_SEARCH_TAB);
 // The time filter's operators, provided under the key Advanced Search uses.
 const datatypesToAdvancedSearchFacets = ref<
     Record<string, AdvancedSearchFacet[]>
@@ -200,12 +214,32 @@ const searchDefinition = computed<SearchDefinition>(() =>
     getSearchDefinition(),
 );
 
+// What was searched for, without the order: a new sort finds the same results
+const searchCriteriaKey = computed<string>(() => {
+    const { sort: _sort, ...criteria } = searchDefinition.value;
+    return JSON.stringify(criteria);
+});
+
+const { previousResultCount } = useResultCountChange({
+    criteriaKey: searchCriteriaKey,
+    resultCount: computed(() => searchResults.value.pagination.total_results),
+    isSearching,
+    startingPointKey: computed(() => String(savedSearchOpenCount.value)),
+});
+
 const sortField = computed<ResultsSortField>(() =>
     sortFieldForSpecs(sort.value),
 );
 
 const sortDirection = computed<ResultsSortDirection>(() =>
     sortDirectionForSpecs(sort.value),
+);
+
+// Null keeps the panel's own title, Save Search
+const savedSearchPanelTitle = computed<string | null>(() =>
+    savedSearchPanelTab.value === SEARCH_LIBRARY_TAB
+        ? $gettext("Search Library")
+        : null,
 );
 
 const isSingleGraphSelected = computed<boolean>(
@@ -531,10 +565,9 @@ function onRemoveTimeFilter(): void {
     clearQuery(TIME_FILTER_QUERY_KEY);
 }
 
-// The toolbar's Map button and the idle Map tile: with no area drawn yet the
-// user is most likely about to draw one.
+// The toolbar's Map button opens the map to look at the results
 function onToggleMap(): void {
-    shouldOpenMapTools.value = mapFilter.value === null;
+    shouldOpenMapTools.value = false;
     onToggleMapFilter();
 }
 
@@ -657,19 +690,44 @@ function openAdvancedSearch(): void {
     void router.push({ name: routeNames.advancedSearch });
 }
 
+function onSaveSearch(): void {
+    savedSearchPanelTab.value = SAVE_SEARCH_TAB;
+    openSavedSearches();
+}
+
+function onOpenSearchLibrary(): void {
+    savedSearchPanelTab.value = SEARCH_LIBRARY_TAB;
+    openSavedSearches();
+}
+
+function onSearchSaved({
+    name,
+    description,
+    definition,
+}: SearchSavedEvent): void {
+    markSearchSaved(name, definition, description);
+}
+
 async function onRunSavedQuery(
     queryDefinition: Record<string, unknown>,
     searchName: string,
+    searchDescription: string,
 ): Promise<void> {
-    await applySavedSearch(parseSearchDefinition(queryDefinition), searchName);
+    await applySavedSearch(
+        parseSearchDefinition(queryDefinition),
+        searchName,
+        searchDescription,
+    );
 }
 
 async function applySavedSearch(
     definition: SearchDefinition,
     searchName: string | null,
+    searchDescription: string | null = null,
 ): Promise<void> {
+    savedSearchOpenCount.value += 1;
     try {
-        await applySearchDefinition(definition, searchName);
+        await applySearchDefinition(definition, searchName, searchDescription);
     } catch (error) {
         toast.add({
             severity: "error",
@@ -722,12 +780,12 @@ async function applySavedSearch(
                         :show-export-results="isExportResultsOpen"
                         :hide-filters-button="!isSingleGraphSelected"
                         :hide-time-button="!isSingleGraphSelected"
+                        :hide-save-search-button="true"
                         @update:sort-field="onSortFieldUpdate"
                         @update:sort-direction="onSortDirectionUpdate"
                         @toggle-filters="onToggleAttributeFilters"
                         @toggle-map="onToggleMap"
                         @toggle-time="onToggleTimeFilter"
-                        @toggle-saved-searches="onToggleSavedSearches"
                         @toggle-export-results="onToggleExportResults"
                     />
                     <SearchResults
@@ -788,7 +846,13 @@ async function applySavedSearch(
                             v-else-if="isSavedSearchesActive"
                             :definition-to-save="searchDefinition"
                             :shows-advanced-tag="true"
+                            :initial-tab="savedSearchPanelTab"
+                            :title="savedSearchPanelTitle"
+                            :should-show-save-tab="
+                                savedSearchPanelTab === SAVE_SEARCH_TAB
+                            "
                             @run-query="onRunSavedQuery"
+                            @search-saved="onSearchSaved"
                             @close="closeSidePanel()"
                         />
                         <ExportResultsPanel
@@ -801,15 +865,15 @@ async function applySavedSearch(
                             @export="onExportResults"
                             @close="closeSidePanel()"
                         />
-                        <IdleInfoTiles
+                        <SearchSummaryPanel
                             v-else-if="isIdle"
-                            :hide-filters="!isSingleGraphSelected"
-                            :hide-time="!isSingleGraphSelected"
-                            @open-filters="onToggleAttributeFilters"
-                            @open-map="onToggleMap"
-                            @open-time="onToggleTimeFilter"
-                            @open-saved-searches="onToggleSavedSearches"
-                            @open-export-results="onToggleExportResults"
+                            :active-filters="allActiveFilters"
+                            :graph-models="graphModels"
+                            :previous-result-count="previousResultCount"
+                            @clear-filters="clearAll"
+                            @save-search="onSaveSearch"
+                            @open-search-library="onOpenSearchLibrary"
+                            @filter-by-area="openMapToFilter"
                         />
                     </div>
                     <ResultPanelOverlay :host="resultPanelHost" />
@@ -928,7 +992,7 @@ async function applySavedSearch(
     flex: 1;
     min-inline-size: 20rem;
     overflow-y: auto;
-    background-color: var(--arches-search-card-bg);
+    background-color: var(--arches-search-page-bg);
     opacity: 0;
     translate: 1.25rem 0;
     transition:

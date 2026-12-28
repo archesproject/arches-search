@@ -7,6 +7,7 @@ import type { TermKind } from "@/arches_search/SimpleSearch/types.ts";
 export interface PendingSearch {
     searchDefinition?: Record<string, unknown>;
     searchName?: string;
+    searchDescription?: string;
     term?: string;
     termKind?: TermKind;
     termIcon?: string;

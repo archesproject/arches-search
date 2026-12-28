@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import MapFilterPanel from "@/arches_search/SimpleSearch/components/MapFilterPanel.vue";
 
-const MAP_TOOLS_NAME = "map-tools";
+const MAP_TOOLS_NAME = "Filters";
 const OTHER_TOOL_NAME = "legend";
 
 // MapLibre can't render in jsdom, so the map is a stand-in that exposes the
@@ -19,6 +19,7 @@ vi.mock(
     () => ({
         default: defineComponent({
             name: "MapComponentStub",
+            props: { interactionTools: { type: Array, default: null } },
             emits: ["ready"],
             setup(_, { expose }) {
                 expose({
@@ -49,7 +50,8 @@ vi.mock(
         );
         return {
             useDefaultMapInteractionTools: () => [
-                { name: MAP_TOOLS_NAME, component: MapToolsPanel },
+                { name: "Map Tools", component: MapToolsPanel },
+                { name: OTHER_TOOL_NAME, component: {} },
             ],
         };
     },
@@ -91,6 +93,21 @@ function mountPanel(props: { isVisible: boolean; openToolsOnShow: boolean }) {
 function emitMapReady(wrapper: ReturnType<typeof mountPanel>): void {
     wrapper.findComponent({ name: "MapComponentStub" }).vm.$emit("ready");
 }
+
+describe("MapFilterPanel tools", () => {
+    it("labels Map Tools as Filters and keeps the other tools", () => {
+        const wrapper = mountPanel({ isVisible: true, openToolsOnShow: false });
+
+        const tools = wrapper
+            .findComponent({ name: "MapComponentStub" })
+            .props("interactionTools") as { name: string }[];
+
+        expect(tools.map((tool) => tool.name)).toEqual([
+            MAP_TOOLS_NAME,
+            OTHER_TOOL_NAME,
+        ]);
+    });
+});
 
 describe("MapFilterPanel Map Tools on open", () => {
     beforeEach(() => {

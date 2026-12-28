@@ -361,6 +361,10 @@ export function useSidePanel(
         switchToPanel(MAP_FILTER_PANEL);
     }
 
+    function openSavedSearches(): void {
+        switchToPanel(SAVED_SEARCHES_PANEL);
+    }
+
     // An operand editor that needs more room, such as a map, asks for it
     function openOperandPanel(
         panelSize: number = PANEL_SIZES[OPERAND_PANEL],
@@ -401,6 +405,7 @@ export function useSidePanel(
         onToggleTimeFilter,
         openAttributeFilters,
         openMapFilter,
+        openSavedSearches,
         openOperandPanel,
         openTimeFilter,
         onSplitterResizeStart,

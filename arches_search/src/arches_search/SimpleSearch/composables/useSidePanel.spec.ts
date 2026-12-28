@@ -60,6 +60,17 @@ describe("side panel transitions", () => {
         wrapper.unmount();
     });
 
+    it("opens the saved searches panel, and keeps it open when asked again", () => {
+        const { panel, wrapper } = mountPanel();
+        panel.openSavedSearches();
+        vi.runAllTimers();
+        expect(panel.isSavedSearchesOpen.value).toBe(true);
+        panel.openSavedSearches();
+        vi.runAllTimers();
+        expect(panel.isSavedSearchesOpen.value).toBe(true);
+        wrapper.unmount();
+    });
+
     it("keeps normal switches and closes working", () => {
         const { panel, wrapper } = mountPanel();
         panel.openMapFilter();

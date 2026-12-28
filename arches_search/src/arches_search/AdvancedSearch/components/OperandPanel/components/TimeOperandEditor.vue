@@ -529,10 +529,6 @@ function onDatePick(operandIndex: number, pickedValue: unknown): void {
     color: var(--arches-search-warn-message-text);
 }
 
-.time-operand-editor .time-operand-editor-reversed :deep(.p-message-text) {
-    font-size: 1.2rem;
-}
-
 .time-operand-editor .time-operand-editor-reversed-content {
     display: flex;
     flex-wrap: wrap;
