@@ -36,8 +36,10 @@ export function applyPendingSearch(
     actions.clearAll();
 
     if (pendingSearch.term !== undefined) {
+        // Keyed as the term filter keys a selected suggestion, so choosing the
+        // same term again on the simple search page is recognised as a repeat.
         const term: SerializedTerm = {
-            id: `${TERM_FILTER_KEY}:${pendingSearch.term}`,
+            id: `${TERM_FILTER_KEY}:${pendingSearch.termItemId ?? pendingSearch.term}`,
             text: pendingSearch.term,
             inverted: false,
         };
@@ -46,6 +48,12 @@ export function applyPendingSearch(
         }
         if (pendingSearch.termIcon) {
             term.icon = pendingSearch.termIcon;
+        }
+        if (pendingSearch.termItemId) {
+            term.itemId = pendingSearch.termItemId;
+        }
+        if (pendingSearch.termDatatype) {
+            term.datatype = pendingSearch.termDatatype;
         }
         actions.setTermFilter(term);
     }

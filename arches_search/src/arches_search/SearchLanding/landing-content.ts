@@ -18,13 +18,6 @@ export function useLandingContent(): {
             subtitle: $gettext(
                 "Find resources by keyword, resource type, location, or saved search.",
             ),
-            aboutIcon: "pi pi-info",
-            aboutHeading: $gettext("About this collection"),
-            aboutBody: [
-                $gettext(
-                    "Use the search bar, browse by resource type, draw an area on the map, or revisit a saved search to get started.",
-                ),
-            ],
         },
         tabs: [
             {
