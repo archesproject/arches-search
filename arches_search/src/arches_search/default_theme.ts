@@ -162,6 +162,9 @@ const cssOverrides = {
         "--arches-search-saved-search-match-bg": "var(--p-yellow-200)",
         "--arches-search-saved-search-delete-bg": "var(--p-red-50)",
         "--arches-search-saved-search-delete-text": "var(--p-red-600)",
+        // Red text on the delete background: red-600 is 4.41:1 on red-50, under
+        // WCAG AA; red-700 is 5.91:1
+        "--arches-search-saved-search-delete-hover-text": "var(--p-red-700)",
 
         // Search landing page footer: dark in both themes, like the hero
         "--arches-search-footer-bg": "#0c1520",
@@ -195,6 +198,8 @@ const cssOverrides = {
         "--arches-search-saved-search-delete-bg":
             "color-mix(in srgb, var(--p-red-500) 14%, transparent)",
         "--arches-search-saved-search-delete-text": "var(--p-red-400)",
+        // 5.70:1 on the dark delete background
+        "--arches-search-saved-search-delete-hover-text": "var(--p-red-400)",
 
         "--arches-search-footer-bg": "#000814",
 

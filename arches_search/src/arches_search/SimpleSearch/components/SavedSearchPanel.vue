@@ -947,25 +947,34 @@ function queryTypeLabel(search: SavedSearch): string {
     margin-block-start: 0.125rem;
 }
 
+/* Border, text and hover match the resource type chips in Simple Search */
 .action-btn {
     font-size: 1.3rem;
     padding: 0.3rem 0.9rem;
     background: var(--p-content-background);
-    border: 0.1rem solid var(--p-content-border-color);
+    border: 0.1rem solid var(--arches-search-chip-border);
     border-radius: 0.2rem;
-    color: var(--p-text-muted-color);
+    color: var(--arches-search-sec-btn-text);
     transition:
         background-color 0.12s,
+        border-color 0.12s,
         color 0.12s;
 }
 
-.action-btn:hover {
-    background: var(--p-content-hover-background);
-    color: var(--p-text-color);
+/* The full border, not just its color: PrimeVue's own hover rule sets a 1px
+   border that would otherwise replace this button's width. */
+.saved-search-panel .action-btn:not(:disabled):hover {
+    border: 0.1rem solid var(--p-primary-color);
+    background: var(--p-content-background);
+    color: var(--p-primary-color);
 }
 
-.action-delete {
-    color: var(--p-red-500);
+/* Delete turns red on hover: a light red background, with a red border and
+   text that meet WCAG AA contrast on it */
+.saved-search-panel .action-btn.action-delete:not(:disabled):hover {
+    border-color: var(--arches-search-saved-search-delete-hover-text);
+    background: var(--arches-search-saved-search-delete-bg);
+    color: var(--arches-search-saved-search-delete-hover-text);
 }
 
 .item-edit {
