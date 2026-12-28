@@ -6,6 +6,8 @@ import Button from "openvue/button";
 import InputText from "openvue/inputtext";
 import RadioButton from "openvue/radiobutton";
 
+import SidePanelHeader from "@/arches_search/SimpleSearch/components/SidePanelHeader.vue";
+
 import { fetchExportFormats } from "@/arches_search/SimpleSearch/api.ts";
 import {
     EXPORT_CONCEPTS_AS_LABELS,
@@ -102,45 +104,38 @@ function onExport(): void {
 
 <template>
     <div class="export-results-panel">
-        <div class="panel-header">
-            <span class="panel-header-title">
-                <i class="pi pi-download" />
-                {{ $gettext("Export Search Results") }}
-            </span>
-            <Button
-                icon="pi pi-times"
-                icon-pos="left"
-                class="panel-close-btn"
-                :label="$gettext('Close')"
-                :text="true"
-                @click="emit(CLOSE_EVENT)"
-            />
-        </div>
+        <SidePanelHeader
+            icon="pi pi-download"
+            :title="$gettext('Export Search Results')"
+            @close="emit(CLOSE_EVENT)"
+        />
 
         <div class="export-form">
-            <div class="export-summary">
-                <i class="pi pi-database" />
-                <span>
-                    {{
-                        $gettext("%{count} results will be exported", {
-                            count: String(resultCount),
-                        })
-                    }}
-                </span>
-            </div>
+            <div class="export-messages">
+                <div class="export-summary">
+                    <i class="pi pi-database" />
+                    <span>
+                        {{
+                            $gettext("%{count} results will be exported", {
+                                count: String(resultCount),
+                            })
+                        }}
+                    </span>
+                </div>
 
-            <div
-                v-if="!hasSingleGraph"
-                class="export-notice"
-            >
-                <i class="pi pi-info-circle" />
-                <span>
-                    {{
-                        $gettext(
-                            "Select a single resource type to export results.",
-                        )
-                    }}
-                </span>
+                <div
+                    v-if="!hasSingleGraph"
+                    class="export-notice"
+                >
+                    <i class="pi pi-info-circle" />
+                    <span>
+                        {{
+                            $gettext(
+                                "Select a single resource type to export results.",
+                            )
+                        }}
+                    </span>
+                </div>
             </div>
 
             <fieldset
@@ -249,6 +244,7 @@ function onExport(): void {
 
             <div class="export-actions">
                 <Button
+                    class="export-btn"
                     icon="pi pi-download"
                     :label="exportButtonLabel"
                     :loading="isExporting"
@@ -269,43 +265,19 @@ function onExport(): void {
     background: var(--arches-search-card-bg);
 }
 
-.panel-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-shrink: 0;
-    padding-inline: 1.6rem;
-    min-height: 5.5rem;
-    font-weight: 600;
-    color: var(--p-text-color);
-    background: var(--arches-search-page-bg);
-    border-block-end: 0.1rem solid var(--p-content-border-color);
-}
-
-.panel-header-title .pi {
-    margin-inline-end: 0.6rem;
-    color: var(--p-primary-color);
-}
-
-.panel-close-btn {
-    padding: 0.3rem 0.8rem;
-    font-size: 1.2rem;
-    font-weight: 500;
-    color: var(--p-text-muted-color);
-    border-radius: 0.4rem;
-}
-
-.panel-close-btn:hover {
-    background: var(--p-content-hover-background);
-    color: var(--p-text-color);
-}
-
 .export-form {
     display: flex;
     flex-direction: column;
     gap: 1.6rem;
     padding: 2rem;
     overflow-y: auto;
+}
+
+/* The notice reads as part of the summary, so the two sit close together */
+.export-messages {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
 }
 
 .export-summary,
@@ -330,6 +302,7 @@ function onExport(): void {
 
 .export-notice {
     border: 0.1rem solid var(--p-content-border-color);
+    border-radius: 0.2rem;
     background: var(--arches-search-page-bg);
 }
 
@@ -355,16 +328,28 @@ function onExport(): void {
 
 :deep(.export-input .p-inputtext),
 :deep(.export-input) {
-    font-size: var(--p-arches-search-font-size);
+    font-size: 1.2rem;
+    border-radius: 0.2rem;
+    /* White in the light theme, the card surface in the dark one */
+    background: var(--arches-search-card-bg);
 }
 
+/* PrimeVue grays a disabled field's background; it stays white, and its
+   muted text alone says it is disabled (4.76:1, still within WCAG AA) */
+.export-field :deep(.export-input.p-inputtext:disabled) {
+    background: var(--arches-search-card-bg);
+}
+
+/* The radio button takes the first column, and the name and description share
+   the second, so the description lines up under the name */
 .format-option {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 0.4rem 0.6rem;
     padding: 0.625rem 0.75rem;
     border: 0.15rem solid var(--p-content-border-color);
-    border-radius: 0.5rem;
+    border-radius: 0.2rem;
     background: var(--arches-search-page-bg);
     cursor: pointer;
     transition:
@@ -386,14 +371,13 @@ function onExport(): void {
     opacity: 0.6;
 }
 
+/* Its radio button and name are placed in the option's grid directly */
 .format-option-header {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
+    display: contents;
 }
 
 .format-option-name {
-    font-size: var(--p-arches-search-font-size);
+    font-size: 1.3rem;
 }
 
 .concepts-options {
@@ -411,14 +395,25 @@ function onExport(): void {
     cursor: pointer;
 }
 
+/* Not --p-text-muted-color: on a format option's background that is 4.44:1,
+   under WCAG AA's 4.5:1 for text this size. */
+.format-option-description {
+    grid-column: 2;
+}
+
 .format-option-description,
 .format-status {
     font-size: 1.2rem;
-    color: var(--p-text-muted-color);
+    color: var(--arches-search-sec-btn-text);
 }
 
 .export-actions {
     display: flex;
     gap: 0.8rem;
+}
+
+.export-actions .export-btn.p-button {
+    border-radius: 0.2rem;
+    font-size: 1.2rem;
 }
 </style>

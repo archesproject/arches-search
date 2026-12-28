@@ -1,5 +1,5 @@
 import { mount } from "@vue/test-utils";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ResultsToolbar from "@/arches_search/SimpleSearch/components/ResultsToolbar.vue";
 
@@ -13,13 +13,20 @@ import type {
     SortOption,
 } from "@/arches_search/SimpleSearch/types.ts";
 
-// The toolbar only reads shared search state, so give it a fixed copy.
+// The toolbar only reads shared search state, so give it a copy whose
+// keywords each test can set.
+const searchFiltersStub = vi.hoisted(() => ({
+    termFilters: null as unknown as { value: { id: string }[] },
+}));
+
 vi.mock(
     "@/arches_search/SimpleSearch/composables/useSearchFilters.ts",
     async () => {
         const { ref } = await import("vue");
+        searchFiltersStub.termFilters = ref<{ id: string }[]>([]);
         return {
             useSearchFilters: () => ({
+                activeFilters: searchFiltersStub.termFilters,
                 includeRelated: ref(false),
                 setIncludeRelated: () => {},
             }),
@@ -40,7 +47,8 @@ vi.mock("openvue/select", () => ({
 vi.mock("openvue/toggleswitch", () => ({
     default: {
         name: "ToggleSwitchStub",
-        template: "<input type='checkbox' />",
+        props: { disabled: { type: Boolean, default: false } },
+        template: "<input type='checkbox' :disabled='disabled' />",
     },
 }));
 
@@ -99,5 +107,38 @@ describe("ResultsToolbar sorting", () => {
             ["desc"],
             ["asc"],
         ]);
+    });
+});
+
+describe("ResultsToolbar Include Related", () => {
+    beforeEach(() => {
+        searchFiltersStub.termFilters.value = [];
+    });
+
+    it("is disabled, saying why, while the search has no keyword", () => {
+        const wrapper = mountToolbar();
+
+        expect(
+            wrapper
+                .findComponent({ name: "ToggleSwitchStub" })
+                .props("disabled"),
+        ).toBe(true);
+        expect(wrapper.find(".include-related").attributes("title")).toBe(
+            "Add a keyword to include related resources.",
+        );
+    });
+
+    it("can be switched once the search has a keyword", () => {
+        searchFiltersStub.termFilters.value = [{ id: "pyrite" }];
+        const wrapper = mountToolbar();
+
+        expect(
+            wrapper
+                .findComponent({ name: "ToggleSwitchStub" })
+                .props("disabled"),
+        ).toBe(false);
+        expect(
+            wrapper.find(".include-related").attributes("title"),
+        ).toBeUndefined();
     });
 });

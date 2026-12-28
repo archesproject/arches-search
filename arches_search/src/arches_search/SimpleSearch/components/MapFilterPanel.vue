@@ -3,10 +3,9 @@ import { ref, useTemplateRef, watch } from "vue";
 
 import { useGettext } from "vue3-gettext";
 
-import Button from "openvue/button";
-
 import MapComponent from "@/arches_vue_components/components/MapComponent/MapComponent.vue";
 import MapToolsPanel from "@/arches_vue_components/components/MapComponent/components/MapToolsPanel/MapToolsPanel.vue";
+import SidePanelHeader from "@/arches_search/SimpleSearch/components/SidePanelHeader.vue";
 
 import { resolveDefaultOverlayLayers } from "@/arches_vue_components/components/MapComponent/composables/useMapContext.ts";
 import { useDefaultMapInteractionTools } from "@/arches_vue_components/components/MapComponent/composables/useDefaultMapInteractionTools.ts";
@@ -28,8 +27,10 @@ const REMOVE_EVENT = "remove" as const;
 const CLOSE_EVENT = "close" as const;
 const SEARCH_RESULTS_FEATURE_ID_PROPERTY = "resourceinstanceid";
 
-const { modelValue } = defineProps<{
+const { modelValue, isVisible, openToolsOnShow } = defineProps<{
     modelValue: FeatureCollection | null;
+    isVisible: boolean;
+    openToolsOnShow: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -37,6 +38,7 @@ const emit = defineEmits<{
     (event: typeof REMOVE_EVENT): void;
     (event: typeof CLOSE_EVENT): void;
 }>();
+defineExpose({ openMapTools });
 
 const { resultsTileUrl } = useSearchFilters();
 const { $gettext } = useGettext();
@@ -54,6 +56,15 @@ const { addResultsHoverLayers, listenForResultsHover } =
 useResultsMapFocus(mapComponentRef, isMapReady);
 
 watch(resultsTileUrl, setSearchTiles);
+
+watch(
+    () => isVisible,
+    (visible) => {
+        if (visible) {
+            applyMapToolsState();
+        }
+    },
+);
 
 watch(
     () => modelValue,
@@ -84,14 +95,34 @@ watch(
 );
 
 function onMapReady(): void {
-    if (mapToolsTool) {
-        mapComponentRef.value?.openPanel(mapToolsTool.name);
-    }
     if (modelValue && modelValue.features.length > 0) {
         mapComponentRef.value?.context?.addFeatures(modelValue.features);
     }
     listenForResultsHover();
     isMapReady.value = true;
+    if (isVisible) {
+        applyMapToolsState();
+    }
+}
+
+function openMapTools(): void {
+    if (mapToolsTool) {
+        mapComponentRef.value?.openPanel(mapToolsTool.name);
+    }
+}
+
+// The panel stays mounted while hidden, so Map Tools is set each time it is
+// shown rather than once when the map loads.
+function applyMapToolsState(): void {
+    const mapComponent = mapComponentRef.value;
+    if (!isMapReady.value || !mapComponent || !mapToolsTool) {
+        return;
+    }
+    if (openToolsOnShow) {
+        openMapTools();
+    } else if (mapComponent.activeToolName === mapToolsTool.name) {
+        mapComponent.activeToolName = null;
+    }
 }
 
 function onOverlaysUpdated(): void {
@@ -155,20 +186,11 @@ function onMapUpdate(updatedValue: FeatureCollection): void {
 
 <template>
     <div class="search-map-filter-panel">
-        <div class="map-filter-header">
-            <span class="map-filter-title">
-                <i class="pi pi-map" />
-                {{ $gettext("Map Filter") }}
-            </span>
-            <Button
-                icon="pi pi-times"
-                icon-pos="left"
-                class="map-filter-close-btn"
-                :label="$gettext('Close')"
-                :text="true"
-                @click="emit(CLOSE_EVENT)"
-            />
-        </div>
+        <SidePanelHeader
+            icon="pi pi-map"
+            :title="$gettext('Map Filter')"
+            @close="emit(CLOSE_EVENT)"
+        />
         <MapComponent
             ref="mapComponent"
             :value="modelValue"
@@ -192,37 +214,15 @@ function onMapUpdate(updatedValue: FeatureCollection): void {
     line-height: 1.45;
 }
 
-.map-filter-header {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: space-between;
-    padding-block: 2rem 0.75rem;
-    padding-inline: 2rem;
-    border-block-end: 0.125rem solid var(--p-content-border-color);
+/* Map Tools buffer controls come from core's GeometryRow; restyle them for
+   search only. The units dropdown renders its options inside itself
+   (append-to="self"), so these reach the option list too. */
+.search-map-filter-panel :deep(.geometry-buffer-distance .p-inputnumber-input),
+.search-map-filter-panel :deep(.geometry-buffer-units) {
+    border-radius: 0.2rem;
 }
 
-.map-filter-title {
-    font-weight: 700;
-    font-size: 1.5rem;
-    color: var(--p-text-color);
-}
-
-.map-filter-title .pi {
-    margin-inline-end: 0.6rem;
-    color: var(--p-primary-color);
-}
-
-.map-filter-close-btn {
-    padding: 0.3rem 0.8rem;
+.search-map-filter-panel :deep(.geometry-buffer-units .p-select-option) {
     font-size: 1.2rem;
-    font-weight: 500;
-    color: var(--p-text-muted-color);
-    border-radius: 0.4rem;
-}
-
-.map-filter-close-btn:hover {
-    background: var(--p-content-hover-background);
-    color: var(--p-text-color);
 }
 </style>

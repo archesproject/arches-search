@@ -253,6 +253,16 @@ function clearAllFilters(): void {
     opacity: 1;
 }
 
+/* A deeper shade of the chip's own color, replacing the theme's blue text
+   button hover, which clashes with every chip but the search term's. Each
+   chip sets its text color, so currentColor tints it in its own hue. */
+.filter-chip .fc-body:not(:disabled):hover,
+.filter-chip .fc-toggle-exclusion:not(:disabled):hover,
+.filter-chip .fc-dismiss:not(:disabled):hover {
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    color: inherit;
+}
+
 .filter-chip-term {
     background: var(--arches-search-chip-search-bg);
     border-color: var(--arches-search-chip-search-border);

@@ -23,12 +23,10 @@ function buildQueryForGraph(graphSlug: string): GroupPayload {
         scope: GraphScopeToken.RESOURCE,
         logic: LogicToken.AND,
         clauses: [
-            buildTimeFilterClause(
-                graphSlug,
-                "construction_date",
+            buildTimeFilterClause(graphSlug, "construction_date", [
                 "1900-01-01",
                 "1950-12-31",
-            ),
+            ]),
         ],
         groups: [],
         aggregations: [],

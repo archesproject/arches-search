@@ -2,6 +2,7 @@ import type { Component } from "vue";
 
 import type { ReferenceSelectNodeValue } from "@/arches_controlled_lists/datatypes/reference-select/types.ts";
 import type { GroupPayload } from "@/arches_search/AdvancedSearch/types.ts";
+import type { Gettext } from "@/arches_search/AdvancedSearch/utils/operator-explanations.ts";
 import type { NodeFilterConfigNode } from "@/arches_search/SimpleSearch/types.ts";
 
 // The list items chosen, as the reference widget saves them; a search saved
@@ -33,7 +34,7 @@ export interface AttributeFilterEntry {
     // Renders the widget's current value as chip-friendly display text (for
     // the active-filters row) — kept per-datatype here alongside buildQuery
     // since both are just different views of the same datatype-specific value.
-    formatValue(value: unknown): string;
+    formatValue(value: unknown, $gettext: Gettext): string;
     // The inverse of buildQuery, for a query restored from a saved search
     // rather than built from this widget.
     parseValue(query: GroupPayload): unknown;

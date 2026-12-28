@@ -75,7 +75,21 @@ const emit = defineEmits<{
 }>();
 
 const { $gettext } = useGettext();
-const { includeRelated, setIncludeRelated } = useSearchFilters();
+const {
+    activeFilters: termFilters,
+    includeRelated,
+    setIncludeRelated,
+} = useSearchFilters();
+
+// Related resources are found from keyword matches, so the switch only does
+// something once the search has a keyword
+const canIncludeRelated = computed<boolean>(() => termFilters.value.length > 0);
+
+const includeRelatedHint = computed<string | undefined>(() =>
+    canIncludeRelated.value
+        ? undefined
+        : $gettext("Add a keyword to include related resources."),
+);
 
 const resultsLabelText = computed<string>(() =>
     $gettext("%{count} results", { count: String(totalResults) }),
@@ -149,10 +163,13 @@ const showDirectionToggle = computed<boolean>(
             <div
                 v-if="!hideIncludeRelated"
                 class="include-related"
+                :class="{ 'include-related-disabled': !canIncludeRelated }"
+                :title="includeRelatedHint"
             >
                 <ToggleSwitch
                     input-id="include-related-toggle"
                     :model-value="includeRelated"
+                    :disabled="!canIncludeRelated"
                     @update:model-value="setIncludeRelated"
                 />
                 <label for="include-related-toggle">
@@ -265,6 +282,15 @@ const showDirectionToggle = computed<boolean>(
 .include-related label {
     margin: 0;
     line-height: 1;
+}
+
+.include-related.include-related-disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.include-related.include-related-disabled label {
+    cursor: not-allowed;
 }
 
 .sort-direction-btn :deep(.p-button-icon) {
