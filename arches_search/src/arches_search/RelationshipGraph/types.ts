@@ -75,6 +75,9 @@ export interface PathRelationship {
     direction: RelationshipDirection;
     relationship_type_id: string;
     relationship_type_label: string;
+    // Worded from the `to` resource's side, as it points that way and has no
+    // inverse to word it from the `from` resource's
+    is_reversed: boolean;
 }
 
 export interface RelationshipPath {

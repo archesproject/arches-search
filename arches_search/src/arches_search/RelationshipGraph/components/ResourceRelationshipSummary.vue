@@ -155,7 +155,7 @@ const removeLabel = computed<string>(() =>
 .resource-relationship-summary .header .heading .title {
     margin: 0;
     font-size: 1.6rem;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--p-text-color);
     overflow: hidden;
     text-overflow: ellipsis;

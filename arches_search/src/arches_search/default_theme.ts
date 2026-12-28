@@ -55,6 +55,9 @@ const cssOverrides = {
 
         "--arches-search-sec-btn-hover-bg": "#e2e8f0",
         "--arches-search-sec-btn-text": "#475569",
+        // A step lighter than --p-text-color (surface 700), for a title that
+        // sits under a more prominent line of text.
+        "--arches-search-subdued-title-text": "var(--p-surface-600)",
         "--arches-search-chip-border": "#cbd5e1",
 
         "--arches-search-card-border": "#e2e8f0",
@@ -200,6 +203,8 @@ const cssOverrides = {
         "--arches-search-sec-btn-hover-bg": "var(--p-surface-700)",
 
         "--arches-search-sec-btn-text": "var(--p-surface-400)",
+        // A step dimmer than --p-text-color (surface 0)
+        "--arches-search-subdued-title-text": "var(--p-surface-300)",
 
         "--arches-search-chip-border": "var(--p-surface-800)",
 

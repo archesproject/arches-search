@@ -73,11 +73,16 @@ export function useResourcePath(resourceIds: MaybeRefOrGetter<string[]>) {
         isPathShown.value = !isPathShown.value;
     }
 
+    function showPath(): void {
+        isPathShown.value = true;
+    }
+
     return {
         pathState,
         isPathShown,
         shownPathRelationshipIds,
         togglePath,
+        showPath,
         loadPath,
     };
 }
