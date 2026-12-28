@@ -58,6 +58,9 @@ const cssOverrides = {
         // The edge of an icon-only button on a card: at least 3:1 against the
         // card, as WCAG 2.2 asks of the parts that show a control is there
         "--arches-search-icon-btn-border": "var(--p-surface-500)",
+        // The map draws read-only shapes in its drawing library's default
+        // teal, whatever the theme; legends naming those shapes match it
+        "--arches-search-map-query-area": "#3bb2d0",
         // A step lighter than --p-text-color (surface 700), for a title that
         // sits under a more prominent line of text.
         "--arches-search-subdued-title-text": "var(--p-surface-600)",
@@ -155,6 +158,9 @@ const cssOverrides = {
         // Aura's warn message text (yellow 600) is 2.8:1 on its own amber
         // background; yellow 800 reaches 6.6:1 (WCAG 2.2 AA needs 4.5:1).
         "--arches-search-warn-message-text": "var(--p-yellow-800)",
+        // A warning drawn outside a Message component, which defines its own
+        "--arches-search-warn-bg": "var(--p-yellow-50)",
+        "--arches-search-warn-border": "var(--p-yellow-500)",
 
         // Saved search cards on the search landing page
         "--arches-search-saved-search-dynamic-icon-bg": "var(--p-green-600)",
@@ -234,6 +240,9 @@ const cssOverrides = {
 
         "--arches-search-sec-btn-text": "var(--p-surface-400)",
         "--arches-search-icon-btn-border": "var(--p-surface-500)",
+        // The map draws read-only shapes in its drawing library's default
+        // teal, whatever the theme; legends naming those shapes match it
+        "--arches-search-map-query-area": "#3bb2d0",
         // A step dimmer than --p-text-color (surface 0)
         "--arches-search-subdued-title-text": "var(--p-surface-300)",
 
@@ -282,6 +291,8 @@ const cssOverrides = {
         "--arches-search-query-model-pill-bg": "#1e293b",
         // Aura's dark warn text (yellow 500) already passes at 8.3:1.
         "--arches-search-warn-message-text": "var(--p-yellow-500)",
+        "--arches-search-warn-bg": "var(--p-yellow-950)",
+        "--arches-search-warn-border": "var(--p-yellow-700)",
 
         "--arches-search-hero-search-bg": "rgba(17, 24, 39, 0.97)",
         "--arches-search-hero-search-shadow":

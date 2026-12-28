@@ -194,7 +194,7 @@ describe("OperatorSelect for vocabulary fields", () => {
 
         expect(explanationText(wrapper)).toContain("references exactly");
         expect(explanationText(wrapper)).toContain(
-            "Records where Material(s) includes Ceramics itself.",
+            "Resources where Material(s) includes Ceramics itself.",
         );
     });
 
@@ -204,7 +204,7 @@ describe("OperatorSelect for vocabulary fields", () => {
         await openDropdown(wrapper);
 
         expect(explanationText(wrapper)).toContain(
-            "Records where Material(s) includes Ceramics or a narrower term.",
+            "Resources where Material(s) includes Ceramics or a narrower term.",
         );
     });
 
@@ -259,7 +259,7 @@ describe("OperatorSelect on touch screens", () => {
             .trigger("click");
 
         expect(explanationText(wrapper)).toContain(
-            "Records where Material(s) is empty.",
+            "Resources where Material(s) is empty.",
         );
         expect(wrapper.emitted("update:model-value")).toBeUndefined();
     });
@@ -299,26 +299,26 @@ describe("OperatorSelect for related resource fields", () => {
         });
     }
 
-    it("groups the operators by records, count and presence", () => {
+    it("groups the operators by resources, count and presence", () => {
         const wrapper = mountResourceSelect();
 
         const groups = wrapper
             .findComponent(SelectStub)
             .props("options") as OptionGroup[];
         expect(groups.map((group) => group.label)).toEqual([
-            "Match records",
+            "Match resources",
             "Count",
             "Presence",
         ]);
     });
 
-    it("explains the current operator with the picked records", async () => {
+    it("explains the current operator with the picked resources", async () => {
         const wrapper = mountResourceSelect("REFERENCES_ANY");
 
         await openDropdown(wrapper);
 
         expect(explanationText(wrapper)).toContain(
-            "Records where Creator links to any of Jane Smith.",
+            "Resources where Creator links to any of Jane Smith.",
         );
     });
 
@@ -382,7 +382,7 @@ describe("OperatorSelect for date fields", () => {
         await openDropdown(wrapper);
 
         expect(explanationText(wrapper)).toContain(
-            "Records whose Creation Date overlaps 1940 to 1945, even partly.",
+            "Resources whose Creation Date overlaps 1940 to 1945, even partly.",
         );
     });
 
