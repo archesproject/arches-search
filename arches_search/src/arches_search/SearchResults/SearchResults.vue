@@ -3,6 +3,7 @@ import { computed, ref, watch, watchEffect } from "vue";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
+import ProgressBar from "openvue/progressbar";
 import Skeleton from "openvue/skeleton";
 
 import SearchResultCard from "@/arches_search/SearchResults/SearchResultCard.vue";
@@ -12,6 +13,7 @@ import {
     fetchResourceInstanceLifecycleStates,
     fetchSearchReportConfig,
 } from "@/arches_search/SearchResults/api.ts";
+import { useDelayedFlag } from "@/arches_search/composables/useDelayedFlag.ts";
 import { useResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
 
 import type {
@@ -29,9 +31,17 @@ const REQUEST_PAGE_EVENT = "request-page" as const;
 
 const SCROLL_THRESHOLD_PIXELS = 72;
 
-const { results, isSearching, graphModels } = defineProps<{
+const {
+    results,
+    isSearching,
+    isLoadingNewResults = false,
+    graphModels,
+} = defineProps<{
     results: SearchResults;
     isSearching: boolean;
+    // A search for a fresh first page is waiting or running, so the listed
+    // results are about to be replaced
+    isLoadingNewResults?: boolean;
     graphModels: GraphModel[];
 }>();
 
@@ -51,6 +61,14 @@ const isPageRequestInFlight = ref(false);
 
 const requestedDescriptorIds = new Set<string>();
 
+const isRefreshCueShown = useDelayedFlag(() => isLoadingNewResults);
+const isNextPageCueShown = useDelayedFlag(() => isPageRequestInFlight.value);
+
+// Only results already listed are dimmed: an empty list shows its skeleton
+const areListedResultsStale = computed<boolean>(
+    () => isRefreshCueShown.value && results.resources.length > 0,
+);
+
 const graphModelsByGraphId = computed<Map<string, GraphModel>>(
     () =>
         new Map(
@@ -58,10 +76,23 @@ const graphModelsByGraphId = computed<Map<string, GraphModel>>(
         ),
 );
 
-const endOfResultsText = computed<string>(() =>
-    $gettext("%{count} results", {
-        count: String(results.pagination.total_results),
-    }),
+// While more pages remain, say how many are listed so far, so the footer
+// does not read as the end of the list
+const resultsCountText = computed<string>(() => {
+    const totalCount = String(results.pagination.total_results);
+    if (!results.pagination.has_next) {
+        return $gettext("%{count} results", { count: totalCount });
+    }
+    return $gettext("%{shownCount} of %{count} results", {
+        shownCount: String(results.resources.length),
+        count: totalCount,
+    });
+});
+
+// Marked only once the list has scrolled past its first page; a short list
+// is already plainly complete
+const isEndOfResultsShown = computed<boolean>(
+    () => !results.pagination.has_next && results.pagination.page > 1,
 );
 
 const pinnedResourceId = computed<string | null>(
@@ -252,7 +283,19 @@ function handleScroll(event: Event): void {
 </script>
 
 <template>
-    <div class="search-results">
+    <div
+        class="search-results"
+        :aria-busy="isLoadingNewResults || isPageRequestInFlight"
+    >
+        <!-- A zero-height anchor, so the bar overlays the list's top edge -->
+        <div class="search-results-progress">
+            <ProgressBar
+                v-if="isRefreshCueShown"
+                class="search-results-progress-bar"
+                mode="indeterminate"
+                :aria-label="$gettext('Searching')"
+            />
+        </div>
         <div
             v-if="pinnedResourceId"
             class="search-results-pinned"
@@ -302,6 +345,7 @@ function handleScroll(event: Event): void {
         <div
             v-else
             class="search-results-body"
+            :class="{ 'search-results-body-stale': areListedResultsStale }"
             @scroll.passive="handleScroll"
         >
             <SearchResultCard
@@ -326,13 +370,31 @@ function handleScroll(event: Event): void {
                     getLifecycleStateForResourceId(resource.resourceinstanceid)
                 "
             />
+            <div
+                class="search-results-list-end"
+                role="status"
+                :class="{
+                    'search-results-list-end-loading': isNextPageCueShown,
+                }"
+            >
+                <template v-if="isNextPageCueShown">
+                    <i
+                        class="pi pi-spin pi-spinner"
+                        aria-hidden="true"
+                    />
+                    <span>{{ $gettext("Loading more results…") }}</span>
+                </template>
+                <span v-else-if="isEndOfResultsShown">
+                    {{ $gettext("End of results") }}
+                </span>
+            </div>
         </div>
 
         <div
             v-if="results.resources.length > 0"
             class="search-results-footer"
         >
-            — {{ endOfResultsText }} —
+            <span>— {{ resultsCountText }} —</span>
         </div>
     </div>
 </template>
@@ -345,6 +407,21 @@ function handleScroll(event: Event): void {
     inline-size: 100%;
     flex: 1;
     overflow: hidden;
+}
+
+.search-results .search-results-progress {
+    position: relative;
+    z-index: 1;
+    flex-shrink: 0;
+    block-size: 0;
+}
+
+.search-results .search-results-progress-bar {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    block-size: 0.3rem;
+    border-radius: 0;
 }
 
 .search-results-skeleton {
@@ -401,6 +478,34 @@ function handleScroll(event: Event): void {
     padding: 1.6rem 2.4rem;
     overflow-y: auto;
     min-block-size: 0;
+    transition: opacity 0.15s ease-in-out;
+}
+
+/* Still scrollable and clickable while the next results load */
+.search-results-body.search-results-body-stale {
+    opacity: 0.5;
+}
+
+.search-results-body .search-results-list-end {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    font-size: 1.3rem;
+    color: var(--p-text-muted-color);
+}
+
+/* Matches the results toolbar, so it reads as part of the list's chrome */
+.search-results-body .search-results-list-end.search-results-list-end-loading {
+    padding-block: 0.8rem;
+    padding-inline: 1rem;
+    border-radius: var(--p-content-border-radius);
+    background: var(--arches-search-page-bg);
+    color: var(--p-text-muted-color);
+}
+
+.search-results-body .search-results-list-end:empty {
+    display: none;
 }
 
 .search-results-footer {

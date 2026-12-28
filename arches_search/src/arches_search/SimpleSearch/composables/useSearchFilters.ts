@@ -93,6 +93,10 @@ interface SearchFilters {
     droppedFilters: Ref<DroppedFilters | null>;
     includeRelated: Ref<boolean>;
     isSearching: Ref<boolean>;
+    // A search for a fresh first page of results is waiting or running. Unlike
+    // isSearching it is set as soon as the search is asked for, before its
+    // debounce, and never by loading the next page of the same results.
+    isLoadingNewResults: Ref<boolean>;
     mapFilter: Ref<FeatureCollection | null>;
     nodeFilterConfigNodes: ComputedRef<NodeFilterConfigNode[]>;
     resourceFieldFilters: Ref<Map<string, ResourceFieldFilter>>;
@@ -200,6 +204,7 @@ function createSearchFilters(): SearchFilters {
     const resourceTypeCounts = ref<ResourceTypeCount[]>([]);
     let resourceTypeCountsParamsKey: string | null = null;
     const isSearching = ref(false);
+    const isLoadingNewResults = ref(false);
     const currentPage = ref(FIRST_SEARCH_PAGE);
     const mvtContextId = ref<string | null>(null);
     const {
@@ -671,6 +676,9 @@ function createSearchFilters(): SearchFilters {
         if (searchTimeout) {
             clearTimeout(searchTimeout);
         }
+        if (page === FIRST_SEARCH_PAGE) {
+            isLoadingNewResults.value = true;
+        }
 
         searchTimeout = setTimeout(async () => {
             currentPage.value = page;
@@ -769,6 +777,7 @@ function createSearchFilters(): SearchFilters {
                 console.error(error);
             } finally {
                 isSearching.value = false;
+                isLoadingNewResults.value = false;
             }
         }, SEARCH_DEBOUNCE_MS);
     }
@@ -917,6 +926,7 @@ function createSearchFilters(): SearchFilters {
         getExportPayload,
         includeRelated,
         isSearching,
+        isLoadingNewResults,
         mapFilter,
         nodeFilterConfigNodes,
         queries: queriesView,

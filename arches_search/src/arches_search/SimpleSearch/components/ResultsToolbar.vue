@@ -7,6 +7,7 @@ import Button from "openvue/button";
 import Select from "openvue/select";
 import ToggleSwitch from "openvue/toggleswitch";
 
+import { useDelayedFlag } from "@/arches_search/composables/useDelayedFlag.ts";
 import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
 
 import {
@@ -32,6 +33,7 @@ const TOGGLE_EXPORT_RESULTS_EVENT = "toggle-export-results" as const;
 
 const {
     totalResults,
+    isSearching = false,
     sortField,
     sortDirection,
     sortableNodes = [],
@@ -42,6 +44,8 @@ const {
     hasTimeFilter = false,
 } = defineProps<{
     totalResults: number;
+    // A search for new results is waiting or running
+    isSearching?: boolean;
     sortField: ResultsSortField | null;
     sortDirection: ResultsSortDirection;
     sortableNodes?: NodeFilterConfigNode[];
@@ -92,8 +96,12 @@ const includeRelatedHint = computed<string | undefined>(() =>
         : $gettext("Add a keyword to include related resources."),
 );
 
+const isSearchingCueShown = useDelayedFlag(() => isSearching);
+
 const resultsLabelText = computed<string>(() =>
-    $gettext("%{count} results", { count: String(totalResults) }),
+    isSearchingCueShown.value
+        ? $gettext("Searching…")
+        : $gettext("%{count} results", { count: String(totalResults) }),
 );
 
 const sortFieldOptions = computed<SortOption[]>(() => {
@@ -135,7 +143,17 @@ const showDirectionToggle = computed<boolean>(
 <template>
     <div class="results-toolbar">
         <div class="toolbar-left">
-            <span class="results-label">{{ resultsLabelText }}</span>
+            <span
+                class="results-label"
+                role="status"
+            >
+                <i
+                    v-if="isSearchingCueShown"
+                    class="pi pi-spin pi-spinner results-label-spinner"
+                    aria-hidden="true"
+                />
+                <span>{{ resultsLabelText }}</span>
+            </span>
             <slot name="view-switch" />
             <Select
                 option-label="label"
@@ -256,12 +274,17 @@ const showDirectionToggle = computed<boolean>(
 .results-label {
     display: inline-flex;
     align-items: center;
+    gap: 0.6rem;
     padding-inline: 1rem;
     background: var(--arches-search-page-bg);
     color: var(--p-text-muted-color);
     font-size: 1.2rem;
     font-weight: 600;
     white-space: nowrap;
+}
+
+.results-label .results-label-spinner {
+    font-size: 1.2rem;
 }
 
 :deep(.p-select-label) {

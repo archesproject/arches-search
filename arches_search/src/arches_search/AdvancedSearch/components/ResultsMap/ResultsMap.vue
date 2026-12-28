@@ -5,6 +5,7 @@ import { useGettext } from "vue3-gettext";
 import Button from "openvue/button";
 
 import MapComponent from "@/arches_vue_components/components/MapComponent/MapComponent.vue";
+import MapLoadingBar from "@/arches_search/components/MapLoadingBar/MapLoadingBar.vue";
 import SidePanelHeader from "@/arches_search/SimpleSearch/components/SidePanelHeader.vue";
 
 import { useLocationConditions } from "@/arches_search/AdvancedSearch/composables/useLocationConditions.ts";
@@ -30,15 +31,23 @@ const FIT_MAX_ZOOM = 14;
 const SEARCH_EVENT = "search" as const;
 const CLOSE_EVENT = "close" as const;
 
-const { tileUrl, locationSummary, totalCount, isStale, hasFailed } =
-    defineProps<{
-        tileUrl: string | null;
-        locationSummary: LocationSummary | null;
-        totalCount: number;
-        // The query has changed since these results were searched
-        isStale: boolean;
-        hasFailed: boolean;
-    }>();
+const {
+    tileUrl,
+    locationSummary,
+    totalCount,
+    isStale,
+    hasFailed,
+    isSearching = false,
+} = defineProps<{
+    tileUrl: string | null;
+    locationSummary: LocationSummary | null;
+    totalCount: number;
+    // The query has changed since these results were searched
+    isStale: boolean;
+    hasFailed: boolean;
+    // A search for new results is running
+    isSearching?: boolean;
+}>();
 
 const emit = defineEmits<{
     (event: typeof SEARCH_EVENT): void;
@@ -258,6 +267,10 @@ function addCondition(): void {
         </div>
 
         <div class="results-map-stage">
+            <MapLoadingBar
+                :map="mapComponentRef?.map"
+                :is-searching="isSearching"
+            />
             <MapComponent
                 ref="mapComponent"
                 :value="conditionAreas"
