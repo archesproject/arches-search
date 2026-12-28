@@ -18,14 +18,19 @@ class MaterializedUnion(Expression):
     it (see set_reference), and sets are combined with UNION rather than OR'd
     `IN` lists, so Postgres can plan the semi-joins instead of falling back to
     per-row SubPlans.
+
+    With union_all, the final sets are combined with UNION ALL instead, each
+    in parentheses: for sets already known to be disjoint, such as one per
+    resource model.
     """
 
     output_field = UUIDField()
 
-    def __init__(self, named_sets, final_set):
+    def __init__(self, named_sets, final_set, union_all=False):
         super().__init__()
         self.named_sets = named_sets
         self.final_set = final_set
+        self.union_all = union_all
 
     # Wraps unhashable querysets; identity semantics are enough.
     def __eq__(self, other):
@@ -35,16 +40,16 @@ class MaterializedUnion(Expression):
         return id(self)
 
     @staticmethod
-    def _compile_union(querysets, connection):
+    def _compile_union(querysets, connection, union_all=False):
         sql_parts = []
         params = []
         for queryset in querysets:
             sql, query_params = queryset.query.get_compiler(
                 connection=connection
             ).as_sql()
-            sql_parts.append(sql)
+            sql_parts.append(f"({sql})" if union_all else sql)
             params.extend(query_params)
-        return " UNION ".join(sql_parts), params
+        return (" UNION ALL " if union_all else " UNION ").join(sql_parts), params
 
     def as_sql(self, compiler, connection):
         cte_parts = []
@@ -53,7 +58,9 @@ class MaterializedUnion(Expression):
             sql, set_params = self._compile_union(querysets, connection)
             cte_parts.append(f"{name}(resourceinstanceid) AS MATERIALIZED ({sql})")
             params.extend(set_params)
-        final_sql, final_params = self._compile_union(self.final_set, connection)
+        final_sql, final_params = self._compile_union(
+            self.final_set, connection, union_all=self.union_all
+        )
         params.extend(final_params)
         return f"(WITH {', '.join(cte_parts)} {final_sql})", params
 
@@ -68,13 +75,21 @@ def set_reference(name):
 
 
 def expand_matches_via_relationships(
-    direct_match_resource_ids, target_graphid, max_hops, readable_nodes
+    direct_match_resource_ids,
+    target_graphid,
+    max_hops,
+    readable_nodes,
+    seed_name=None,
 ):
     """
     Returns target_graphid resources that are themselves in direct_match_resource_ids
     (any graph), or reachable from one within max_hops via resource_x_resource.
 
     Links made through a node the user cannot read are not followed.
+
+    seed_name names a set the caller has already materialized, in a WITH that
+    encloses this query, to use instead of direct_match_resource_ids. Several
+    expansions of one term, one per resource model, then share one match.
     """
     max_allowed_hops = get_max_allowed_hops()
     if not 0 <= max_hops <= max_allowed_hops:
@@ -83,13 +98,17 @@ def expand_matches_via_relationships(
     relations = readable_nodes.exclude_unreadable_relations(
         ResourceXResource.objects.all()
     )
-    seed_reference = set_reference(SEED_CTE_NAME)
-    named_sets = [
-        (
-            SEED_CTE_NAME,
-            [direct_match_resource_ids.values("resourceinstanceid")],
-        )
-    ]
+    if seed_name is None:
+        seed_reference = set_reference(SEED_CTE_NAME)
+        named_sets = [
+            (
+                SEED_CTE_NAME,
+                [direct_match_resource_ids.values("resourceinstanceid")],
+            )
+        ]
+    else:
+        seed_reference = set_reference(seed_name)
+        named_sets = []
     target_graph_match_sets = [
         ResourceInstance.objects.filter(
             resourceinstanceid__in=seed_reference, graph_id=target_graphid

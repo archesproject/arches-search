@@ -4,6 +4,10 @@ Compiles a SearchPayload into the resources it matches.
 One graph at a time: each is narrowed to the caller's pre_filter and the term
 search, when given, then by the advanced search payload addressing it, and the
 results are unioned. A graph no payload addresses skips that last step.
+
+Each term is matched once, in a WITH around the union, and every graph reads
+the matches from there: a common word can match tens of thousands of values,
+and matching it again for each graph multiplied that cost by their number.
 """
 
 from functools import cached_property
@@ -25,8 +29,12 @@ from arches_search.utils.advanced_search.registries.search_model_registry import
 )
 from arches_search.utils.readable_nodes import ReadableNodes
 from arches_search.utils.search.types import SearchPayload, SearchResult
-from arches_search.utils.term_search.matching import get_related_resources_by_terms
+from arches_search.utils.term_search.matching import (
+    get_related_resources_by_terms,
+    term_seed_sets,
+)
 from arches_search.utils.term_search.relationship_expansion import (
+    MaterializedUnion,
     get_max_allowed_hops,
 )
 
@@ -220,12 +228,35 @@ class SearchCompiler:
             self._compile_graph(graph).values_list("resourceinstanceid", flat=True)
             for graph in graphs
         ]
+        if self._term_seed_sets:
+            # resourceinstanceid is a globally-unique UUID PK, disjoint across
+            # graphs, so UNION ALL is enough.
+            matched_ids = MaterializedUnion(
+                self._term_seed_sets, per_graph_ids, union_all=True
+            )
+        else:
+            matched_ids = _union_all(per_graph_ids)
         return permission_backend.filter_resource_queryset(
             self.user,
-            self._base_resources().filter(
-                resourceinstanceid__in=_union_all(per_graph_ids)
-            ),
+            self._base_resources().filter(resourceinstanceid__in=matched_ids),
         )
+
+    @cached_property
+    def _term_search(self) -> Optional[Dict[str, Any]]:
+        term_search = self.search_payload.term_search
+        if not term_search or not term_search.get("terms"):
+            return None
+        return term_search
+
+    @cached_property
+    def _term_seed_sets(self) -> List:
+        """
+        Each term's matches, named, for the WITH that encloses every graph's
+        query; empty when there is no term search.
+        """
+        if self._term_search is None:
+            return []
+        return term_seed_sets(self._term_search["terms"], self.readable_nodes)
 
     def _compile_graph(self, graph: SearchableGraph) -> QuerySet:
         """
@@ -275,10 +306,11 @@ class SearchCompiler:
     def _term_search_matches(self, graph_id: str) -> Optional[QuerySet]:
         """
         What the term search matches in this graph, or None when there is not
-        one.
+        one. It reads each term's matches from the sets _permitted_matches
+        defines around every graph's query, so it is only valid inside it.
         """
-        term_search = self.search_payload.term_search
-        if not term_search or not term_search.get("terms"):
+        term_search = self._term_search
+        if term_search is None:
             return None
 
         return get_related_resources_by_terms(
@@ -286,4 +318,5 @@ class SearchCompiler:
             graph_id,
             self.readable_nodes,
             max_hops=min(term_search.get("max_hops") or 0, get_max_allowed_hops()),
+            seed_names=[seed_name for seed_name, _ in self._term_seed_sets],
         )

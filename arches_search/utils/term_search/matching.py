@@ -8,6 +8,8 @@ from arches_search.utils.term_search.relationship_expansion import (
 )
 from arches_search.utils.vocabulary_hierarchy import NARROWER_OR_SELF, expand_hierarchy
 
+TERM_SEED_CTE_PREFIX = "term_seed_"
+
 
 def _contains_ignoring_case(term_text):
     """
@@ -51,7 +53,31 @@ def _direct_match_rows(term):
     return rows.filter(datatype=datatype)
 
 
-def get_related_resources_by_terms(terms, target_graphid, readable_nodes, max_hops=2):
+def _direct_match_ids(term, readable_nodes):
+    return readable_nodes.exclude_unreadable_rows(_direct_match_rows(term)).values(
+        "resourceinstanceid"
+    )
+
+
+def term_seed_sets(terms, readable_nodes):
+    """
+    Each term's direct matches as a named set, (name, [queryset]), for a
+    MaterializedUnion that encloses every resource model's expansion. Passing
+    the names to get_related_resources_by_terms as seed_names makes each
+    model read the matches from there instead of matching the term again.
+    """
+    return [
+        (
+            f"{TERM_SEED_CTE_PREFIX}{term_index}",
+            [_direct_match_ids(term, readable_nodes)],
+        )
+        for term_index, term in enumerate(terms)
+    ]
+
+
+def get_related_resources_by_terms(
+    terms, target_graphid, readable_nodes, max_hops=2, seed_names=None
+):
     """
     Matches ALL of the given terms, and none of the inverted ones. Each term is
     independently expanded via
@@ -60,14 +86,19 @@ def get_related_resources_by_terms(terms, target_graphid, readable_nodes, max_ho
     via different, unrelated hop paths.
 
     Values of nodes the user cannot read never match.
+
+    seed_names, one per term, name the sets term_seed_sets built, which an
+    enclosing query must define; without them each term is matched here.
     """
     result = None
-    for term in terms:
-        direct_match_ids = readable_nodes.exclude_unreadable_rows(
-            _direct_match_rows(term)
-        ).values("resourceinstanceid")
+    for term_index, term in enumerate(terms):
+        seed_name = None if seed_names is None else seed_names[term_index]
         term_matches = expand_matches_via_relationships(
-            direct_match_ids, target_graphid, max_hops, readable_nodes
+            None if seed_name else _direct_match_ids(term, readable_nodes),
+            target_graphid,
+            max_hops,
+            readable_nodes,
+            seed_name=seed_name,
         )
         if isinstance(term, dict) and term.get("inverted"):
             candidate_resources = result
