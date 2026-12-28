@@ -63,6 +63,7 @@ const { $gettext, $ngettext, current } = useGettext();
 const {
     activeFilters: termFilters,
     activeGraphs,
+    advancedQueryAreas,
     getSearchDefinition,
     includeRelated,
     loadResultsLocationSummary,
@@ -245,6 +246,7 @@ watchEffect(() => {
             :bounds="resultsLocationSummary?.bounds ?? null"
             :tile-url="resultsTileUrl"
             :map-filter="mapFilter"
+            :advanced-query-areas="advancedQueryAreas"
             @filter-by-area="emit(FILTER_BY_AREA_EVENT)"
         />
     </aside>

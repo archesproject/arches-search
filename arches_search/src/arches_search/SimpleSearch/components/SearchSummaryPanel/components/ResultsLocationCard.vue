@@ -1,11 +1,20 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
+import {
+    computed,
+    onBeforeUnmount,
+    ref,
+    toRef,
+    useTemplateRef,
+    watch,
+} from "vue";
 import { useGettext } from "vue3-gettext";
 
 import Button from "openvue/button";
 
 import MapComponent from "@/arches_vue_components/components/MapComponent/MapComponent.vue";
+import SearchFeaturePopup from "@/arches_search/SimpleSearch/components/SearchFeaturePopup.vue";
 
+import { useAdvancedQueryAreaLayers } from "@/arches_search/SimpleSearch/composables/useAdvancedQueryAreaLayers.ts";
 import {
     combineBounds,
     shouldPreviewMap,
@@ -49,6 +58,7 @@ const {
     bounds = null,
     tileUrl = null,
     mapFilter = null,
+    advancedQueryAreas = null,
     isLoading = false,
     isUnavailable = false,
 } = defineProps<{
@@ -57,6 +67,8 @@ const {
     bounds?: [number, number, number, number] | null;
     tileUrl?: string | null;
     mapFilter?: FeatureCollection | null;
+    // Areas of an advanced query's location conditions
+    advancedQueryAreas?: FeatureCollection | null;
     // The counts are on their way, or the server could not work them out
     isLoading?: boolean;
     isUnavailable?: boolean;
@@ -72,6 +84,10 @@ const { $gettext, $ngettext, current } = useGettext();
 const mapComponentRef =
     useTemplateRef<InstanceType<typeof MapComponent>>("mapComponent");
 const isMapReady = ref(false);
+const { showAdvancedQueryAreas } = useAdvancedQueryAreaLayers(
+    mapComponentRef,
+    toRef(() => advancedQueryAreas),
+);
 // The basemap's credit, shown under the preview instead of over it
 const attributionParts = ref<AttributionPart[]>([]);
 
@@ -134,9 +150,19 @@ const noteText = computed<string | null>(() => {
             "Too few to draw a preview here. Map, in the toolbar, shows where they are.",
         );
     }
+    if (hasMapFilter.value && advancedQueryAreas) {
+        return $gettext(
+            "The solid outline is the area you drew and the dashed outline is the advanced search's area.",
+        );
+    }
     if (hasMapFilter.value) {
         return $gettext(
             "The outline is the area you drew. Every result is inside it.",
+        );
+    }
+    if (advancedQueryAreas) {
+        return $gettext(
+            "The dashed outline is the area from the advanced search.",
         );
     }
     if (locatedCount < totalCount) {
@@ -145,7 +171,15 @@ const noteText = computed<string | null>(() => {
     return null;
 });
 
-const fitBounds = computed(() => combineBounds(bounds, mapFilter));
+const fitBounds = computed(() =>
+    combineBounds(bounds, {
+        type: "FeatureCollection",
+        features: [
+            ...(mapFilter?.features ?? []),
+            ...(advancedQueryAreas?.features ?? []),
+        ],
+    }),
+);
 
 watch(() => tileUrl, setSearchTiles);
 watch(() => [fitBounds.value, isMapReady.value] as const, fitToResults);
@@ -156,6 +190,7 @@ onBeforeUnmount(() => {
 
 function onMapReady(): void {
     isMapReady.value = true;
+    showAdvancedQueryAreas();
     updateAttribution();
     // Sources load their credits with their tiles
     mapComponentRef.value?.map?.on(MAP_IDLE_EVENT, updateAttribution);
@@ -170,6 +205,7 @@ function updateAttribution(): void {
 }
 
 function onOverlaysUpdated(): void {
+    showAdvancedQueryAreas();
     void setSearchTiles();
 }
 
@@ -240,6 +276,7 @@ function fitToResults(): void {
                     :interaction-tools="[]"
                     :header-actions="[]"
                     :settings="PREVIEW_MAP_SETTINGS"
+                    :feature-popup-component="SearchFeaturePopup"
                     :resolve-overlay-layers="resolveSearchOverlayLayers"
                     :resolve-map-sources="resolveSearchMapSources"
                     @update:overlays="onOverlaysUpdated"

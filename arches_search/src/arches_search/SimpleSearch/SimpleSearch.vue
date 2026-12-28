@@ -61,6 +61,10 @@ import { useResultsExport } from "@/arches_search/SimpleSearch/composables/useRe
 import { provideResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
 import { useSidePanel } from "@/arches_search/SimpleSearch/composables/useSidePanel.ts";
 import { provideSearchMapExpandTarget } from "@/arches_search/SimpleSearch/composables/useSearchMapExpandTarget.ts";
+import {
+    provideSearchHere,
+    toAreaFilterFeatures,
+} from "@/arches_search/SimpleSearch/composables/useSearchHere.ts";
 import { applyPendingSearch } from "@/arches_search/SimpleSearch/utils/apply-pending-search.ts";
 import {
     sortDirectionForSpecs,
@@ -71,7 +75,7 @@ import { parseSearchDefinition } from "@/arches_search/SimpleSearch/utils/search
 import { usePendingSearchStore } from "@/arches_search/stores/usePendingSearchStore.ts";
 import { parseStoredDate } from "@/arches_search/SimpleSearch/components/TimeFilter/date-utils.ts";
 
-import type { FeatureCollection } from "geojson";
+import type { FeatureCollection, Geometry } from "geojson";
 import type {
     AdvancedSearchFacet,
     GraphModel,
@@ -192,6 +196,7 @@ provideSearchMapExpandTarget(mapExpandTarget);
 const resultsMapSelection = provideResultsMapSelection({
     openMap: openMapToView,
 });
+provideSearchHere(searchHere);
 
 const graphModels = ref<GraphModel[]>([]);
 // Set each time the map opens: Map Tools opens with it when the user asked to
@@ -563,6 +568,19 @@ function onTimeFilterUpdate(clauses: LiteralClause[]): void {
 function onRemoveTimeFilter(): void {
     closeSidePanel();
     clearQuery(TIME_FILTER_QUERY_KEY);
+}
+
+// "Search here" in a map popup adds the geometry the user clicked on as
+// another area to filter by, and opens the map's Filters panel to show it
+function searchHere(geometry: Geometry): void {
+    setMapFilter({
+        type: "FeatureCollection",
+        features: [
+            ...(mapFilter.value?.features ?? []),
+            ...toAreaFilterFeatures(geometry),
+        ],
+    });
+    openMapToFilter();
 }
 
 // The toolbar's Map button opens the map to look at the results

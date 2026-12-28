@@ -158,6 +158,12 @@ function onViewRelated(): void {
 function onShowOnMap(): void {
     resultsMapSelection?.showOnMap(resourceInstanceId);
 }
+
+function prefetchLocation(): void {
+    resultsMapSelection
+        ?.loadResourceDescriptor(resourceInstanceId)
+        .catch(() => {});
+}
 </script>
 
 <template>
@@ -235,6 +241,8 @@ function onShowOnMap(): void {
                     }"
                     :label="$gettext('Show on map')"
                     @click="onShowOnMap"
+                    @focus="prefetchLocation"
+                    @pointerenter="prefetchLocation"
                 />
                 <Button
                     as="a"

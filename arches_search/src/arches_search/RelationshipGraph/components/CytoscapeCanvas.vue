@@ -124,7 +124,9 @@ onMounted(() => {
     // Fires for every change to what is on screen: panning, zooming, a node
     // being dragged, a layout moving things
     cy.on("render", scheduleAnchorUpdate);
-    document.addEventListener("keydown", onKeydown);
+    // Captured, so a side panel around the graph sees the Escape that closed
+    // a popup as handled and stays open
+    document.addEventListener("keydown", onKeydown, true);
 
     // The canvas cannot follow the page's CSS, so a switch between the light
     // and dark theme, which is a class on the page, has to be passed on to it
@@ -147,7 +149,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
     if (anchorFrame !== null) cancelAnimationFrame(anchorFrame);
     themeObserver?.disconnect();
-    document.removeEventListener("keydown", onKeydown);
+    document.removeEventListener("keydown", onKeydown, true);
     resizeObserver?.disconnect();
     activeLayout?.stop();
     cy?.destroy();
@@ -225,7 +227,10 @@ function closePopup(): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-    if (event.key === "Escape" && selectedId.value) closePopup();
+    if (event.key === "Escape" && selectedId.value) {
+        event.preventDefault();
+        closePopup();
+    }
 }
 
 function scheduleAnchorUpdate(): void {

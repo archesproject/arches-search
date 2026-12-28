@@ -1,6 +1,5 @@
 import { computed, onWatcherCleanup, watch } from "vue";
 
-import { fetchResourceDescriptor } from "@/arches_vue_components/components/MapComponent/api.ts";
 import { useResultsMapSelection } from "@/arches_search/SimpleSearch/composables/useResultsMapSelection.ts";
 import { useSearchFilters } from "@/arches_search/SimpleSearch/composables/useSearchFilters.ts";
 import { SEARCH_RESULTS_SOURCE } from "@/arches_search/SimpleSearch/types.ts";
@@ -44,9 +43,16 @@ export function useResultsMapFocus(
     watch(
         () => resultsMapSelection?.focusRequest.value ?? null,
         (focusRequest) => {
+            // The marker stays through popups opened and closed on the map,
+            // until the request ends, as on putting the map away
             if (focusRequest === null) {
+                mapComponentRef.value?.context.clearFocusedFeature();
                 return;
             }
+            // Answer the click at once, even mid-flight to an earlier result:
+            // stop there and take its marker away
+            mapComponentRef.value?.map?.stop();
+            mapComponentRef.value?.context.clearFocusedFeature();
             const abortController = new AbortController();
             onWatcherCleanup(() => {
                 abortController.abort();
@@ -95,6 +101,15 @@ export function useResultsMapFocus(
         focusRequest: ResultsMapFocusRequest,
         abortSignal: AbortSignal,
     ): Promise<void> {
+        if (!resultsMapSelection) {
+            return;
+        }
+        // Fetched while the map gets ready rather than after
+        const descriptorRequest = resultsMapSelection.loadResourceDescriptor(
+            focusRequest.resourceId,
+        );
+        // A map already on screen has no size to settle into
+        const wasMapShown = isMapReady.value && isMapShown();
         try {
             await waitForMapReady(abortSignal);
             const map = mapComponentRef.value?.map;
@@ -103,15 +118,14 @@ export function useResultsMapFocus(
                 return;
             }
 
-            const didMapResize = await waitForMapSizeToSettle(map, abortSignal);
+            const didMapResize = wasMapShown
+                ? false
+                : await waitForMapSizeToSettle(map, abortSignal);
             if (abortSignal.aborted) {
                 return;
             }
 
-            const descriptor = await fetchResourceDescriptor(
-                focusRequest.resourceId,
-                abortSignal,
-            );
+            const descriptor = await descriptorRequest;
             if (abortSignal.aborted) {
                 return;
             }
@@ -124,7 +138,7 @@ export function useResultsMapFocus(
                 context.closeFeaturePopup();
             }
             context.fitToFeatures(features, { animate: !didMapResize });
-            context.showFeatureHighlight(
+            context.showFocusedFeature(
                 features.map((feature) => feature.geometry),
             );
         } catch (error) {
@@ -141,6 +155,16 @@ export function useResultsMapFocus(
         }
         mapComponentRef.value?.context.closeFeaturePopup();
         mapComponentRef.value?.context.clearFeatureHighlight();
+        mapComponentRef.value?.context.clearFocusedFeature();
+    }
+
+    function isMapShown(): boolean {
+        const container = mapComponentRef.value?.map?.getContainer();
+        if (!container) {
+            return false;
+        }
+        const { width, height } = container.getBoundingClientRect();
+        return width > 0 && height > 0;
     }
 
     function waitForMapReady(abortSignal: AbortSignal): Promise<void> {

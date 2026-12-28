@@ -2,6 +2,8 @@
 import {
     computed,
     defineAsyncComponent,
+    onBeforeUnmount,
+    onMounted,
     provide,
     ref,
     useTemplateRef,
@@ -52,6 +54,7 @@ import { useResultsExport } from "@/arches_search/SimpleSearch/composables/useRe
 import { useSidePanel } from "@/arches_search/SimpleSearch/composables/useSidePanel.ts";
 import { provideSearchMapExpandTarget } from "@/arches_search/SimpleSearch/composables/useSearchMapExpandTarget.ts";
 import { MAP_PANEL_SIZE } from "@/arches_search/SimpleSearch/side-panel-sizes.ts";
+import { isUnclaimedEscape } from "@/arches_search/SimpleSearch/utils/side-panel-escape.ts";
 import {
     sortDirectionForSpecs,
     sortFieldForSpecs,
@@ -323,6 +326,11 @@ watch(isOperandPanelOpen, (isOpen) => {
     }
 });
 
+onMounted(() => document.addEventListener("keydown", onDocumentKeydown));
+onBeforeUnmount(() =>
+    document.removeEventListener("keydown", onDocumentKeydown),
+);
+
 async function getNodesForGraphId(graphId: string): Promise<Node[]> {
     return await getFromCache(graphIdToNodeCache, graphId, async () => {
         const nodesMap = await fetchNodesForGraphId(graphId);
@@ -453,6 +461,15 @@ async function loadSearchedModelHasLocations(
 }
 
 // The map opens in the side panel, beside the list, as on Simple Search
+// Escape leaves Help as its Back button does. useSidePanel's own listener,
+// added first, has already closed any open panel and marked the key handled.
+function onDocumentKeydown(event: KeyboardEvent): void {
+    if (isHelpRequested.value && isUnclaimedEscape(event)) {
+        event.preventDefault();
+        isHelpRequested.value = false;
+    }
+}
+
 function openResultsMap(): void {
     if (!canShowResultsMap.value) return;
     hasOpenedResultsMap.value = true;
